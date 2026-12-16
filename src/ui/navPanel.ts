@@ -20,6 +20,8 @@ import type { Controller } from '../control/controller';
 import type { Lighthouse } from '../control/areas';
 import { strength } from '../control/sonar';
 import { cavitationSpeed } from '../sim/acoustics';
+import { AREAS, type AreaId } from '../sim/config/areas';
+import { heightFunction, seabedDepth } from '../sim/terrain';
 import { h } from './dom';
 
 export type NavMode = 'chart' | 'sonar';
@@ -67,8 +69,62 @@ export function placeLabel(placed: LabelBox[], x: number, y: number, w: number, 
   return top + h - 2;
 }
 const KN = 1852 / 3600;
-/** Samples across the depth shading (each direction). */
-const GRID = 72;
+/**
+ * Samples across the depth shading (each direction). 216 instead of 72: a cell was ~50 m at the smallest scale and
+ * the skerries were blocks (from the Swift port, milestone 11).
+ */
+export const CHART_GRID = 216;
+
+/**
+ * The sea bed depths [m] (negative = land) in a grid `grid` × `grid` over a square of side `span` [m] centred on
+ * (north, east), row by row from the north and column by column from the west, at the cells' middles.
+ *
+ * Read from the area's height function, of which the physics' 4 m grid (`areaGround`) is built: the colours
+ * differ only where a depth is within a fraction of a metre of a boundary, and a large chart would otherwise
+ * fill thousands of the grid's cells.
+ */
+export function chartDepths(area: AreaId, north: number, east: number, span: number, grid: number, rows: [number, number] = [0, grid], out: Float64Array = new Float64Array(grid * grid)): Float64Array {
+  const h = area === 'westCoast' ? null : heightFunction(AREAS[area].terrain);
+  const depth = h ? (n: number, e: number) => -h(n, e) : seabedDepth;
+  for (let i = rows[0]; i < Math.min(grid, rows[1]); i++) {
+    const n = north + span / 2 - ((i + 0.5) / grid) * span;
+    for (let j = 0; j < grid; j++) out[i * grid + j] = depth(n, east - span / 2 + ((j + 0.5) / grid) * span);
+  }
+  return out;
+}
+
+/**
+ * Rows of the shading sampled per drawn frame while a new one is made (`chartDepths` takes ~0.1–0.2 ms a row on a
+ * laptop, several times that on a phone); the old shading is drawn meanwhile. The whole grid at once was a jolt of
+ * 10–40 ms every time the boat had moved a tenth of the view.
+ */
+export const CHART_ROWS_PER_FRAME = 12;
+
+/** `depthColor` as RGB bytes, for filling ImageData. */
+function depthRgb(depth: number): [number, number, number] {
+  const c = depthColor(depth);
+  return [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)];
+}
+
+/** The shading as a small canvas, one pixel per sample (the chart scales it up smoothed). */
+function shadingCanvas(depths: ArrayLike<number>): HTMLCanvasElement {
+  const off = document.createElement('canvas');
+  off.width = CHART_GRID;
+  off.height = CHART_GRID;
+  const og = off.getContext('2d');
+  if (og) {
+    const img = og.createImageData(CHART_GRID, CHART_GRID);
+    for (let k = 0; k < depths.length; k++) {
+      const [r, g, b] = depthRgb(depths[k]!);
+      img.data[4 * k] = r;
+      img.data[4 * k + 1] = g;
+      img.data[4 * k + 2] = b;
+      img.data[4 * k + 3] = 255;
+    }
+    og.putImageData(img, 0, 0);
+  }
+  return off;
+}
 /** Vessels are seen from the periscope or the bridge within this range [m]. */
 const SIGHT = 8000;
 
@@ -95,7 +151,9 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
   let size = { w: 0, h: 0 };
   let track: [number, number][] = [];
   let trackCtrl: Controller | null = null;
-  let shading: { key: string; canvas: HTMLCanvasElement } | null = null;
+  let shading: { key: string; area: AreaId; half: number; cn: number; ce: number; span: number; canvas: HTMLCanvasElement } | null = null;
+  /** A shading being sampled, a few rows per frame (`CHART_ROWS_PER_FRAME`). */
+  let pendingShading: { key: string; area: AreaId; cn: number; ce: number; span: number; row: number; depths: Float64Array } | null = null;
 
   const tab = (m: NavMode, label: string) => {
     const b = h('button', { type: 'button', class: 'helm-tab', role: 'tab', 'data-nav': m }, label);
@@ -182,29 +240,27 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       const cn = Math.round(pos[0] / step) * step;
       const ce = Math.round(pos[1] / step) * step;
       const key = `${c.sim.areaId} ${half} ${cn} ${ce}`;
-      if (!shading || shading.key !== key) {
-        const off = document.createElement('canvas');
-        off.width = GRID;
-        off.height = GRID;
-        const og = off.getContext('2d');
-        if (og) {
-          const span = half * 2.4; // a margin around the view
-          for (let i = 0; i < GRID; i++) {
-            for (let j = 0; j < GRID; j++) {
-              const n = cn + span / 2 - ((i + 0.5) / GRID) * span;
-              const e = ce - span / 2 + ((j + 0.5) / GRID) * span;
-              og.fillStyle = depthColor(sim.ground(n, e));
-              og.fillRect(j, i, 1, 1);
-            }
-          }
-        }
-        shading = { key, canvas: off };
+      const span = half * 2.4; // a margin around the view
+      if (shading?.key !== key && pendingShading?.key !== key) {
+        pendingShading = { key, area: sim.areaId, cn, ce, span, row: 0, depths: new Float64Array(CHART_GRID * CHART_GRID) };
       }
-      const span = half * 2.4;
-      const [x0, y0] = chartPoint([cn + span / 2, ce - span / 2], pos, half, w, H);
-      const [x1, y1] = chartPoint([cn - span / 2, ce + span / 2], pos, half, w, H);
-      g.imageSmoothingEnabled = true;
-      g.drawImage(shading.canvas, x0, y0, x1 - x0, y1 - y0);
+      const job = pendingShading;
+      if (job) {
+        // The first shading (or a new scale) at once, later ones a few rows per frame.
+        const rows = shading && shading.half === half && shading.area === job.area ? CHART_ROWS_PER_FRAME : CHART_GRID;
+        chartDepths(job.area, job.cn, job.ce, job.span, CHART_GRID, [job.row, job.row + rows], job.depths);
+        job.row += rows;
+        if (job.row >= CHART_GRID) {
+          pendingShading = null;
+          shading = { key: job.key, area: job.area, half, cn: job.cn, ce: job.ce, span: job.span, canvas: shadingCanvas(job.depths) };
+        }
+      }
+      if (shading) {
+        const [x0, y0] = chartPoint([shading.cn + shading.span / 2, shading.ce - shading.span / 2], pos, half, w, H);
+        const [x1, y1] = chartPoint([shading.cn - shading.span / 2, shading.ce + shading.span / 2], pos, half, w, H);
+        g.imageSmoothingEnabled = true;
+        g.drawImage(shading.canvas, x0, y0, x1 - x0, y1 - y0);
+      }
 
       const pt = (p: [number, number]) => chartPoint(p, pos, half, w, H);
       // Track.
@@ -440,6 +496,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
         trackCtrl = ctx.ctrl;
         track = [];
         shading = null;
+        pendingShading = null;
       }
       const p: [number, number] = [sim.y[0]!, sim.y[1]!];
       const last = track[track.length - 1];
