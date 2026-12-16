@@ -651,6 +651,9 @@ export class Controller {
       sim.setBlow(false);
       sim.setVents(true);
       this.shutVentsWhenFull = true;
+      // The depth loops' integrals belong to the rise towards the surface, not to the new depth: with the free
+      // surface the pitch integral kept the boat near the surface for minutes. As in the Swift port (milestone 9).
+      this.resetDepthLoops();
       this.afterAck.push('Blåsningen stoppas. Huvudballasten ventileras och fylls igen.');
     } else if (sim.t - this.lastBallastHint > 10) {
       this.lastBallastHint = sim.t;

@@ -79,6 +79,15 @@ export interface FinDef {
 const L = 60;
 const R = 3.1;
 
+/** The free liquid surface (src/sim/freeSurface.ts). */
+export const FREE_SURFACE = {
+  /**
+   * A fill within this of empty or full [fraction] gives a smaller surface in a box tank: the surface reaches the
+   * top or the bottom when the boat tilts. APPROX (makes the surface continuous at empty and full).
+   */
+  edge: 0.02,
+} as const;
+
 export const SUBMARINE = {
   name: 'Generisk dieselelektrisk ubåt',
 

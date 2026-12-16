@@ -59,6 +59,7 @@ export function areaAcousticGround(area: AreaId): GroundDepth {
 export const archipelagoGround = (): GroundDepth => areaGround('westCoast');
 import { restoringForces, sliceSurface, surfaceDamping, type HydrostaticResult } from './hydrostatics';
 import { computeMassProperties, type DryMass } from './massProperties';
+import { freeSurfaceMoment, tankFreeSurface, type FreeSurface } from './freeSurface';
 import { mat3Diag, mat3MulVec, type Mat3, type MatN } from './math/mat';
 import { quatFromEuler, quatToEuler, quatToMat3 } from './math/quat';
 import { cross, type Vec3 } from './math/vec3';
@@ -311,6 +312,8 @@ export class Simulation {
   private readonly forceOrder: Subsystem[];
 
   private massProps!: MassProperties;
+  /** The free liquid surfaces in the tanks and the flooded compartments, with the mass properties (`refreshMass`). */
+  freeSurfaces: readonly FreeSurface[] = [];
   private body!: RigidBody;
   private lastHydrostatics: HydrostaticResult | null = null;
   /**
@@ -545,6 +548,13 @@ export class Simulation {
     const elev = this.surface ? sliceSurface(this.hull, pos, R, this.surface, this.sliceElev) : undefined;
     const hs = restoringForces(this.hull, pos, R, this.massProps.mass, this.massProps.cg, cfg.hull.compressibility, this.water, elev);
     add(hs.tau);
+    // The free surfaces' moment: gravity's direction in the body is Rᵀ·(0, 0, 1), R's third row.
+    if (this.freeSurfaces.length > 0) {
+      const fs = freeSurfaceMoment(this.freeSurfaces, [R[6], R[7], R[8]], E.g);
+      tau[3]! += fs[0];
+      tau[4]! += fs[1];
+      tau[5]! += fs[2];
+    }
     add(hullDamping(cfg, this.hull, nuR, rho, this.munk));
     add(surfaceDamping(this.hull, pos, R, nuR, cfg.hydro.surfaceDamping, elev));
     for (const fin of cfg.fins) {
@@ -625,13 +635,14 @@ export class Simulation {
   }
 
   private refreshMass(): void {
-    this.massProps = computeMassProperties(
-      this.dry,
-      this.tankDefs,
-      this.tanks,
-      (def) => (def.kind === 'mainBallast' ? waterDensity(Math.max(0, this.tankWorldDepths(def).centre), this.water) : this.water.rhoSurface),
-      this.systems.flooding.masses(),
-    );
+    const rhoOf = (def: TankDef) => (def.kind === 'mainBallast' ? waterDensity(Math.max(0, this.tankWorldDepths(def).centre), this.water) : this.water.rhoSurface);
+    this.massProps = computeMassProperties(this.dry, this.tankDefs, this.tanks, rhoOf, this.systems.flooding.masses());
+    const surfaces: FreeSurface[] = [];
+    this.tankDefs.forEach((def, i) => {
+      const s = tankFreeSurface(def, this.tanks[i]!.water, rhoOf(def));
+      if (s) surfaces.push(s);
+    });
+    this.freeSurfaces = surfaces.concat(this.systems.flooding.freeSurfaces());
     const MRB = rigidBodyMassMatrix(this.massProps);
     this.body = new RigidBody(MRB.plus(this.MA), MRB);
   }

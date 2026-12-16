@@ -23,7 +23,7 @@ src/sim/      Ren fysik. Inga beroenden på Three.js, DOM eller andra lager.
               acoustics.ts, sensors.ts (pingen och radarn) – alla parametrar (SI, källa per värde).
   math/       vec3, mat (Mat3, MatN, LU), quat.
   rigidBody   M_RB, Kirchhoff-Coriolis, RigidBody (13 tillstånd).
-  hull, hydrostatics, tanks, massProperties, airSystem, hydrodynamics,
+  hull, hydrostatics, tanks, massProperties, freeSurface (fri vätskeyta), airSystem, hydrodynamics,
   controlSurfaces, propulsion, contact, terrain, terrainGrid, environment, waves, rk4,
   acoustics   Sonarekvationen (ren): källnivåer, utbredningsförlust med skikten, brus.
   seabed      Bottentyp, bottenekot och terrängens skugga på ljudet (`terrainBlocks`, rena funktioner).

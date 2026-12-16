@@ -80,6 +80,8 @@ q̇  = ½ q ⊗ (0, ν₂)
 - **Skrovets kompression:** V = V₀(1 − κ_h Δp) med κ_h = 6·10⁻¹⁰ Pa⁻¹ (APPROX). Eftersom κ_h > κ_w blir ubåten långsamt tyngre ju djupare den går, som riktiga stålskrov.
 - **Tyngdkraften** angriper i tyngdpunkten.
 
+- **Fri vätskeyta** (`src/sim/freeSurface.ts`): vattnet i en delvis fylld tank eller en vattenfylld avdelning står vågrätt i världen, så när ubåten kränger eller stampar flyttar det sig mot den låga sidan och ger ett moment åt samma håll. Den rätande armen minskar med ρ·i/Δ per fri yta, där i är ytans yttröghetsmoment kring sin egen axel [F21 §4.1]. Tyngdpunkten flyttas δ = (i_y·n_x, i_x·n_y)/(V·n_z), med n tyngdens riktning i kroppen, högst en sjättedel av ytans längd och bredd (en halvfull låda som lutar tills vattnet är en kil), och tyngden i den punkten ger momentet δ × m·g·n. För små vinklar är det ρ·g·i·sin φ. Lådformade tankar har samma yta på alla höjder och tonas in inom 2 % från tom och full (`FREE_SURFACE.edge`, APPROX); i cylindrar och avdelningar är ytans bredd kordan på vattnets höjd. Trimtankarna och kompenseringstanken tar ~4 % av BG i krängning och ~12 % i stamp; ett halvfullt manöverrum nästan hela den rätande armen i stamp. Ytorna räknas om med massegenskaperna. När besättningen stoppar en grund blåsning och ventilerar för ett djupmål nollställs djupslingorna: med den fria ytan höll stampintegralen annars ubåten nära ytan i minuter. Från Swift-porten (milstolpe 9).
+
 ## Ström och sjögång
 
 - **Ström:** varje område har en ytström v_c = U·e^(−d/d₀) i en fast riktning: Västerhavet 0,25 m/s norrut (d₀ = 20 m), Östersjön 0,1 m/s (15 m), fjorden 0,4 m/s söderut (6 m) och Atlanten 0,3 m/s mot nordost (150 m). APPROX.
@@ -307,7 +309,7 @@ Assistenten ändrar inget i fysiken. Den ger samma order som spelaren kan ge, oc
 ## Förenklingar och kända begränsningar
 
 - **Hydrodynamiska koefficienter:** skrovkoefficienterna, rulldämpningen, fenornas lyftlutning och motorns data är uppskattningar (APPROX). De är inte kontrollerade mot publicerade tabeller.
-- **Tankarna:** fri vätskeyta i tankarna och impulsflödet från in- och utströmmande vatten försummas.
+- **Tankarna:** impulsflödet från in- och utströmmande vatten försummas. Tankarnas vatten är punktmassor; den fria ytan ger bara momentet från förskjutningen (se Hydrostatik).
 - **Tryckluften** behandlas som isoterm. En verklig blåsning är närmare adiabatisk och kyler luften.
 - **Ytläget och vågorna:**
   - Vågorna verkar hydrostatiskt (skiva för skiva) och genom banhastigheten. Det dynamiska trycket som avtar med djupet, diffraktion, vågmotstånd och sugeffekten mot ytan på periskopdjup modelleras inte.

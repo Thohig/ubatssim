@@ -21,6 +21,7 @@
  * does any of it run (the same arithmetic as before otherwise). The drain
  * pump takes `drainTarget` first, if it is wet, else the wettest.
  */
+import { compartmentFreeSurface, type FreeSurface } from '../freeSurface';
 import type { CompartmentDef } from '../config/submarine';
 import { ENVIRONMENT as E } from '../config/environment';
 import { pressureAt, waterDensity } from '../environment';
@@ -119,6 +120,20 @@ export class Flooding implements Subsystem {
     const e = this.events;
     this.events = [];
     return e;
+  }
+
+  /** The free water surfaces in the compartments (src/sim/freeSurface.ts), with the same water level as `masses`. */
+  freeSurfaces(): FreeSurface[] {
+    const out: FreeSurface[] = [];
+    const R = this.sim.cfg.hull.pressureHullRadius;
+    const rho = this.sim.water.rhoSurface;
+    this.compartments.forEach((c, i) => {
+      if (c.water <= 0) return;
+      const d = this.defs[i]!;
+      const s = compartmentFreeSurface(d.xRange[1] - d.xRange[0], R, c.water, c.volume, rho);
+      if (s) out.push(s);
+    });
+    return out;
   }
 
   /** Point masses of the water inside, body frame (for the mass properties). */

@@ -342,7 +342,7 @@ Ljudet startar vid första tryck, eftersom webbläsare kräver det, och är tyst
 - **Flytkraft:** skrovet är uppdelat i 80 cirkulära skivor, och den nedsänkta delen av varje skiva räknas exakt. Samma modell ger flytkraft, flytcentrum och rätande moment i ytläge, halvt nedsänkt och helt nedsänkt läge.
 - **Vatten och skrov:** vattnets densitet beror på havsområdet, djupet och skikten. Trycket är den exakta integralen av densiteten. Skrovet trycks ihop med djupet.
 - **Ström och vågor:** de hydrodynamiska krafterna räknas mot vattnet, inte mot botten. Vågorna är en summa av sju reguljära vågor, och varje skiva av skrovet räknas mot den lokala vattenytan. I ytläge dämpas hiv och stamp av de vågor skrovet själv strålar ut.
-- **Tankar som data:** två huvudballasttankar, två trimtankar och en kompenseringstank. Massa, tyngdpunkt och tröghet räknas om från tankarnas innehåll varje tidssteg.
+- **Tankar som data:** två huvudballasttankar, två trimtankar och en kompenseringstank. Massa, tyngdpunkt och tröghet räknas om från tankarnas innehåll varje tidssteg. Vattnet i en delvis fylld tank eller en vattenfylld avdelning flyttar sig när ubåten lutar (fri vätskeyta) och minskar stabiliteten.
 - **Tryckluft:** HP-luften följer Boyles lag. Luften i huvudballasten expanderar när ubåten stiger och trycks ihop när den dyker.
 - **Periskop och snorkel:** masterna hissas på 8 och 10 s och ger motstånd i vattnet.
 - **Batteri och dieslar:** batteriets laddning följer motorns, hotellastens och länspumpens förbrukning och dieselgeneratorernas laddning. Dieslarna behöver luft. Med tomt batteri får motorn bara det generatorerna ger.
@@ -403,6 +403,7 @@ Testerna täcker bland annat:
 - att en neutralt trimmad ubåt håller djupet, att en ubåt med tom huvudballast stiger och att energin inte växer utan drivkraft
 - Boyles lag vid blåsning, toppfart, gir och roderhastighet
 - kommandoparsern, orderkön och kvittona
+- den fria vätskeytan (`tests/freeSurface.test.ts`): momentet ρ·g·i·sin φ i en halvfull låda, tomma och fulla tankar, gränsen vid stor lutning, ubåtens andel av BG och ytan efter ett läckage
 - momenten från anfallsvinkeln (`tests/munk.test.ts`): Munk-delen ur Lambs faktorer, samma moment framåt som förut, att bara Munk-delen byter tecken akterut och att fendelen stabiliserar, och tornets medsvängande massa (~119 t i sidled, kopplingarna till rullning och gir, symmetrisk och positivt semidefinit)
 - autopiloten (djup 120 m och kurs 270° utan stor översläng, stigning till periskopdjup vid 4 knop utan att bryta ytan), också back: kurs- och djupändring, omslag mellan framåt och back
 - batteriet (förbrukning efter fart, energibalans, tomt batteri), dieslarna och snorkeln (luft, en våg över huvudet, laddning och avtagande laddning nära fullt)
