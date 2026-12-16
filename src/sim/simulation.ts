@@ -13,7 +13,7 @@
 import { ENVIRONMENT as E } from './config/environment';
 import { SUBMARINE, type SubmarineConfig, type TankDef } from './config/submarine';
 import { waterDensity } from './environment';
-import { addedMassMatrix, hullDamping, hullMunk, type Munk } from './hydrodynamics';
+import { addedMassMatrix, hullDamping, hullMunk, sailAddedMassMatrix, type Munk } from './hydrodynamics';
 import { buildHull, type HullGeometry } from './hull';
 import type { AirState } from './airSystem';
 import { finForce } from './controlSurfaces';
@@ -365,7 +365,8 @@ export class Simulation {
     // Fixed ballast adjusted in port for the area's water.
     this.dry = deriveDryMass(cfg, this.hull, this.water);
     this.tankDefs = cfg.tanks;
-    this.MA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]);
+    // The hull's and the sail's added mass (`sailAddedMassMatrix`). The Munk moment is the hull's alone.
+    this.MA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]).plus(sailAddedMassMatrix(cfg, this.water.rhoSurface));
     this.munk = hullMunk(cfg, this.hull, this.water.rhoSurface);
     this.tanks = cfg.tanks.map(initialTankState);
     if (init.designTrim || init.neutral) {
@@ -536,7 +537,10 @@ export class Simulation {
     // Constant current in NED: ν̇_c = −ω × v_c in the body frame, so (M_RB + M_A)ν̇ gains M_A ν̇_c.
     const w: Vec3 = [nu[3]!, nu[4]!, nu[5]!];
     const wxv = cross(w, vc);
-    for (let i = 0; i < 3; i++) tau[i]! -= this.MA.get(i, i) * wxv[i]!;
+    // Whole columns of M_A for the linear velocities: the sail's couplings give moments too.
+    for (let j = 0; j < 6; j++) {
+      for (let i = 0; i < 3; i++) tau[j]! -= this.MA.get(j, i) * wxv[i]!;
+    }
 
     const elev = this.surface ? sliceSurface(this.hull, pos, R, this.surface, this.sliceElev) : undefined;
     const hs = restoringForces(this.hull, pos, R, this.massProps.mass, this.massProps.cg, cfg.hull.compressibility, this.water, elev);

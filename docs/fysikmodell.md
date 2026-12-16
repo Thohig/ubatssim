@@ -39,6 +39,7 @@ q̇  = ½ q ⊗ (0, ν₂)
 
 - **M_RB** byggs från total massa, tyngdpunkt r_g och tröghet kring tyngdpunkten, med Steiners sats ([F21] ekv. 3.44).
 - **C_RB(ν)ν** räknas med Kirchhoffs form ([F21] sats 3.2), som är skevsymmetrisk och därför varken tillför eller tar bort energi.
+- **Tornets medsvängande massa** (`sailAddedMassMatrix`): tornet är en tunn platta som bara trycker vatten i sidled. Med spegelbilden i skrovet är det en platta 2·4,6 × 7 m, och m = C_A·ρ·(π/4)·c²·2h / 2 med C_A = 0,654 (`hydro.sailAddedMass`, DNV-RP-C205 tabell D-2, APPROX), ~119 t. Massan verkar i tornets punkt, vars fart i sidled är v + r·x − p·z, så M_A får m·JᵀJ med J = (0, 1, 0, −z, 0, x): kopplingarna Y_ṗ, Y_ṙ och K_ṙ, och större K_ṗ och N_ṙ. Trycket över höjden är elliptiskt, så tyngdpunkten ligger 4h/(3π) över skrovet. K_ṗ går från 0,74·10⁶ till 3,9·10⁶ kg·m², så ubåten rullar långsammare. M_A är inte längre diagonal: strömmens term M_A·ν̇_c tar hela kolumnerna, så tornet ger också moment. Munk-momentet räknas på skrovet ensamt. Från Swift-porten (milstolpe 9).
 - **C_A** tas inte med separat. De linjära manöverkoefficienterna kommer från försök med fasthållen modell och innehåller redan den medsvängande massans Coriolis- och Munk-bidrag. Att lägga till C_A skulle räkna dem två gånger.
 - **Integration:** klassisk RK4 med dt = 0,01 s (100 Hz). Quaternionen normaliseras efter varje steg. Massegenskaperna fryses under steget. Simuleringen är deterministisk.
 

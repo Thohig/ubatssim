@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBMARINE } from '../src/sim/config/submarine';
 import { buildHull } from '../src/sim/hull';
-import { addedMassMatrix, angleOfAttackMoments, hullMunk, lambFactors } from '../src/sim/hydrodynamics';
+import { addedMassMatrix, angleOfAttackMoments, hullMunk, lambFactors, sailAddedMassMatrix } from '../src/sim/hydrodynamics';
 import { Simulation } from '../src/sim/simulation';
 
 // A1, from the Swift port (AnfallsvinkelTests, milestone 9): the moments from the angle of attack split into
@@ -72,12 +72,47 @@ describe('moments from the angle of attack', () => {
     expect(finYaw).toBeLessThan(0.006);
   });
 
-  it('the Munk moment comes from the hull alone, at the surface density', () => {
+  it('the Munk moment comes from the hull alone, without the sail', () => {
     const sim = new Simulation({ depth: 50 });
     const own = hullMunk(cfg, sim.hull, sim.water.rhoSurface);
     expect(sim.munk.pitch).toBe(own.pitch);
     expect(sim.munk.yaw).toBe(own.yaw);
-    const MA = addedMassMatrix(cfg, sim.hull, sim.water.rhoSurface, 0);
-    expect(sim.munk.pitch).toBe(MA.get(2, 2) - MA.get(0, 0));
+    expect(sim.MA.get(1, 1)).toBeGreaterThan(addedMassMatrix(cfg, sim.hull, sim.water.rhoSurface, 0).get(1, 1));
+  });
+});
+
+// A2, from the Swift port (TornetsMassaTests, milestone 9).
+describe("the sail's added mass", () => {
+  it('the sail gives ~119 t sideways, couplings to roll and yaw, and M_A is symmetric and positive semidefinite', () => {
+    const S = sailAddedMassMatrix(cfg, rho);
+    const s = cfg.hull.sail;
+    // The plate 2·4.6 × 7 m: m = C_A·ρ·(π/4)·7²·9.2 / 2.
+    const m = (cfg.hydro.sailAddedMass * rho * (Math.PI / 4) * 49 * (2 * s.height)) / 2;
+    expect(Math.abs(S.get(1, 1) - m)).toBeLessThan(1e-6 * m);
+    expect(m).toBeGreaterThan(1.1e5);
+    expect(m).toBeLessThan(1.3e5);
+    // Only sway, roll and yaw.
+    for (const i of [0, 2, 4]) {
+      for (let j = 0; j < 6; j++) {
+        expect(S.get(i, j)).toBe(0);
+        expect(S.get(j, i)).toBe(0);
+      }
+    }
+    for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) expect(S.get(i, j)).toBe(S.get(j, i));
+    // The sail sits above the axis (z < 0) and forward of the middle: a sideways force gives roll the same
+    // way as a force above the axis, and turns the bow sideways.
+    expect(S.get(1, 3)).toBeGreaterThan(0);
+    expect(S.get(1, 5)).toBeGreaterThan(0);
+    // Positive semidefinite: the 3×3 block (v, p, r) has non-negative minors.
+    const a = S.get(1, 1);
+    const b = S.get(3, 3);
+    const c = S.get(5, 5);
+    const ab = S.get(1, 3);
+    const ac = S.get(1, 5);
+    const bc = S.get(3, 5);
+    expect(a * b - ab * ab).toBeGreaterThanOrEqual(0);
+    expect(a * c - ac * ac).toBeGreaterThanOrEqual(-1e-6 * a * c);
+    const det = a * (b * c - bc * bc) - ab * (ab * c - bc * ac) + ac * (ab * bc - b * ac);
+    expect(det).toBeGreaterThanOrEqual(-1e-6 * a * b * c);
   });
 });

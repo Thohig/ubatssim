@@ -397,6 +397,13 @@ export const SUBMARINE = {
     surfaceDamping: 4000,
     /** Roll added inertia as fraction of dry roll inertia. APPROX. */
     rollAddedInertiaFraction: 0.1,
+    /**
+     * The sail's added mass sideways as a fraction of a thin rectangular plate: C_A in
+     * m_a = C_A·ρ·(π/4)·b²·a, b the shorter side [–]. The sail with its mirror image in the hull is a plate
+     * 2·4.6 × 7 m (a/b = 1.31): C_A = 0.654, linear between 0.642 (a/b = 1.25) and 0.690 (1.5)
+     * [DNV-RP-C205 (2010) table D-2]. Gives ~119 t. APPROX (the hull is no plane wall).
+     */
+    sailAddedMass: 0.654,
   },
 
   fins: [

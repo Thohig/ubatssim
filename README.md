@@ -348,7 +348,7 @@ Ljudet startar vid första tryck, eftersom webbläsare kräver det, och är tyst
 - **Batteri och dieslar:** batteriets laddning följer motorns, hotellastens och länspumpens förbrukning och dieselgeneratorernas laddning. Dieslarna behöver luft. Med tomt batteri får motorn bara det generatorerna ger.
 - **Läckage:** vatten genom hål i tryckskrovets avdelningar efter trycket, länspumpen och besättningens tätning. Vattnet är punktmassor i avdelningarna.
 - **Akustik:** sonarekvationen med källnivåer, spridning, absorption, skikten i vattnet och brus. Den styr den passiva sonaren och pingens ekon.
-- **Hydrodynamik:** medsvängande vattenmassa, linjär och kvadratisk dämpning, tvärströmsmotstånd, roder och djuproder med överstegring, tornets lyftkraft (ubåten krängar in i svängar) och en propeller med axeltröghet.
+- **Hydrodynamik:** medsvängande vattenmassa (skrovet och tornet, som gör att ubåten rullar långsammare), Munk-momentet (som gör ubåten instabil akterut), linjär och kvadratisk dämpning, tvärströmsmotstånd, roder och djuproder med överstegring, tornets lyftkraft (ubåten krängar in i svängar) och en propeller med axeltröghet.
 - **Grundstötning:** kontaktkrafter med fjäder, dämpare och friktion mot terrängen.
 
 Ubåten är en generisk modern dieselelektrisk ubåt: 60 m lång, 6,2 m bred, ~1 530 t i undervattensläge. Den gör ~19 knop vid 2,9 MW och 240 rpm.
@@ -403,7 +403,7 @@ Testerna täcker bland annat:
 - att en neutralt trimmad ubåt håller djupet, att en ubåt med tom huvudballast stiger och att energin inte växer utan drivkraft
 - Boyles lag vid blåsning, toppfart, gir och roderhastighet
 - kommandoparsern, orderkön och kvittona
-- momenten från anfallsvinkeln (`tests/munk.test.ts`): Munk-delen ur Lambs faktorer, samma moment framåt som förut, att bara Munk-delen byter tecken akterut och att fendelen stabiliserar
+- momenten från anfallsvinkeln (`tests/munk.test.ts`): Munk-delen ur Lambs faktorer, samma moment framåt som förut, att bara Munk-delen byter tecken akterut och att fendelen stabiliserar, och tornets medsvängande massa (~119 t i sidled, kopplingarna till rullning och gir, symmetrisk och positivt semidefinit)
 - autopiloten (djup 120 m och kurs 270° utan stor översläng, stigning till periskopdjup vid 4 knop utan att bryta ytan), också back: kurs- och djupändring, omslag mellan framåt och back
 - batteriet (förbrukning efter fart, energibalans, tomt batteri), dieslarna och snorkeln (luft, en våg över huvudet, laddning och avtagande laddning nära fullt)
 - läckage (inflöde efter trycket, vattnets massa, länspumpen, tätning, grundstötning, kollision, krossdjup och kollaps)

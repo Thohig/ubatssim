@@ -41,6 +41,37 @@ export function addedMassMatrix(cfg: SubmarineConfig, hull: HullGeometry, rho: n
 }
 
 /**
+ * `sailAddedMassMatrix(cfg, rho)`: the sail's added mass. The sail is a thin plate that only pushes water
+ * sideways: with its mirror image in the hull a plate 2h × c, m = C_A·ρ·(π/4)·c²·2h / 2 [DNV-RP-C205 table D-2].
+ * The mass acts at the sail's point, whose sideways velocity is v + r·x − p·z, so M_A gains m·JᵀJ with
+ * J = (0, 1, 0, −z, 0, x): the couplings Y_ṗ, Y_ṙ and K_ṙ, and K_ṗ and N_ṙ. The pressure over the plate's height is
+ * elliptic (as on a wing): the centroid lies 4h/(3π) above the hull, and the second moment about the hull's axis is
+ * r² + 2r·4h/(3π) + h²/4. Symmetric and positive semidefinite. From the Swift port (milestone 9).
+ */
+export function sailAddedMassMatrix(cfg: SubmarineConfig, rho: number): MatN {
+  const s = cfg.hull.sail;
+  const r = cfg.hull.radius;
+  const c = Math.min(s.length, 2 * s.height);
+  const a = Math.max(s.length, 2 * s.height);
+  const m = (cfg.hydro.sailAddedMass * rho * (Math.PI / 4) * c * c * a) / 2;
+  const arm = (4 * s.height) / (3 * Math.PI);
+  const z = -(r + arm); // up is negative in the body frame
+  const zz = r * r + 2 * r * arm + (s.height * s.height) / 4;
+  const x = s.position[0];
+  const M = new MatN(6);
+  M.set(1, 1, m);
+  M.set(1, 3, -m * z);
+  M.set(3, 1, -m * z);
+  M.set(1, 5, m * x);
+  M.set(5, 1, m * x);
+  M.set(3, 3, m * zz);
+  M.set(3, 5, -m * z * x);
+  M.set(5, 3, -m * z * x);
+  M.set(5, 5, m * x * x);
+  return M;
+}
+
+/**
  * The Munk moment's coefficients from the hull's added mass [kg]: (Z_ẇ − X_u̇) in pitch and (Y_v̇ − X_u̇) in yaw,
  * with the negative derivatives written as M_A's positive entries, m₃₃ − m₁₁ and m₂₂ − m₁₁ [F21 §6.3, C_A(ν)ν].
  * The hull alone, without the sail.
