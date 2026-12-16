@@ -1,6 +1,6 @@
 # CLAUDE.md – Ubåtssim
 
-En realistisk ubåtssimulator i 3D som körs i webbläsaren. Spelet är fredligt: det handlar om att styra ubåten under och över ytan bland civil trafik (inga vapen, korvetter, flyg eller hotnivåer sedan december 2026). Realismen ligger i simuleringen och grafiken hålls enkel. Projektet använder TypeScript, Vite, Three.js och Vitest och publiceras på GitHub Pages (repo `ubatssim`, `base: '/ubatssim/'`). Användardokumentationen finns i `README.md`, fysikmodellen beskrivs i `docs/fysikmodell.md`, grafiken i `docs/grafik.md`, ljudet i `docs/ljud.md`, prestandan och dess budget i `docs/prestanda.md` och idéer om vad som kan göras härnäst i `docs/ideer.md`.
+En realistisk ubåtssimulator i 3D som körs i webbläsaren. Spelet är fredligt: det handlar om att styra ubåten under och över ytan bland civil trafik (inga vapen, korvetter, flyg eller hotnivåer sedan december 2026). Realismen ligger i simuleringen och grafiken hålls enkel. Projektet använder TypeScript, Vite, Three.js och Vitest och publiceras på GitHub Pages (repo `ubatssim`, `base: '/ubatssim/'`). Användardokumentationen finns i `README.md`, fysikmodellen beskrivs i `docs/fysikmodell.md`, grafiken i `docs/grafik.md`, ljudet i `docs/ljud.md`, prestandan och dess budget i `docs/prestanda.md`, inventeringen för flera spelare i `docs/multiplayer.md` och idéer om vad som kan göras härnäst i `docs/ideer.md`.
 
 ## Kommandon
 - `npm run dev`: utvecklingsserver på http://localhost:5173/ubatssim/ (observera sökvägen; `/` skickas dit, `rootToBase` i vite.config.ts).
