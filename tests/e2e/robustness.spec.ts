@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, startFree, watchErrors } from './helpers';
+import { open, toSea, watchErrors } from './helpers';
 
 const menu = (page: Page) => page.locator('#menu');
 
@@ -26,7 +26,7 @@ const drawn = (page: Page) =>
 test('lost graphics pause the game; when they come back the game continues', async ({ page }) => {
   const errors = watchErrors(page);
   await open(page);
-  await startFree(page);
+  await toSea(page);
   expect(await drawn(page)).toBe(true);
   await page.evaluate(() => {
     const gl = document.querySelector<HTMLCanvasElement>('#app canvas')!.getContext('webgl2')!;
@@ -49,17 +49,18 @@ test('lost graphics pause the game; when they come back the game continues', asy
   errors.check();
 });
 
-test('an unexpected error pauses the game and shows a report; Starta om plays again', async ({ page }) => {
+test('an unexpected error opens the menu with a report; Starta om goes to the start page', async ({ page }) => {
   await open(page);
-  await startFree(page);
+  await toSea(page);
   await page.evaluate(() => setTimeout(() => {
     throw new Error('Provfel från testet');
   }));
   await expect(menu(page)).toHaveAttribute('data-screen', 'error');
   const report = await menu(page).locator('.error-report').inputValue();
   expect(report).toContain('Provfel från testet');
-  expect(report).toMatch(/Läge: (playing|paused), fritt spel, simuleringstid \d/);
+  expect(report).toMatch(/Läge: (playing|paused), världen, simuleringstid \d/);
   await menu(page).locator('[data-action="restart"]').click();
-  await expect(menu(page)).toBeHidden();
-  await expect(page.locator('#hud')).toBeVisible();
+  await expect(menu(page)).toHaveAttribute('data-screen', 'main');
+  // And into the world again.
+  await toSea(page);
 });

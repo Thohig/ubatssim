@@ -1,5 +1,8 @@
 import { expect, type Page } from '@playwright/test';
 
+/** The test server (playwright.config.ts). */
+export const SERVER_PORT = 18801;
+
 /** Collects console errors and uncaught exceptions; `check()` fails the test if there were any. */
 export function watchErrors(page: Page): { check: () => void } {
   const errors: string[] = [];
@@ -25,15 +28,13 @@ export async function open(page: Page, settings: Record<string, unknown> = { cre
       /* private mode: the defaults apply */
     }
   }, { ...LIGHT, ...settings });
-  await page.goto('./');
+  await page.goto(`./?server=ws://127.0.0.1:${SERVER_PORT}/ubatssim`);
   await expect(page.locator('#menu[data-screen="main"]')).toBeVisible();
 }
 
-/** Free play from the main menu: an area and a start. */
-export async function startFree(page: Page, area = 'westCoast', start = 'periscope'): Promise<void> {
-  await page.locator('[data-action="nav"][data-arg="free"]').click();
-  await page.locator(`[data-action="area"][data-arg="${area}"]`).click();
-  await page.locator(`[data-action="free"][data-arg="${start}"]`).click();
+/** Into the shared world from the main menu ("Till sjöss"): a new boat, surfaced near the others. */
+export async function toSea(page: Page): Promise<void> {
+  await page.locator('[data-action="toSea"]').click();
   await expect(page.locator('#hud')).toBeVisible();
   await expect(page.locator('#menu')).toBeHidden();
 }

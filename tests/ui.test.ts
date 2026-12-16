@@ -29,7 +29,11 @@ describe('dom helpers', () => {
 
 const allCrew = (over: Partial<CrewDuties> = {}): CrewDuties => ({ ...(Object.fromEntries(CREW_SYSTEMS.map((x) => [x, true])) as CrewDuties), ...over });
 
+const WORLD = { players: [{ name: 'U Sälen', you: true }, { name: 'U Valen', you: false }], env: 'Västerhavet, dag, lugnt', vote: null };
+
 const state = (over: Partial<MenuState> = {}): MenuState => ({
+  world: WORLD,
+  notice: 'Servern svarar inte.',
   settings: { ...DEFAULT_SETTINGS },
   pauseInfo: { duties: allCrew(), expert: true },
   lostMessage: 'Skrovet kollapsade under krossdjupet.',
@@ -102,14 +106,42 @@ describe('menu screens', () => {
     expect(div.querySelector<HTMLButtonElement>('[data-action="expert"][data-arg="1"]')!.disabled).toBe(false);
   });
 
-  it('the game ends only when the boat is lost: why, play again or a new area, and no tally', () => {
+  it('the game ends only when the boat is lost: why, join again or leave, and no tally', () => {
     const div = document.createElement('div');
     div.innerHTML = SCREENS.lost(state()).value;
     expect(div.textContent).toMatch(/Ubåten förlorad/);
     expect(div.textContent).toMatch(/Skrovet kollapsade/);
-    expect(div.querySelector('[data-action="restart"]')).not.toBeNull();
-    expect(div.querySelector('[data-arg="free"]')).not.toBeNull();
+    expect(div.querySelector('[data-action="restart"]')!.textContent).toBe('Gå med igen');
+    expect(div.querySelector('[data-action="main"]')).not.toBeNull();
     expect(div.textContent).not.toMatch(/Distans|Tid till sjöss|Uppdrag|skötte/);
+  });
+
+  it('the menu shows the world: who is in it, the environment, and the vote with Ja and Nej', () => {
+    const div = document.createElement('div');
+    div.innerHTML = SCREENS.pause(state()).value;
+    expect(div.textContent).toMatch(/Västerhavet, dag, lugnt\. Till sjöss: U Sälen \(du\) och U Valen\./);
+    expect(div.querySelector('[data-arg="change"]')).not.toBeNull();
+    expect(div.querySelector('[data-action="restart"]')).toBeNull();
+    const vote = { by: 'U Valen', what: 'Fjorden, natt, lugnt', yes: 1, no: 0, decided: false, youAnswered: false };
+    div.innerHTML = SCREENS.pause(state({ world: { ...WORLD, vote } })).value;
+    expect(div.textContent).toMatch(/U Valen föreslår Fjorden, natt, lugnt\. Ja 1, nej 0\./);
+    expect(div.querySelector('[data-action="vote"][data-arg="1"]')).not.toBeNull();
+    // No second proposal while one stands.
+    expect(div.querySelector('[data-arg="change"]')).toBeNull();
+    div.innerHTML = SCREENS.pause(state({ world: { ...WORLD, vote: { ...vote, youAnswered: true } } })).value;
+    expect(div.querySelector('[data-action="vote"]')).toBeNull();
+    expect(div.textContent).toMatch(/Du har röstat/);
+    div.innerHTML = SCREENS.pause(state({ world: { ...WORLD, vote: { ...vote, decided: true } } })).value;
+    expect(div.textContent).toMatch(/gick igenom/);
+    // A text from the server is shown as text.
+    div.innerHTML = SCREENS.pause(state({ world: { ...WORLD, players: [{ name: '<b>x</b>', you: false }] } })).value;
+    expect(div.querySelector('b')?.textContent).not.toBe('x');
+  });
+
+  it('the settings have no time compression: the shared world goes at one speed', () => {
+    const div = document.createElement('div');
+    div.innerHTML = SCREENS.settings(state()).value;
+    expect(div.querySelector('input[name=timeScale]')).toBeNull();
   });
 
   it('the pause menu has no end of a patrol; the settings turn the tips off or show them again', () => {
@@ -138,11 +170,13 @@ describe('menu screens', () => {
     const menu = new Menu(
       root,
       {
-        startFree: (area, start, cond, sea) => calls.push(`free ${area} ${start} ${cond} ${sea}`),
+        toSea: () => calls.push('sea'),
+        propose: (area, cond, sea) => calls.push(`propose ${area} ${cond} ${sea}`),
+        vote: (yes) => calls.push(`vote ${yes}`),
         resume: () => calls.push('resume'),
         restart: () => calls.push('restart'),
         toMainMenu: () => calls.push('main'),
-        settingsChanged: (s) => calls.push(`settings ${s.timeScale}`),
+        settingsChanged: (s) => calls.push(`settings ${s.volume}`),
         crewChange: (system, crew) => calls.push(`crew ${system} ${crew}`),
         expertChange: (on) => calls.push(`expert ${on}`),
         introDone: () => calls.push('intro'),
@@ -152,25 +186,26 @@ describe('menu screens', () => {
       { ...DEFAULT_SETTINGS },
     );
     menu.show('main');
-    (root.querySelector('[data-arg="free"]') as HTMLElement).click();
+    (root.querySelector('[data-action="toSea"]') as HTMLElement).click();
+    menu.setWorld({ players: [{ name: 'U Sälen', you: true }], env: 'Västerhavet, dag, lugnt', vote: null });
+    menu.setPauseInfo({ duties: allCrew(), expert: true });
+    menu.show('pause');
+    (root.querySelector('[data-arg="change"]') as HTMLElement).click();
     (root.querySelector('[data-arg="fjord"]') as HTMLElement).click();
     const fog = root.querySelector('input[name=conditions][value=fog]') as HTMLInputElement;
     fog.checked = true;
     fog.dispatchEvent(new Event('change', { bubbles: true }));
-    (root.querySelector('[data-action="free"]') as HTMLElement).click();
-    // No missions to choose in any area.
-    menu.show('free');
-    (root.querySelector('[data-arg="baltic"]') as HTMLElement).click();
-    expect(root.querySelector('input[name=missions]')).toBeNull();
-    (root.querySelector('[data-action="free"]') as HTMLElement).click();
-    menu.setPauseInfo({ duties: allCrew(), expert: true });
+    (root.querySelector('[data-action="propose"]') as HTMLElement).click();
+    // A vote coming in redraws the menu showing the world.
     menu.show('pause');
+    menu.setWorld({ players: [{ name: 'U Sälen', you: true }], env: 'Västerhavet, dag, lugnt', vote: { by: 'U Valen', what: 'Fjorden', yes: 1, no: 0, decided: false, youAnswered: false } });
+    (root.querySelector('[data-action="vote"][data-arg="0"]') as HTMLElement).click();
     (root.querySelector('[data-action="main"]') as HTMLElement).click();
     menu.setPauseInfo({ duties: allCrew(), expert: true });
     menu.show('crew');
     (root.querySelector('[data-arg="trim:0"]') as HTMLElement).click();
     (root.querySelector('[data-action="expert"][data-arg="0"]') as HTMLElement).click();
-    expect(calls).toEqual(['free fjord sea fog calm', 'free baltic surface fog calm', 'main', 'crew trim false', 'expert false']);
+    expect(calls).toEqual(['sea', 'propose fjord fog calm', 'vote false', 'main', 'crew trim false', 'expert false']);
   });
 });
 
@@ -240,8 +275,10 @@ describe('log history', () => {
 
 describe('error and lost graphics', () => {
   const handlers = (calls: string[]) => ({
-    startFree: () => {},
     resume: () => {},
+    toSea: () => calls.push('sea'),
+    propose: () => {},
+    vote: () => {},
     restart: () => calls.push('restart'),
     toMainMenu: () => calls.push('main'),
     settingsChanged: () => {},

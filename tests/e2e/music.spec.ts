@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { open, watchErrors } from './helpers';
+import { open, toSea, watchErrors } from './helpers';
 
 test("the start page's music plays every kind of event without an error, and stops when a game starts", async ({ page }) => {
   const errors = watchErrors(page);
@@ -14,9 +14,6 @@ test("the start page's music plays every kind of event without an error, and sto
   await expect(page.locator('#menu')).toHaveAttribute('data-screen', 'main');
   await expect(page.locator('html')).toHaveAttribute('data-audio', 'running');
   // A game starts: the menu goes, the game runs.
-  await page.locator('[data-action="nav"][data-arg="free"]').click();
-  await page.locator('[data-action="area"][data-arg="westCoast"]').click();
-  await page.locator('[data-action="free"][data-arg="periscope"]').click();
-  await expect(page.locator('#hud')).toBeVisible();
+  await toSea(page);
   errors.check();
 });

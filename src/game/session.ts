@@ -49,6 +49,11 @@ export class GameSession {
     this.patrol = new Patrol(this.ctrl.world, (text) => this.ctrl.addLog(text, 'info'), this.sim.areaId, spec.conditions, !spec.demo);
   }
 
+  /** The demo behind the start page (no tips, no new ships). */
+  get demo(): boolean {
+    return this.spec.demo === true;
+  }
+
   get waypoint(): [number, number] | null {
     return this.spec.waypoint ?? this.patrol.depot;
   }

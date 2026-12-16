@@ -1,4 +1,4 @@
-import type { Controller } from '../control/controller';
+import type { BoatView } from '../control/boatView';
 import { PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../control/crew';
 import { LIMITS } from '../control/parser';
 import type { OrderSource } from '../control/orders';
@@ -8,13 +8,13 @@ import { cycleView, reportViewBearing, toggleCutaway, togglePeriscope, type View
  * "Dyk": flood the main ballast and, unless a deeper target is already set,
  * aim the depth autopilot at periscope depth (on Hand the depth stays the player's).
  */
-export function submitDive(ctrl: Controller, source: OrderSource): void {
+export function submitDive(ctrl: BoatView, source: OrderSource): void {
   ctrl.submit({ kind: 'dive' }, source);
   if (ctrl.ap.depth && ctrl.setpoints.depth < PERISCOPE_DEPTH) ctrl.submit({ kind: 'setDepth', depth: PERISCOPE_DEPTH }, source);
 }
 
 /** "Yta": the surface as the depth target, a normal ascent (the crew blows the main ballast near the surface). */
-export function submitSurface(ctrl: Controller, source: OrderSource): void {
+export function submitSurface(ctrl: BoatView, source: OrderSource): void {
   ctrl.submit({ kind: 'setDepth', depth: 0 }, source);
 }
 
@@ -22,14 +22,14 @@ export function submitSurface(ctrl: Controller, source: OrderSource): void {
  * "Nödblåsning": blow all main ballast at any depth ("ytläge"), full ahead
  * and the surface as the depth target. The crew keeps the ballast.
  */
-export function submitEmergencyBlow(ctrl: Controller, source: OrderSource): void {
+export function submitEmergencyBlow(ctrl: BoatView, source: OrderSource): void {
   ctrl.submit({ kind: 'surface' }, source);
   ctrl.submit({ kind: 'setSpeed', knots: Math.max(...TELEGRAPH.map((b) => b.knots)) }, source);
   ctrl.submit({ kind: 'setDepth', depth: 0 }, source);
 }
 
 /** Radar on (raising the mast if it is down) or silent. */
-export function submitRadarToggle(ctrl: Controller, source: OrderSource): void {
+export function submitRadarToggle(ctrl: BoatView, source: OrderSource): void {
   if (ctrl.radar.transmitting) {
     ctrl.submit({ kind: 'radar', on: false }, source);
     return;
@@ -39,20 +39,20 @@ export function submitRadarToggle(ctrl: Controller, source: OrderSource): void {
 }
 
 /** "Periskopdjup": the depth target at periscope depth (surfaced, the crew handling the ballast dives). */
-export function submitPeriscopeDepth(ctrl: Controller, source: OrderSource): void {
+export function submitPeriscopeDepth(ctrl: BoatView, source: OrderSource): void {
   ctrl.submit({ kind: 'setDepth', depth: PERISCOPE_DEPTH }, source);
 }
 
 const KNOT = 1852 / 3600;
 
 /** The telegraph one position ahead (+1) or astern (−1) of the present speed order (hands the speed to the crew). */
-export function submitTelegraphStep(ctrl: Controller, dir: 1 | -1, source: OrderSource): void {
+export function submitTelegraphStep(ctrl: BoatView, dir: 1 | -1, source: OrderSource): void {
   const current = ctrl.ap.speed ? ctrl.setpoints.speed : Math.round(ctrl.sim.kinematics().u / KNOT);
   ctrl.submit({ kind: 'setSpeed', knots: telegraphStep(current, dir) }, source);
 }
 
 /** Shaft speed ±`delta` rpm from the present order (the player handles the speed). */
-export function submitRpmStep(ctrl: Controller, delta: number, source: OrderSource): void {
+export function submitRpmStep(ctrl: BoatView, delta: number, source: OrderSource): void {
   const now = Math.round(ctrl.sim.telemetry().rpsCmd * 60);
   ctrl.submit({ kind: 'setRpm', rpm: Math.max(-LIMITS.maxRpmAstern, Math.min(LIMITS.maxRpm, now + delta)) }, source);
 }
@@ -74,7 +74,7 @@ export function submitRpmStep(ctrl: Controller, delta: number, source: OrderSour
  * In the periscope view ←/→ train the periscope and Shift+←/→ steer; in the
  * control room ←/→ go to the previous or next station and Shift+←/→ steer.
  */
-export function bindKeyboard(getCtrl: () => Controller | null, views: ViewState): void {
+export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): void {
   window.addEventListener('keyup', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') views.trainDir = 0;
   });

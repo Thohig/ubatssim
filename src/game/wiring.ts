@@ -9,7 +9,7 @@ import { getQuat } from '../sim/rigidBody';
 import { IDX_SHAFT, type Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
 import type { ViewMode } from '../ui/views';
-import type { GameSession } from './session';
+import type { SessionView } from '../control/boatView';
 
 /** The nearest other vessel to a submarine, for the sound. */
 export function nearestShip(world: World, from: Simulation): { range: number; bladeRate: number } | undefined {
@@ -17,7 +17,7 @@ export function nearestShip(world: World, from: Simulation): { range: number; bl
   return k ? { range: k.range, bladeRate: k.vessel.def.propellerRps * k.vessel.def.blades } : undefined;
 }
 
-export function audioInput(s: GameSession, view: ViewMode, cameraUnderwater: boolean): AudioInput {
+export function audioInput(s: SessionView, view: ViewMode, cameraUnderwater: boolean): AudioInput {
   const sim = s.sim;
   return {
     t: sim.telemetry(),
@@ -35,7 +35,7 @@ export function audioInput(s: GameSession, view: ViewMode, cameraUnderwater: boo
 }
 
 /** The nearest whale or school making sound now, with its range. */
-function nearestCall(s: GameSession): AudioInput['bio'] {
+function nearestCall(s: SessionView): AudioInput['bio'] {
   const w = s.ctrl.world;
   let best: AudioInput['bio'];
   for (const c of w.creatures) {
@@ -47,7 +47,7 @@ function nearestCall(s: GameSession): AudioInput['bio'] {
 }
 
 /** What the particle effects need from the boat, every frame (cheap: no force evaluation). */
-export function effectsInput(s: GameSession): EffectsInput {
+export function effectsInput(s: SessionView): EffectsInput {
   const sim = s.sim;
   const a = sim.actuators;
   return {
@@ -80,7 +80,7 @@ export interface OverlayInput {
 }
 
 /** The overlay's state: true bearing of the look, the buoy, magnification, periscope under water. */
-export function overlayState(s: GameSession, v: OverlayInput) {
+export function overlayState(s: SessionView, v: OverlayInput) {
   const sim = s.sim;
   const k = sim.kinematics();
   const wp = s.waypoint;

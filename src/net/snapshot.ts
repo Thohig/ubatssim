@@ -23,7 +23,7 @@ export function worldInfo(w: SharedWorld, to: Player | null): WorldInfo {
     type: 'world',
     generation: w.generation,
     env: w.env,
-    players: w.players.map((p) => ({ name: p.name, you: p === to })),
+    players: w.players.map((p) => (p.bot ? { name: p.name, you: false, bot: true } : { name: p.name, you: p === to })),
     vessels: w.world.vessels.map((v) => v.def),
     creatures: w.world.creatures.map((c) => c.def),
   };
@@ -56,20 +56,34 @@ export function othersFor(w: SharedWorld, to: Player): OtherBoat[] {
 /** The player's own boat as the instruments and panels show it. */
 export function ownBoat(p: Player): OwnBoat {
   const c = p.ctrl;
+  const s = c.sonar;
   return {
+    y: Array.from(c.sim.y),
+    commands: { ...c.sim.commands },
     telemetry: c.sim.telemetry(),
     setpoints: { ...c.setpoints },
     ap: { ...c.ap },
+    options: c.options,
     duties: c.duties(),
     plan: c.conn.plan(),
     crewSpeed: c.crewSpeed(),
+    bridgeManned: c.bridgeManned,
+    surfaceHold: c.surfaceHold,
+    depthGoal: c.depthGoal,
+    hovering: c.hovering,
+    depthLimit: c.assist.depthLimit(),
+    headingGoal: c.ascent.headingGoal(),
     sonar: {
-      contacts: c.sonar.contacts.map((k) => ({ label: k.label, bearing: k.bearing, excess: k.excess, classified: k.classified, bio: k.bio === true })),
-      echoes: c.sonar.echoes.map((e) => ({ label: e.label, ...(e.what ? { what: e.what } : {}), bearing: e.bearing, range: e.range })),
-      lastPing: c.sonar.lastPing,
-      pings: c.sonar.pings,
+      contacts: s.contacts,
+      echoes: s.echoes,
+      // −∞ before the first ping, which JSON cannot carry.
+      lastPing: Number.isFinite(s.lastPing) ? s.lastPing : -1e9,
+      pings: s.pings,
+      ownLevel: s.ownLevel,
+      pingWait: s.pingWait(),
+      sample: s.history.at(-1) ?? null,
     },
-    radar: { transmitting: c.radar.transmitting, echoes: c.radar.echoes.map((e) => ({ bearing: e.bearing, range: e.range })) },
+    radar: { transmitting: c.radar.transmitting, active: c.radar.active, echoes: c.radar.echoes },
   };
 }
 

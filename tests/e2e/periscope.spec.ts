@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { box, open, startFree, watchErrors } from './helpers';
+import { box, open, toSea, watchErrors } from './helpers';
 
 /** What lies over the 3D view in the periscope: none of it may cover the cross hair at the centre. */
 const PANELS = ['#instruments', '#top-center', '#view-btns', '#helm', '#mode', '.helm-views'];
@@ -13,7 +13,7 @@ for (const size of [
     const errors = watchErrors(page);
     await page.setViewportSize({ width: size.width, height: size.height });
     await open(page);
-    await startFree(page, 'westCoast', 'periscope');
+    await toSea(page);
     await page.keyboard.press('p'); // periscope up; the view opens when the mast is up (8 s of game time,
     // which runs slower than real time when software rendering drops below ~4 frames per second)
     await expect(page.locator('body')).toHaveClass(/onboard/, { timeout: 60_000 });

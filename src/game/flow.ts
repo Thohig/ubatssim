@@ -1,19 +1,20 @@
 /**
  * The game's states and the allowed transitions between them.
  *
- *   menu ──start──▶ playing ◀──resume── paused
- *     ▲               │  └──pause──────────▲
- *     │               └──boat lost──▶ ended ◀──boat lost── paused
- *     └──── main menu (from paused or ended)
+ *   menu ──Till sjöss──▶ connecting ──the boat is ready──▶ playing ◀──resume── paused
+ *     ▲                     │                                 │  └──menu──────────▲
+ *     ├─────cancel, full────┘                                 └──boat lost──▶ ended ──join again──▶ playing
+ *     └──── leave the world (from paused or ended), or the server is gone (from any)
  *
- * `paused` also shows the introduction to the crew and the controls before a game,
- * so a start may go menu → paused, and a restart ended → paused.
+ * The world goes on in `paused`: it is the menu over the game, not a pause. `paused` also shows the introduction
+ * to the crew and the controls before the first game, so a start may go connecting → paused.
  */
-export type GameState = 'menu' | 'playing' | 'paused' | 'ended';
+export type GameState = 'menu' | 'connecting' | 'playing' | 'paused' | 'ended';
 
 const ALLOWED: Record<GameState, readonly GameState[]> = {
-  menu: ['menu', 'playing', 'paused'],
-  playing: ['paused', 'ended', 'playing'],
+  menu: ['menu', 'connecting', 'playing', 'paused'],
+  connecting: ['playing', 'paused', 'menu'],
+  playing: ['paused', 'ended', 'playing', 'menu'],
   paused: ['playing', 'paused', 'menu', 'ended'],
   ended: ['menu', 'playing', 'paused'],
 };
@@ -26,14 +27,14 @@ export class GameFlow {
     return this.s;
   }
 
-  /** The simulation runs (the demo behind the menu, the game, and after the patrol has ended). */
+  /** The demo behind the start page runs (the shared world never stops). */
   get simRunning(): boolean {
     return this.s !== 'paused';
   }
 
   /** A game is shown (HUD visible). */
   get inGame(): boolean {
-    return this.s !== 'menu';
+    return this.s !== 'menu' && this.s !== 'connecting';
   }
 
   canGo(to: GameState): boolean {

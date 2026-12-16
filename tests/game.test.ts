@@ -83,9 +83,12 @@ describe('game flow', () => {
     const f = new GameFlow();
     const seen: string[] = [];
     f.onChange((s) => seen.push(s));
-    expect(f.go('ended')).toBe(false); // a scenario cannot end from the menu
+    expect(f.go('ended')).toBe(false); // nothing to lose on the start page
+    expect(f.go('connecting')).toBe(true);
+    expect(f.inGame).toBe(false);
+    expect(f.go('ended')).toBe(false);
     expect(f.go('playing')).toBe(true);
-    expect(f.go('menu')).toBe(false); // only from pause or the screen when the boat is lost
+    expect(f.go('connecting')).toBe(false);
     expect(f.go('paused')).toBe(true);
     expect(f.simRunning).toBe(false);
     expect(f.go('playing')).toBe(true);
@@ -93,7 +96,9 @@ describe('game flow', () => {
     expect(f.simRunning).toBe(true);
     expect(f.go('menu')).toBe(true);
     expect(f.inGame).toBe(false);
-    expect(seen).toEqual(['playing', 'paused', 'playing', 'ended', 'menu']);
+    expect(seen).toEqual(['connecting', 'playing', 'paused', 'playing', 'ended', 'menu']);
+    // The server gone while playing: back to the start page.
+    expect(f.go('connecting') && f.go('playing') && f.go('menu')).toBe(true);
   });
 });
 

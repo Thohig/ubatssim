@@ -3,13 +3,7 @@
  * access is guarded: storage can be unavailable (private mode, blocked
  * site data), in which case defaults are used.
  */
-export type TimeScale = 1 | 2 | 4 | 8 | 16;
-
-/** The time compressions to choose from. */
-export const TIME_SCALES: readonly TimeScale[] = [1, 2, 4, 8, 16];
-
 export interface Settings {
-  timeScale: TimeScale;
   particles: boolean;
   /** Light rays under the surface in daylight. */
   lightRays: boolean;
@@ -31,7 +25,6 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
-  timeScale: 1,
   particles: true,
   lightRays: true,
   crewIntroSeen: false,
@@ -51,12 +44,12 @@ const KEY = 'ubatssim.settings';
 export function loadSettings(): Settings {
   try {
     localStorage.removeItem('ubatssim.best'); // best times are no longer kept
-    // Older settings may hold a game mode, an autopilot choice, touch buttons and showLog: those are gone and ignored.
+    // Older settings may hold a game mode, an autopilot choice, touch buttons, showLog and a time compression (the
+    // shared world goes at one speed for all): those are gone and ignored.
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
-      timeScale: TIME_SCALES.includes(s.timeScale as TimeScale) ? (s.timeScale as TimeScale) : 1,
       particles: s.particles !== false,
       lightRays: s.lightRays !== false,
       crewIntroSeen: s.crewIntroSeen === true,

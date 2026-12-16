@@ -13,7 +13,7 @@
  *               the upper deck (top); drag to turn, wheel or pinch to zoom,
  *               tap a space to select it and centre the view on it
  */
-import type { Controller } from '../control/controller';
+import type { BoatView } from '../control/boatView';
 import type { OrderSource } from '../control/orders';
 import type { CameraView } from '../render/scene';
 import type { CutPlan } from '../render/cutaway';
@@ -207,7 +207,7 @@ export class ViewState {
 }
 
 /** Which views can be shown now. */
-export function availableViews(ctrl: Controller): Record<ViewMode, boolean> {
+export function availableViews(ctrl: BoatView): Record<ViewMode, boolean> {
   return { external: true, bridge: ctrl.bridgeManned, periscope: ctrl.sim.actuators.periscope >= 0.99, control: true, cutaway: true };
 }
 
@@ -277,7 +277,7 @@ const wrap = (a: number) => {
  * V / "Vy": next available view. While the crew handles the ballast the
  * bridge is manned automatically when the boat is surfaced, as "Dyk" clears it.
  */
-export function cycleView(ctrl: Controller, views: ViewState, source: OrderSource): void {
+export function cycleView(ctrl: BoatView, views: ViewState, source: OrderSource): void {
   const available = availableViews(ctrl);
   const sim = ctrl.sim;
   // Not while diving: the vents are open.
@@ -299,7 +299,7 @@ export function cycleView(ctrl: Controller, views: ViewState, source: OrderSourc
 export const PERISCOPE_RISING = 'Periskopet hissas. Vyn öppnas när det är uppe.';
 
 /** True bearing [deg] the bridge look or the periscope points at. */
-export function viewBearing(ctrl: Controller, views: ViewState): number {
+export function viewBearing(ctrl: BoatView, views: ViewState): number {
   const rel = views.mode === 'bridge' ? views.bridgeYaw : views.mode === 'periscope' ? views.periscopeBearing : 0;
   const deg = ((ctrl.sim.kinematics().heading + rel) * 180) / Math.PI;
   return ((deg % 360) + 360) % 360;
@@ -311,13 +311,13 @@ export function toggleCutaway(views: ViewState): void {
 }
 
 /** B / "Brg": report the bearing of the cross hair (or the bridge look). */
-export function reportViewBearing(ctrl: Controller, views: ViewState, source: OrderSource): void {
+export function reportViewBearing(ctrl: BoatView, views: ViewState, source: OrderSource): void {
   if (views.mode !== 'bridge' && views.mode !== 'periscope') return;
   ctrl.submit({ kind: 'reportBearing', bearing: Math.round(viewBearing(ctrl, views)) % 360 }, source);
 }
 
 /** P / "Per": raise a housed periscope, lower a raised one. */
-export function togglePeriscope(ctrl: Controller, source: OrderSource): void {
+export function togglePeriscope(ctrl: BoatView, source: OrderSource): void {
   ctrl.submit({ kind: 'periscope', up: !ctrl.sim.commands.periscopeUp }, source);
 }
 
@@ -352,11 +352,11 @@ const DOCKED = ['view', 'chart', 'sonar', 'periscope', 'snorkel', 'radar'] as co
  */
 export function bindViewButtons(
   root: HTMLElement,
-  getCtrl: () => Controller | null,
+  getCtrl: () => BoatView | null,
   views: ViewState,
   nav?: NavSwitch,
   dock?: HTMLElement,
-): (ctrl: Controller) => void {
+): (ctrl: BoatView) => void {
   root.innerHTML = `
     <button type="button" data-v="menu" class="views-menu" title="Vyer, sjökort och sonar" aria-label="Vyer, sjökort och sonar" aria-expanded="false">Vyer ▾</button>
     <button type="button" data-v="view" class="icon" title="Byt vy (V)" aria-label="Byt vy">${icon('view')}</button>

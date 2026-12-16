@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet var inventeringen före bygget och följer det nu. B1, B2 och B3 är klara (flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, och servern med protokollet); sidan ansluter inte ännu (B4). Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 är klara: flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, servern med protokollet, och sidan som spelar genom servern. Kvar är utläggningen (B5). Stegen B1–B5 står sist.
 
 ## Besluten (december 2026)
 
@@ -292,8 +292,23 @@ görs först när du sagt ja.
   komprimerat, och en minut med fyra ubåtar tar 3,3 s processortid (~6 % av en kärna). Utöver planen: högst två
   ubåtar per IP-adress, så att ingen ensam tar alla platser, och den andra ubåten finns i ögonblicksbilden bara när den
   kan ses (över vattnet inom sikten, under vattnet inom 300 m).
-- **B4. Klienten:** `BoatView`, anslutningen, menyn med omröstningen, interpoleringen, skärmen `lost` och att gå med
-  igen, e2e med en lokal server och två flikar. Spelet startar inte längre lokalt.
+- **B4 (klart). Klienten:** spelet startar inte längre lokalt; bara demon bakom startsidan räknas i sidan.
+  - `BoatView` och `SessionView` (`src/control/boatView.ts`) är det gränssnittet, ljudet och tipsen läser av en ubåt;
+    `Controller` och `GameSession` uppfyller dem, och i sidan `RemoteBoat` och `RemoteSession` (`src/net/mirror.ts`):
+    en `MirrorSim` som aldrig stegas, med tillståndet och telemetrin ur ögonblicksbilden, och en värld vars fartyg och
+    djur flyttas dit servern har dem.
+  - Ritningen ligger 0,15 s efter den senaste bilden och interpolerar läget (rakt) och orienteringen (nlerp), också
+    för fartygen, djuren och de andra ubåtarna. En order skickas med `seq` och syns i kön tills den kvitterats.
+  - `RemoteGame` (`src/game/remoteGame.ts`): anslutningen, att gå med, återanslutning var 2:e s i upp till 55 s med
+    nyckeln i minnet, `full`, `lost`, en ny miljö (en ny `RemoteSession` från nästa bild) och expertläget.
+  - Menyn: Till sjöss, skärmarna `connecting`, `full`, `offline`, `change` och `change-area`, omröstningen med Ja och Nej
+    och spelarna i menyn, `lost` med Gå med igen. Tidskomprimeringen är borta: världen går i en fart.
+  - e2e mot en egen server (port 18801, plats för alla sidor som körs samtidigt) och ett test med två sidor.
+  - Utöver planen: **botar** (`src/control/bot.ts`, `UBATSSIM_BOTS`, högst tre). De är spelare utan förbindelse i
+    `SharedWorld`, med besättningen på allt och en förare som med några minuters mellanrum (deterministiskt) ger en ny
+    kurs mot djupt vatten, ett djup och en fart, och vänder mot den närmaste spelaren när den är längre bort än 2,5 km.
+    De finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld, kommer tillbaka när
+    det finns plats, röstar inte, och räknas inte i hälsans `"rum"`, så att en utläggning inte väntar på dem.
 - **B5. Utläggningen:** ändringarna i serverrepot, `deploy/` och jobbet i GitHub Actions, efter ditt ja för varje
   del.
 

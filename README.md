@@ -28,23 +28,27 @@ En ubåtssimulator i 3D som körs i webbläsaren, på dator och mobil. Fokus lig
 
 ## Spelet
 
-Det finns ett spelläge, **fritt spel**: du väljer område, väder och start och går till sjöss (se [Till sjöss](#till-sjöss)). Spelet har inga uppdrag och mäter inga resultat. Varje spel börjar med att **besättningen sköter ubåten**, och du tar över det du vill sköta själv (se [Besättningen och du](#besättningen-och-du)).
+Det finns ett spelläge: **en gemensam värld** där du delar havet med högst tre andra ubåtar (se [Till sjöss](#till-sjöss)). Spelet har inga uppdrag och mäter inga resultat. Varje spel börjar med att **besättningen sköter ubåten**, och du tar över det du vill sköta själv (se [Besättningen och du](#besättningen-och-du)).
 
 **Startsidan** är utformad som en färdorder, med ordernummer, stämpeln Övning och en fiktiv order som skrivs fram. Bakom menyn glider ubåten förbi på nära håll under vattnet, i dagsljus nära ytan där solstrålarna syns. Lugn, syntetiserad musik spelar (se [Ljud](#ljud)). Tre val finns:
 
 | Val | Innehåll |
 |---|---|
-| **Fritt spel** | Välj havsområde (Västerhavet, Östersjön, Fjorden, Atlanten, Eggakanten), ljus och sikt (dag, skymning, natt, dimma), sjögång (lugnt, måttlig, grov) och startläge, till exempel ytläge, periskopdjup (13 m, kölen på 16 m) eller djupt vatten. |
-| **Inställningar** | Tidskomprimering ×1/×2/×4/×8/×16, ljud (volym, maskiner och larm, hav och vind, uppläsning av order, musik på startsidan och musikvolym), besättningens tips (av, eller visa alla igen), svävande partiklar och ljusstrålar under ytan. Inställningarna sparas i webbläsaren. |
+| **Till sjöss** | In i den gemensamma världen med en ny ubåt i ytläge nära de andra, med ett slumpat namn ("U Sälen"). Är världen full (fyra ubåtar) eller svarar inte servern, säger en skärm det och har Försök igen. |
+| **Inställningar** | Ljud (volym, maskiner och larm, hav och vind, uppläsning av order, musik på startsidan och musikvolym), besättningens tips (av, eller visa alla igen), svävande partiklar och ljusstrålar under ytan. Inställningarna sparas i webbläsaren. |
 | **Hjälp** | Till sjöss, besättningen, kontrollerna, tangenterna och tips. |
 
 På iPhone och iPad kan spelet läggas på hemskärmen via Safaris Dela-meny ("Lägg till på hemskärmen"). Då startar det i helskärm med egen ikon.
 
-Under spelet pausar du med ☰-knappen eller Esc. Pausmenyn visar vem som sköter vad och har Fortsätt, Besättning, Loggbok, Starta om, Inställningar, Hjälp och Huvudmeny. Spelet pausas också automatiskt när fliken döljs.
+Under spelet öppnar du menyn med ☰-knappen eller Esc. Världen går vidare medan menyn är öppen: den visar vem som sköter vad, miljön och vilka som är till sjöss, och har Fortsätt, Besättning, Byt miljö, Loggbok, Inställningar, Hjälp och Lämna världen. Menyn öppnas också när fliken döljs.
 
 ## Till sjöss
 
-Spelet går vidare tills du lämnar det (☰ → Huvudmeny) eller ubåten går förlorad. Då visar en skärm varför, med Spela igen och Nytt område. Ingenting sparas mellan besök.
+Världen går vidare tills du lämnar den (☰ → Lämna världen) eller ubåten går förlorad. Då visar en skärm varför, med Gå med igen. Ingenting sparas mellan besök. Bryts förbindelsen sköter besättningen ubåten en minut medan sidan ansluter igen.
+
+- **De andra ubåtarna** hörs på sonaren (klassade som ubåt), ger eko av pingen, syns på radarn med tornet över vattnet och ritas i vyerna, över vattnet inom sikten och under vattnet inom 300 m. En kollision ger hål i båda.
+- **Byt miljö:** i menyn föreslår du ett annat område, ljus och sjögång. Förslaget står i en minut, de andra röstar Ja eller Nej i sin meny, och säger fler än hälften ja börjar alla om i den nya miljön 10 s senare, i ytläge nära varandra.
+- **Botar:** servern kan ha upp till tre botar, ubåtar som ingen styr (`UBATSSIM_BOTS`). Deras besättningar väljer en ny kurs mot djupt vatten, ett djup och en fart med några minuters mellanrum, och de håller sig nära spelarna. De står som "(bot)" i menyn, finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld och röstar inte.
 
 Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar, och valar och sillstim under ytan.
 
@@ -391,8 +395,8 @@ npm run bench
 - `npm run update-durations` mäter varje testfil och skriver tiderna till `tests/durations.json`, som publiceringen använder för att dela testerna jämnt på tre maskiner. Kör det när testfiler läggs till eller delas.
 - `npm run lint` kör ESLint och kontrollerar bland annat att fysiklagret inte importerar Three.js eller DOM.
 - `npm run build` gör typkontroll och produktionsbygge till `dist/`.
-- `npm run test:e2e` bygger och kör spelet i Chromium med Playwright (`tests/e2e/`, ~1 min): paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, förlorad grafik och felrutan. Första gången: `npx playwright install chromium-headless-shell`.
-- `npm run server` startar världens server lokalt (`server/`, `ws://127.0.0.1:8801/ubatssim`, hälsan på `/ubatssim/halsa`). Sidan ansluter till den först i nästa steg (se [docs/multiplayer.md](docs/multiplayer.md)).
+- `npm run test:e2e` bygger och kör spelet i Chromium med Playwright (`tests/e2e/`, ~5 min) mot en egen server på port 18801: paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, förlorad grafik, felrutan och två sidor i samma värld. Första gången: `npx playwright install chromium-headless-shell`.
+- `npm run server` startar världens server lokalt (`server/`, `ws://127.0.0.1:8801/ubatssim`, hälsan på `/ubatssim/halsa`), som `npm run dev` ansluter till. Med botar: `UBATSSIM_BOTS=3 npm run server`. En annan server på den egna datorn väljs med `?server=ws://127.0.0.1:<port>/ubatssim` i adressen (bara 127.0.0.1 och localhost).
 - `npm run bench` mäter fysikens tid per tidssteg. Lägg till `?perf` i adressen för att se tiden per bild i spelet. Budgeten finns i [docs/prestanda.md](docs/prestanda.md).
 
 **Om något går fel** pausas spelet och en ruta visar felet med en felrapport (meddelandet, läget, simuleringstiden och webbläsaren, inget personligt) som kan kopieras. Därifrån går det att starta om, ladda om sidan eller gå till huvudmenyn. Tar webbläsaren tillbaka grafikkortet, till exempel när en flik på mobilen legat i bakgrunden, pausas spelet tills grafiken är tillbaka.
@@ -433,9 +437,11 @@ Testerna täcker bland annat:
 - panelen El, sjökortet och sonarvyn, knapparna Karta och Sonar
 - världen till sjöss (`tests/patrol.test.ts`): klockan, att bara depåfartyget läggs till för ankar, att det och farlederna ligger i djupt vatten, den nya trafiken och tipsen
 - den gemensamma världen (`tests/sharedWorld.test.ts`): en ubåt i den räknar exakt som en ubåt i en egen värld, en ny ubåt startar tvärs om en annan i djupt vatten, högst fyra spelare, var och en hör från sin plats, klockan når alla, och fyra ubåtar som kom vid olika tider räknar likadant två gånger; ubåtarna hör varandra på sonaren (klassade som ubåt) och får eko av pingen, ser varandra på radarn bara med tornet eller en mast över vattnet, en ubåt som rammar en annan ger hål i båda och knuffar den, omröstningen om miljön (ensam, majoritet, nej, tiden går ut, för tidigt, en spelare går) och den andra ubåtens skrovform
+- klienten (`tests/remote.test.ts`): sidan går med genom en påhittad förbindelse till en riktig `WorldHost`, visar ubåten som servern har den, orderna kvitteras, interpoleringen, återanslutningen, `full` och en ny miljö
+- botarna (`tests/bots.test.ts`, `tests/long/bots.long.test.ts`): de finns bara medan någon spelar, lämnar plats åt spelare, röstar inte, följer med till en ny miljö, går i djupt vatten nära spelaren och räknar likadant två gånger
 - världens server (`tests/server.test.ts`): protokollet släpper bara igenom kända order och meddelanden, namnen, fyra spelare och en femte som får `full`, kvittona med `seq`, ögonblicksbilderna, återanslutningen inom en minut, en förlorad ubåt, omröstningen genom servern, en annan ubåt under vattnet syns bara nära, och över WebSocket: hälsan, `Origin`, gränsen per adress och återanslutningen
 - spelflödet (sessioner, omstart, tillåtna övergångar, tidsstegsloopen) och gränssnittet (menyskärmar, instrumentpanel och escaping, med happy-dom)
-- i en riktig webbläsare (Playwright, `tests/e2e/`): paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, manöverrummet (platserna och ett klick på en skärm som öppnar panelen), förlorad och återställd grafik, felrutan och hela startsidans musik med ljudet igång.
+- i en riktig webbläsare (Playwright, `tests/e2e/`): paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, manöverrummet (platserna och ett klick på en skärm som öppnar panelen), förlorad och återställd grafik, felrutan, hela startsidans musik med ljudet igång och två sidor i samma värld (de ser varandra i menyn, ett förslag når den andra, och den som lämnar försvinner ur listan).
 - manöverrummet (`tests/controlRoom.test.ts`): att varje plats står fritt i rummet och tittar på sin skärm, att ett tryck träffar rätt skärm, ljuset, larmet, skakningarna och vattnet
 
 ## Projektstruktur
@@ -451,7 +457,9 @@ src/
     math/     Vektorer, matriser (LU), quaternioner.
   control/    Order, orderkö, svensk kommandoparser, PID-autopilot, controller med orderregistret (orderRegistry) och maskinens händelser (plantWatch), besättningen (crew),
               trimassistent och skyddsnät, sonaren (passiv och aktiv), radarn,
-              havsområdenas startlägen, fyrar och farleder, världen till sjöss (patrol: klockan, ny trafik, depåfartyget) och den gemensamma världen för flera spelare (sharedWorld).
+              havsområdenas startlägen, fyrar och farleder, världen till sjöss (patrol: klockan, ny trafik, depåfartyget), den gemensamma världen för flera spelare (sharedWorld),
+              botarna (bot) och vad gränssnittet läser av en ubåt (boatView).
+  net/        Protokollet, ögonblicksbilderna och spegeln av ubåten i sidan (mirror).
   render/     Three.js: ubåtsmodell i lager, genomskärning med inredningen som data, manöverrummet inifrån
               (egen scen, skärmar på canvas), terräng, vågor,
               fyrar, ljus och dimma, vattnet per område, bubblor, kölvatten, plym, avgaser och mareld, kameravyer,
@@ -459,9 +467,10 @@ src/
   audio/      Syntetiserat ljud (Web Audio) och uppläsning: nivåer från telemetrin, ljudmotor, röst.
   ui/         Meny, instrumentpanel, statusrad (mobil), logg, tangentbord, skärmkontroller (helm/) och knappar, inställningar,
               vyer och deras overlay (kompassband, periskop), sjökort och sonar. HTML byggs med mallar som escapar.
-  game/       Spelsessioner, spelflödet (meny, spel, paus, slut), tidsstegsloopen, vad manöverrummet visar
+  game/       Demons session, anslutningen till världen (remoteGame), spelflödet (meny, ansluter, spel, paus, slut), tidsstegsloopen, vad manöverrummet visar
               (controlRoomFeed), besättningens tips (tips) och kopplingen till webbläsaren.
   main.ts     Uppstart.
+server/       Världens server i Node: besökarna och ubåtarna (host), HTTP och WebSocket (app), namnen.
 tests/        Vitest. scenarios.ts de tidigare scenarierna som testsituationer, tests/long/ de långa, tests/e2e/ Playwright i en riktig webbläsare. sequencer.ts och
               durations.json delar testerna efter tid på CI-maskinerna.
 docs/         Fördjupande dokumentation: fysikmodellen, grafiken, ljudet, prestandan och idéer (ideer.md).

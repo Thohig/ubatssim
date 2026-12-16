@@ -11,7 +11,8 @@
  * The timing is the interface's, on the wall clock: it never touches the
  * simulation. `lineLife` is pure and tested.
  */
-import { formatSimTime, type Controller, type LogEntry, type LogKind } from '../control/controller';
+import type { BoatView } from '../control/boatView';
+import { formatSimTime, type LogEntry, type LogKind } from '../control/controller';
 
 /** Lines kept for the history (it scrolls); room for the whole "hjälp" list and what came before. */
 export const MAX_KEPT = 100;
@@ -26,7 +27,7 @@ export function lineLife(kind: LogKind, text: string): { show: number; fade: num
 }
 
 /** Shows a controller's log in `el`; call again with a new controller to switch (clears the panel). */
-export function bindLog(el: HTMLElement, ctrl: Controller): void {
+export function bindLog(el: HTMLElement, ctrl: BoatView): void {
   el.innerHTML = '';
   el.classList.remove('expanded');
   const live: HTMLElement[] = [];

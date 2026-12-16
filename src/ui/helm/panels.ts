@@ -8,7 +8,7 @@
  * the panel's header (index.ts) hands it back. Nödblåsning in the Ballast
  * panel is the exception: its orders leave the ballast to whoever has it.
  */
-import type { Controller } from '../../control/controller';
+import type { BoatView } from '../../control/boatView';
 import type { CrewSystem } from '../../control/crew';
 import { MANOEUVRE_NAME } from '../../control/conn';
 import { LIMITS } from '../../control/parser';
@@ -24,11 +24,11 @@ export const PANEL_SYSTEM: Record<Panel, CrewSystem | null> = { manoeuvre: null,
 export const PANEL_TITLE: Record<Panel, string> = { manoeuvre: 'Manöver', ballast: 'Ballast', trim: 'Trim', speed: 'Fart', power: 'El' };
 
 /** A button that acts once on press (no repeat). */
-export type TapButton = (label: string, title: string, run: (c: Controller) => void, className?: string) => HTMLButtonElement;
+export type TapButton = (label: string, title: string, run: (c: BoatView) => void, className?: string) => HTMLButtonElement;
 
 export interface PanelView {
   el: HTMLElement;
-  update(t: Telemetry, c: Controller): void;
+  update(t: Telemetry, c: BoatView): void;
 }
 
 /** The five panels, built with the helm's button factory. */
@@ -72,7 +72,7 @@ function manoeuvrePanel(): PanelView {
   let lastDetails = '';
   return {
     el,
-    update(t: Telemetry, c: Controller) {
+    update(t: Telemetry, c: BoatView) {
       const p = c.conn.plan();
       setText(mode, MANOEUVRE_NAME[p.mode]);
       setText(text, p.text);
@@ -141,7 +141,7 @@ function ballastPanel(tapButton: TapButton): PanelView {
   );
   return {
     el,
-    update(t: Telemetry, c: Controller) {
+    update(t: Telemetry, c: BoatView) {
       const tank = (id: string) => t.tanks.find((x) => x.id === id);
       for (const [lv, id] of [
         [fwd, 'mbt_fwd'],
@@ -165,7 +165,7 @@ function trimPanel(tapButton: TapButton): PanelView {
   const fwd = level('Trimtank för');
   const aft = level('Trimtank akter');
   const comp = level('Kompenseringstank');
-  const step = (label: string, title: string, order: (n: number) => Parameters<Controller['submit']>[0], n: number) =>
+  const step = (label: string, title: string, order: (n: number) => Parameters<BoatView['submit']>[0], n: number) =>
     tapButton(label, title, (c) => c.submit(order(n), 'touch'));
   const el = h(
     'div',
@@ -329,7 +329,7 @@ function speedPanel(tapButton: TapButton): PanelView {
   );
   return {
     el,
-    update(t: Telemetry, c: Controller) {
+    update(t: Telemetry, c: BoatView) {
       // Only the controls of whoever handles the speed: no button hands it over unseen (Ta över does).
       goalRow.hidden = !c.ap.speed;
       rpmRow.hidden = c.ap.speed;

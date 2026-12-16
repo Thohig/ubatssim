@@ -52,6 +52,10 @@ export interface ServerConfig {
   limits: Limits;
   /** How long a dropped player's boat waits [ms]. */
   reconnectMs?: number;
+  /** Players at most (the end-to-end tests share one world). */
+  maxPlayers?: number;
+  /** Bots while someone plays and there is room. */
+  bots?: number;
   /** How often the world is stepped [ms] (it catches up the real time between). */
   tickMs?: number;
   pingMs?: number;
@@ -125,7 +129,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
   const now = config.now ?? Date.now;
   const log = config.log ?? (() => {});
   const limits = config.limits;
-  const host = new WorldHost({ env: config.env, now, reconnectMs: config.reconnectMs, newKey: () => randomBytes(18).toString('base64url') });
+  const host = new WorldHost({ env: config.env, now, reconnectMs: config.reconnectMs, maxPlayers: config.maxPlayers, bots: config.bots, newKey: () => randomBytes(18).toString('base64url') });
   const allowed = (origin: string | undefined) => !!origin && config.origins.includes(origin);
   const connects = limiter(60_000, now);
   const proposals = limiter(3_600_000, now);

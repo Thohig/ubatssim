@@ -14,13 +14,20 @@
  * stands for `VOTE.time` s, and when more than half say yes the world is
  * built again for everyone `VOTE.delay` s later, the boats in new starts near
  * each other, each with its crew and its settings.
+ *
+ * Bots (`SharedOptions.bots`, at most three) are other submarines with no
+ * one at the helm (`bot.ts`). They are in the world only while someone
+ * plays, give their place to a player who comes into a full world, come back
+ * when there is room, and do not vote.
  */
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import { Simulation, areaAcousticGround, areaGround, type InitialConditions } from '../sim/simulation';
 import { World } from '../sim/world';
 import { AREA_INFO, CONDITIONS, SEA_CHOICES, type ConditionsId } from './areas';
+import { Bot } from './bot';
 import { Controller } from './controller';
+import { BOAT_LOST, HULL_COLLAPSED } from './plantWatch';
 import { Patrol, patrolShips } from './patrol';
 
 export const SHARED = {
@@ -34,7 +41,23 @@ export const SHARED = {
   shipClear: 400,
   /** Least distance from another boat at a start [m]. */
   subClear: 200,
+  /** At most this many bots. */
+  maxBots: 3,
+  /** A lost bot goes down this long before it is taken away [s]. */
+  botLostStays: 30,
 };
+
+export interface SharedOptions {
+  /** Players at most (`SHARED.maxPlayers`; more only for the end-to-end tests). */
+  maxPlayers?: number;
+  /** Bots while someone plays and there is room, 0 to `SHARED.maxBots`. */
+  bots?: number;
+  /** A bot's name that no one has: the server draws it; without one the bots are named from a fixed list. */
+  botName?: (taken: ReadonlySet<string>) => string;
+}
+
+/** The bots' names when nobody draws them. */
+const BOT_NAMES = ['U Gäddan', 'U Gösen', 'U Abborren', 'U Laxen', 'U Torsken'];
 
 export const VOTE = {
   /** A proposal stands this long [s]. */
@@ -62,6 +85,8 @@ export interface Player {
   ctrl: Controller;
   /** When the player last proposed a change [s, world time], or −∞. */
   proposedAt: number;
+  /** A bot's driver; null for a player. */
+  bot: Bot | null;
 }
 
 /** A proposal to change the environment, and the votes so far. */
@@ -101,7 +126,19 @@ export class SharedWorld {
   /** Counts the changes of environment: the boats, the crews and the world are new after each. */
   generation = 0;
 
-  constructor(env: Environment) {
+  /** Players at most. */
+  readonly maxPlayers: number;
+  /** Bots while someone plays and there is room. */
+  readonly bots: number;
+  private readonly botName: (taken: ReadonlySet<string>) => string;
+  private botCount = 0;
+  /** When each lost bot was lost [s, world time]. */
+  private readonly botLost = new Map<Player, number>();
+
+  constructor(env: Environment, options: SharedOptions = {}) {
+    this.maxPlayers = options.maxPlayers ?? SHARED.maxPlayers;
+    this.bots = Math.max(0, Math.min(SHARED.maxBots, Math.floor(options.bots ?? 0)));
+    this.botName = options.botName ?? ((taken) => BOT_NAMES.find((n) => !taken.has(n)) ?? `U Bot ${this.botCount + 1}`);
     this._env = env;
     this.build(env, 0);
   }
@@ -134,8 +171,14 @@ export class SharedWorld {
     this._patrol = new Patrol(world, (text) => this.logAll(text), area, env.conditions);
   }
 
+  /** The players, without the bots. */
+  get humans(): Player[] {
+    return this.players.filter((p) => !p.bot);
+  }
+
+  /** No room for another player: the bots give theirs. */
   get full(): boolean {
-    return this.players.length >= SHARED.maxPlayers;
+    return this.humans.length >= this.maxPlayers;
   }
 
   /** The world's time [s]. */
@@ -158,11 +201,68 @@ export class SharedWorld {
    */
   join(id: string, name: string): Player | null {
     if (this.full || this.player(id)) return null;
+    // A bot gives its place, the newest first.
+    if (this.players.length >= this.maxPlayers) {
+      const bot = [...this.players].reverse().find((p) => p.bot);
+      if (bot) this.remove(bot);
+    }
     const { sim, ctrl } = this.boat(name, false);
-    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity };
+    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null };
     for (const other of this.players) other.ctrl.addLog(`${name} har kommit in i området.`, 'info');
     this.players.push(p);
+    this.fillBots();
     return p;
+  }
+
+  /** As many bots as are wanted and have room while someone plays; none when nobody does. */
+  private fillBots(): void {
+    const humans = this.humans.length;
+    const want = humans === 0 ? 0 : Math.min(this.bots, this.maxPlayers - humans);
+    let have = this.players.length - humans;
+    while (have > want) {
+      const bot = [...this.players].reverse().find((p) => p.bot)!;
+      this.remove(bot);
+      have--;
+    }
+    while (have < want) {
+      const taken = new Set(this.players.map((p) => p.name));
+      const name = this.botName(taken);
+      const index = this.botCount++;
+      const { sim, ctrl } = this.boat(name, false);
+      const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index) };
+      for (const other of this.players) other.ctrl.addLog(`${name} har kommit in i området.`, 'info');
+      this.players.push(p);
+      this.watchBot(p);
+      have++;
+    }
+  }
+
+  /** A bot whose boat is lost goes down for a while and is then taken away (`watchBots`). */
+  private watchBot(p: Player): void {
+    p.ctrl.onLog((e) => {
+      if ((e.text === HULL_COLLAPSED || e.text === BOAT_LOST) && !this.botLost.has(p)) this.botLost.set(p, this.t);
+    });
+  }
+
+  /** Lost bots taken away after `SHARED.botLostStays`, and the bots filled up again. */
+  private watchBots(): void {
+    if (this.botLost.size === 0) return;
+    for (const [p, at] of this.botLost) {
+      if (this.t - at < SHARED.botLostStays) continue;
+      this.botLost.delete(p);
+      if (this.players.includes(p)) this.remove(p);
+      this.fillBots();
+    }
+  }
+
+  /** A boat out of the world, the others told. */
+  private remove(p: Player): void {
+    const i = this.players.indexOf(p);
+    if (i < 0) return;
+    this.players.splice(i, 1);
+    this.botLost.delete(p);
+    this.world.removeSub(p.sim);
+    for (const other of this.players) other.ctrl.addLog(`${p.name} har lämnat området.`, 'info');
   }
 
   /** A new boat at the next start point, in the world, the crew handling everything (and expert mode as given). */
@@ -181,11 +281,10 @@ export class SharedWorld {
 
   /** A player leaves, and the boat with it; the vote counts without them. */
   leave(id: string): void {
-    const i = this.players.findIndex((p) => p.id === id);
-    if (i < 0) return;
-    const [p] = this.players.splice(i, 1);
-    this.world.removeSub(p!.sim);
-    for (const other of this.players) other.ctrl.addLog(`${p!.name} har lämnat området.`, 'info');
+    const p = this.players.find((q) => q.id === id && !q.bot);
+    if (!p) return;
+    this.remove(p);
+    this.fillBots();
     const v = this.vote;
     if (!v) return;
     if (this.players.length === 0) {
@@ -203,7 +302,7 @@ export class SharedWorld {
    */
   propose(id: string, env: Environment): string | null {
     const p = this.player(id);
-    if (!p) return 'Du är inte med i världen.';
+    if (!p || p.bot) return 'Du är inte med i världen.';
     if (this.vote) return 'Det finns redan ett förslag att rösta om.';
     const e = this.env;
     if (env.area === e.area && env.sea === e.sea && env.conditions === this.conditions) return 'Det är redan så.';
@@ -218,7 +317,7 @@ export class SharedWorld {
   /** A player's yes or no to the proposal standing (a new answer replaces the old). */
   answer(id: string, yes: boolean): void {
     const v = this.vote;
-    if (!v || v.changeAt !== null || !this.player(id)) return;
+    if (!v || v.changeAt !== null || !this.player(id) || this.player(id)!.bot) return;
     v.yes = v.yes.filter((x) => x !== id);
     v.no = v.no.filter((x) => x !== id);
     (yes ? v.yes : v.no).push(id);
@@ -229,7 +328,7 @@ export class SharedWorld {
   private count(): void {
     const v = this.vote;
     if (!v || v.changeAt !== null) return;
-    const n = this.players.length;
+    const n = this.humans.length;
     if (v.yes.length * 2 > n) {
       v.changeAt = this.t + VOTE.delay;
       this.logAll(`Förslaget gick igenom. Om ${VOTE.delay} s: ${environmentText(v.env)}.`);
@@ -262,11 +361,16 @@ export class SharedWorld {
     this.build(env, t);
     this.generation++;
     const players = this.players.splice(0);
+    this.botLost.clear();
     for (const p of players) {
       const { sim, ctrl } = this.boat(p.name, p.ctrl.options.expert);
       ctrl.addLog(`Ny miljö: ${environmentText(env)}.`, 'info');
       p.sim = sim;
       p.ctrl = ctrl;
+      if (p.bot) {
+        p.bot = new Bot(sim, ctrl, env.area, this.botCount++);
+        this.watchBot(p);
+      }
       this.players.push(p);
     }
   }
@@ -277,8 +381,25 @@ export class SharedWorld {
     for (const p of this.players) p.ctrl.beforeStep();
     this.world.step();
     for (const p of this.players) p.ctrl.afterStep();
+    for (const p of this.players) if (p.bot) p.bot.update(this.nearestHuman(p));
     this.patrol.update();
     this.watchVote();
+    this.watchBots();
+  }
+
+  /** Where the player nearest a boat is [north, east], or null. */
+  private nearestHuman(from: Player): [number, number] | null {
+    let best: [number, number] | null = null;
+    let bestD = Infinity;
+    for (const p of this.players) {
+      if (p.bot) continue;
+      const d = Math.hypot(p.sim.y[0]! - from.sim.y[0]!, p.sim.y[1]! - from.sim.y[1]!);
+      if (d < bestD) {
+        bestD = d;
+        best = [p.sim.y[0]!, p.sim.y[1]!];
+      }
+    }
+    return best;
   }
 
   /** Where the next boat starts: near the newest boat that has room around it, else at the area's first start. */
@@ -332,6 +453,6 @@ export class SharedWorld {
   }
 
   private logAll(text: string): void {
-    for (const p of this.players) p.ctrl.addLog(text, 'info');
+    for (const p of this.players) if (!p.bot) p.ctrl.addLog(text, 'info');
   }
 }

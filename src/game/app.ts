@@ -5,7 +5,8 @@
  */
 import { AudioDirector } from '../audio/director';
 import { AREA_INFO } from '../control/areas';
-import { BOAT_LOST, HULL_COLLAPSED } from '../control/plantWatch';
+import type { SessionView } from '../control/boatView';
+import { environmentText } from '../control/sharedWorld';
 import { createScene } from '../render/scene';
 import type { CutawayState } from '../render/cutaway';
 import { quatToMat3 } from '../sim/math/quat';
@@ -30,10 +31,23 @@ import { createViewOverlay } from '../ui/viewOverlay';
 import { ViewState, availableViews, bindViewButtons, bindViewPointer } from '../ui/views';
 import { GameFlow, type GameState } from './flow';
 import { FixedStepLoop } from './loop';
-import { GameSession, demoSession, freePlaySpec } from './session';
+import { GameSession, demoSession } from './session';
+import { RemoteGame, serverUrl } from './remoteGame';
+import type { RemoteSession } from '../net/mirror';
 import { audioInput, effectsInput, overlayState } from './wiring';
 import { ControlRoomFeed } from './controlRoomFeed';
 import { STATION_ORDER, controlStations } from '../render/controlRoom.data';
+
+/** What the page shows: the demo behind the start page (stepped here), or the boat in the shared world. */
+type Shown = SessionView & {
+  setExpert(on: boolean): void;
+  readonly demo: boolean;
+  /** The other boats in sight (the shared world). */
+  readonly others?: RemoteSession['others'];
+};
+
+/** The server of the shared world, built into the page (B5) or the local one. */
+const SERVER = serverUrl(location.search, import.meta.env.VITE_UBATSSIM_SERVER as string | undefined);
 
 const el = <T extends HTMLElement>(id: string) => {
   const n = document.getElementById(id);
@@ -78,7 +92,11 @@ export function startApp(): void {
   const controlFeed = new ControlRoomFeed();
   let controlTick = 0;
   let lastPeriscope = 0;
-  let session: GameSession;
+  let session: Shown;
+  /** The demo, while it is shown: the only session stepped in the page. */
+  let demo: GameSession | null = null;
+  /** The connection to the shared world, while there is one. */
+  let remote: RemoteGame | null = null;
   let updateInstruments: ReturnType<typeof createInstruments>;
   /** What the 3D view shows of the patrol, redrawn when it changes: the light, the ships, the buoy. */
   let shownConditions = '';
@@ -94,8 +112,9 @@ export function startApp(): void {
     'Besättningen sköter ubåten. Välj fart, kurs och djup med kontrollerna längst ner, så väljer besättningen hur. Planraden säger vad den gör. ☰ → Hjälp förklarar.';
 
   /** Shows a session: log, instruments, sound, camera, buoy, ships and the area. */
-  const attach = (s: GameSession): GameSession => {
+  const attach = <S extends Shown>(s: S): S => {
     const { sim, ctrl } = s;
+    demo = s instanceof GameSession ? s : null;
     s.setExpert(settings.expert);
     bindLog(logEl, ctrl);
     setInstrumentsOpen(false);
@@ -104,15 +123,6 @@ export function startApp(): void {
     ctrl.onLog((e) => audio.onLog(e.text, e.kind, e.source));
     controlFeed.reset();
     ctrl.onLog((e) => controlFeed.onLog(e.text, sim.t, e.energy));
-    // The game has no end but this: the hull collapsed (it went on sinking to 1400 m behind the HUD).
-    let lost = false;
-    ctrl.onLog((e) => {
-      if (lost || (e.text !== HULL_COLLAPSED && e.text !== BOAT_LOST)) return;
-      lost = true;
-      audio.onLost();
-      const message = e.text === HULL_COLLAPSED ? 'Skrovet kollapsade under krossdjupet.' : 'Ubåten tog in mer vatten än huvudballasten kan bära upp och sjönk.';
-      window.setTimeout(() => endGame(s, message), 1500);
-    });
     audio.reset(sim.y[2]!, sim.actuators.periscope);
     view.resetCamera();
     view.setWaypoint(s.waypoint);
@@ -120,7 +130,7 @@ export function startApp(): void {
     view.setVessels(ctrl.world.vessels.map((v) => v.def));
     shownVessels = ctrl.world.vessels.length;
     shownConditions = s.conditions;
-    tips = new Tips(settings.tipsSeen, settings.tips && !s.spec.demo);
+    tips = new Tips(settings.tipsSeen, settings.tips && !s.demo);
     view.setLife(
       ctrl.world.creatures.map((c) => c.def),
       AREA_INFO[sim.areaId].lighthouses.map((l) => l.position),
@@ -137,28 +147,27 @@ export function startApp(): void {
   const menu = new Menu(
     el('menu'),
     {
-      startFree(area, start, conditions, sea) {
-        const spec = freePlaySpec(area, start, conditions, sea, HELP_HINT);
-        if (spec) startGame(new GameSession(spec));
+      toSea,
+      propose(area, conditions, sea) {
+        remote?.propose({ area, conditions, sea });
+        menu.show('pause');
+      },
+      vote(yes) {
+        remote?.answer(yes);
       },
       resume() {
         flow.go('playing');
       },
       restart() {
         failed = false;
-        // After an error in the demo behind the menu there is no game to start again.
-        if (flow.state === 'menu') {
-          session = attach(demoSession());
-          menu.show('main');
+        // A lost boat: a new one in the world. After an error: the start page, from where the game can be joined again.
+        if (flow.state === 'ended' && remote) {
+          remote.join();
           return;
         }
-        startGame(session.restart());
+        toMainMenu();
       },
-      toMainMenu() {
-        failed = false;
-        session = attach(demoSession());
-        flow.go('menu');
-      },
+      toMainMenu,
       settingsChanged(s) {
         settings = s;
         saveSettings(s);
@@ -169,6 +178,7 @@ export function startApp(): void {
         saveSettings(settings);
         menu.setSettings(settings);
         session.setExpert(on);
+        remote?.setExpert(on);
         menu.setPauseInfo(pauseInfo());
         menu.show('crew');
       },
@@ -189,8 +199,88 @@ export function startApp(): void {
     settings,
   );
 
-  /** Starts a session: the introduction the first time, then the game. */
-  function startGame(s: GameSession): void {
+  /** Into the shared world: connect, and join with a new boat near another. */
+  function toSea(): void {
+    remote?.leave();
+    flow.go('connecting');
+    menu.show('connecting');
+    const game: RemoteGame = new RemoteGame(
+      SERVER,
+      {
+        ready(s) {
+          if (remote !== game) return;
+          s.ctrl.addLog(`Du är ${game.name}.`, 'info');
+          if (flow.state === 'connecting') s.ctrl.addLog(HELP_HINT, 'info');
+          if (flow.state === 'connecting' || flow.state === 'ended') startGame(s);
+          else {
+            // A new environment for everyone: the same game state, a new boat.
+            const playing = flow.state === 'playing';
+            session = attach(s);
+            if (playing) views.set('external');
+          }
+          updateWorld();
+        },
+        full() {
+          if (remote !== game) return;
+          remote.leave();
+          remote = null;
+          flow.go('menu');
+          menu.show('full');
+        },
+        lost(text) {
+          if (remote !== game) return;
+          audio.onLost();
+          window.setTimeout(() => endGame(session, text), 1500);
+        },
+        changed() {
+          if (remote === game) updateWorld();
+        },
+        failed(text) {
+          if (remote !== game) return;
+          remote = null;
+          session = attach(demoSession());
+          flow.go('menu');
+          menu.showOffline(text);
+        },
+        reconnecting(on) {
+          if (remote === game && !demo) session.ctrl.addLog(on ? 'Förbindelsen bröts. Ansluter igen …' : 'Förbindelsen är tillbaka.', on ? 'error' : 'info');
+        },
+      },
+      undefined,
+      undefined,
+      settings.expert,
+    );
+    remote = game;
+  }
+
+  /** Out of the world, back to the start page and its demo. */
+  function toMainMenu(): void {
+    failed = false;
+    remote?.leave();
+    remote = null;
+    session = attach(demoSession());
+    flow.go('menu');
+  }
+
+  /** The world in the menu: the players, the environment and the vote. */
+  function updateWorld(): void {
+    const g = remote;
+    const info = g?.info;
+    if (!g || !info) {
+      menu.setWorld(null);
+      return;
+    }
+    const players = [...info.players].sort((a, b) => Number(b.you) - Number(a.you));
+    const v = g.vote;
+    menu.setWorld({
+      players,
+      env: environmentText(info.env),
+      vote: v ? { by: v.by, what: environmentText(v.env), yes: v.yes, no: v.no, decided: v.changeAt !== null, youAnswered: v.youAnswered } : null,
+    });
+  }
+
+  /** Shows the boat: the introduction the first time, then the game. */
+  function startGame(s: Shown): void {
     session = attach(s);
     if (!settings.crewIntroSeen) {
       flow.go('paused');
@@ -217,7 +307,7 @@ export function startApp(): void {
   }
 
   /** The game ends only when the boat is lost (the hull collapsed, or it took in too much water). */
-  function endGame(s: GameSession, message: string): void {
+  function endGame(s: Shown, message: string): void {
     if (session !== s || (flow.state !== 'playing' && flow.state !== 'paused')) return;
     flow.go('ended');
     menu.showLost(message);
@@ -259,7 +349,7 @@ export function startApp(): void {
     failed = true;
     repeated = 0;
     const e = err instanceof Error ? err : new Error(String(err));
-    const where = flow.state === 'menu' ? 'menyn' : 'fritt spel';
+    const where = flow.state === 'menu' ? 'menyn' : 'världen';
     const report = [
       `Fel: ${e.message}`,
       `Läge: ${flow.state}, ${where}, simuleringstid ${session ? session.sim.t.toFixed(2) : '–'} s`,
@@ -341,7 +431,7 @@ export function startApp(): void {
   const cutawayInfoEl = el('cutaway-info');
   let cutawayInfoKey = '';
   /** The information box for the selected space (10 times a second, only on change). */
-  const updateCutawayInfo = (s: GameSession) => {
+  const updateCutawayInfo = (s: Shown) => {
     const info = views.mode === 'cutaway' && views.selected ? cutawayInfo(SUBMARINE, views.selected, s.sim.telemetry(), { bridgeManned: s.ctrl.bridgeManned }) : null;
     const key = info ? `${info.title}|${info.lines.join('|')}` : views.mode === 'cutaway' ? 'hint' : '';
     if (key === cutawayInfoKey) return;
@@ -477,7 +567,7 @@ export function startApp(): void {
    * (with the instruments); the shaft and the animations move every frame.
    */
   let cutawayFromTelemetry: Omit<CutawayState, 'plan' | 'propellerAngle' | 'selected' | 't'> | null = null;
-  function sampleCutaway(s: GameSession) {
+  function sampleCutaway(s: Shown) {
     const t = s.sim.telemetry();
     const R = quatToMat3(getQuat(s.sim.y));
     // True up in the body frame: Rᵀ·(0, 0, −1), R body → NED (row-major).
@@ -493,7 +583,7 @@ export function startApp(): void {
       dieselRunning: t.dieselRunning,
     };
   }
-  function cutawayState(s: GameSession): CutawayState {
+  function cutawayState(s: Shown): CutawayState {
     if (!cutawayFromTelemetry) sampleCutaway(s);
     return { ...cutawayFromTelemetry!, plan: views.cutPlan, propellerAngle: s.propellerAngle, selected: views.selected, t: s.sim.t };
   }
@@ -522,9 +612,11 @@ export function startApp(): void {
     perf.begin();
     const elapsed = Math.min(0.25, (now - last) / 1000);
     last = now;
-    const scale = flow.state === 'playing' ? settings.timeScale : 1;
     const s = session;
-    perf.steps(loop.advance(elapsed, scale, flow.simRunning, () => s.step()));
+    // The demo is stepped here; the shared world comes in snapshots, drawn between them.
+    const d = demo;
+    perf.steps(d ? loop.advance(elapsed, 1, flow.simRunning, () => d.step()) : 0);
+    remote?.frame();
     perf.mark('sim');
 
     const sim = s.sim;
@@ -542,6 +634,7 @@ export function startApp(): void {
       effects: views.mode === 'cutaway' || views.mode === 'control' ? null : effectsInput(s),
       vessels: s.ctrl.world.vessels.map((v) => v.state),
       creatures: s.ctrl.world.creatures.map((c) => c.state),
+      others: s.others,
       cutaway: views.mode === 'cutaway' ? cutawayState(s) : undefined,
       control: views.mode === 'control' ? controlFeed.frame(sim.t) : undefined,
     });

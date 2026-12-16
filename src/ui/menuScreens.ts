@@ -9,9 +9,24 @@ import { AREA_INFO, AREA_ORDER, CONDITIONS, SEA_CHOICES, type ConditionsId } fro
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
 import { html, type SafeHtml } from './dom';
-import { TIME_SCALES, type Settings } from './settings';
+import type { Settings } from './settings';
 
-export type Screen = 'main' | 'free' | 'free-area' | 'settings' | 'help' | 'pause' | 'crew' | 'lost' | 'intro' | 'graphics' | 'error' | 'logbook';
+export type Screen =
+  | 'main'
+  | 'connecting'
+  | 'full'
+  | 'offline'
+  | 'change'
+  | 'change-area'
+  | 'settings'
+  | 'help'
+  | 'pause'
+  | 'crew'
+  | 'lost'
+  | 'intro'
+  | 'graphics'
+  | 'error'
+  | 'logbook';
 
 /** What the pause menu and ☰ → Besättning need to know about the running game. */
 export interface PauseInfo {
@@ -21,8 +36,33 @@ export interface PauseInfo {
   expert: boolean;
 }
 
+/** The vote standing, as the menu shows it. */
+export interface VoteView {
+  /** Who proposed it, and what ("Fjorden, natt, måttlig sjö"). */
+  by: string;
+  what: string;
+  yes: number;
+  no: number;
+  /** It went through: the change comes in a few seconds. */
+  decided: boolean;
+  youAnswered: boolean;
+}
+
+/** The shared world as the menu shows it. */
+export interface WorldView {
+  /** The boats in the world, the player's own first. */
+  players: { name: string; you: boolean; bot?: boolean }[];
+  /** The environment now ("Västerhavet, dag, lugnt"). */
+  env: string;
+  vote: VoteView | null;
+}
+
 /** What the screens show. */
 export interface MenuState {
+  /** The shared world, while connected. */
+  world: WorldView | null;
+  /** Why the server could not be reached (the screen `offline`). */
+  notice: string;
   settings: Settings;
   pauseInfo: PauseInfo;
   /** Why the boat was lost (the screen `lost`). */
@@ -35,7 +75,7 @@ export interface MenuState {
   graphicsBack: boolean;
   /** The start page's sailing order (fictional), and its number. */
   order: { text: string; no: number };
-  /** Free play: chosen area, light/visibility and sea state. */
+  /** The proposal being made: area, light/visibility and sea state. */
   area: AreaId;
   conditions: ConditionsId;
   sea: SeaStateId;
@@ -60,37 +100,65 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <h1 class="menu-title main-title">Ubåtssim</h1>
       <p class="menu-sub">Simulering av en dieselelektrisk ubåt</p>
       <p class="dispatch-order"><span class="typed" style="--chars: ${[...m.order.text].length}">${m.order.text}</span></p>
-      <p class="menu-note">Besättningen sköter ubåten från start. Ta över det du vill sköta själv, när du vill.</p>
+      <p class="menu-note">Du delar havet med högst tre andra ubåtar. Besättningen sköter din från start: ta över det du vill sköta själv, när du vill.</p>
       <div class="menu-list">
-        <button class="menu-btn primary" data-action="nav" data-arg="free">Fritt spel</button>
+        <button class="menu-btn primary" data-action="toSea">Till sjöss</button>
         <button class="menu-btn" data-action="nav" data-arg="settings">Inställningar</button>
         <button class="menu-btn" data-action="nav" data-arg="help">Hjälp</button>
       </div>`;
   },
   pause: (m) => {
+    const w = m.world;
     return html`
-      <h2 class="menu-title small">Paus</h2>
+      <h2 class="menu-title small">Meny</h2>
       <p class="menu-sub">${crewSummary(m.pauseInfo.duties)}</p>
+      ${w ? worldBlock(w) : ''}
       <div class="menu-list">
         <button class="menu-btn primary" data-action="resume">Fortsätt</button>
         <button class="menu-btn" data-action="nav" data-arg="crew">Besättning</button>
+        ${w && !w.vote ? html`<button class="menu-btn" data-action="nav" data-arg="change">Byt miljö</button>` : ''}
         <button class="menu-btn" data-action="nav" data-arg="logbook">Loggbok</button>
-        <button class="menu-btn" data-action="restart">Starta om</button>
         <button class="menu-btn" data-action="nav" data-arg="settings">Inställningar</button>
         <button class="menu-btn" data-action="nav" data-arg="help">Hjälp</button>
+        <button class="menu-btn secondary" data-action="main">Lämna världen</button>
+      </div>`;
+  },
+  connecting: () => {
+    return html`
+      <h2 class="menu-title small">Till sjöss</h2>
+      <p class="menu-sub">Ansluter till världen …</p>
+      <div class="menu-list">
+        <button class="menu-btn secondary" data-action="main">Avbryt</button>
+      </div>`;
+  },
+  full: () => {
+    return html`
+      <h2 class="menu-title small">Världen är full</h2>
+      <p class="menu-sub">Fyra ubåtar är redan till sjöss. Försök igen om en stund.</p>
+      <div class="menu-list">
+        <button class="menu-btn primary" data-action="toSea">Försök igen</button>
         <button class="menu-btn secondary" data-action="main">Huvudmeny</button>
       </div>`;
   },
-  free: () => {
+  offline: (m) => {
     return html`
-      <h2 class="menu-title small">Fritt spel</h2>
-      <p class="menu-sub">Välj havsområde.</p>
+      <h2 class="menu-title small">Ingen förbindelse</h2>
+      <p class="menu-sub">${m.notice}</p>
+      <div class="menu-list">
+        <button class="menu-btn primary" data-action="toSea">Försök igen</button>
+        <button class="menu-btn secondary" data-action="main">Huvudmeny</button>
+      </div>`;
+  },
+  change: () => {
+    return html`
+      <h2 class="menu-title small">Byt miljö</h2>
+      <p class="menu-sub">Föreslå ett havsområde. Säger fler än hälften av spelarna ja, byts det för alla.</p>
       <div class="menu-list">
         ${AREA_ORDER.map((id) => html`<button class="menu-btn choice" data-action="area" data-arg="${id}"><b>${AREA_INFO[id].title}</b><span>${AREA_INFO[id].description}</span></button>`)}
       </div>
-      ${back}`;
+      <button class="menu-btn secondary" data-action="nav" data-arg="pause">‹ Tillbaka</button>`;
   },
-  'free-area': (m) => {
+  'change-area': (m) => {
     const a = AREA_INFO[m.area];
     return html`
       <h2 class="menu-title small">${a.title}</h2>
@@ -100,21 +168,16 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <fieldset><legend>Sjögång</legend>
         ${SEA_CHOICES.map((c) => html`<label class="opt" title="${c.description}"><input type="radio" name="sea" value="${c.id}" ${m.sea === c.id ? 'checked' : ''}/> ${c.title}</label>`)}
       </fieldset>
-      <p class="menu-sub">Välj var du vill börja.</p>
+      <p class="menu-note">Alla ubåtar börjar om i ytläge nära varandra 10 s efter att förslaget gått igenom.</p>
       <div class="menu-list">
-        ${a.starts.map((st) => html`<button class="menu-btn choice" data-action="free" data-arg="${st.id}"><b>${st.title}</b><span>${st.description}</span></button>`)}
+        <button class="menu-btn primary" data-action="propose">Föreslå</button>
       </div>
-      <button class="menu-btn secondary" data-action="nav" data-arg="free">‹ Tillbaka</button>`;
+      <button class="menu-btn secondary" data-action="nav" data-arg="change">‹ Tillbaka</button>`;
   },
   settings: (m) => {
     const s = m.settings;
-    const radio = (name: string, value: string, label: string, checked: boolean) =>
-      html`<label class="opt"><input type="radio" name="${name}" value="${value}" ${checked ? 'checked' : ''}/> ${label}</label>`;
     return html`
       <h2 class="menu-title small">Inställningar</h2>
-      <fieldset><legend>Tidskomprimering</legend>
-        ${TIME_SCALES.map((k) => radio('timeScale', String(k), `×${k}`, s.timeScale === k))}
-      </fieldset>
       <fieldset><legend>Ljud</legend>
         <label class="opt">Volym <input type="range" name="volume" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}"/></label><br/>
         <label class="opt"><input type="checkbox" name="soundEffects" ${s.soundEffects ? 'checked' : ''}/> Maskiner och larm</label>
@@ -140,7 +203,8 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <h2 class="menu-title small">Hjälp</h2>
       <div class="help">
         <h3>Till sjöss</h3>
-        <p>Du väljer område, ljus och sjögång. Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar. Spelet går tills du lämnar det (☰ → Huvudmeny) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
+        <p>Du delar havet med högst tre andra ubåtar, spelare eller botar, och börjar i ytläge nära dem. De hörs på sonaren, syns på radarn och i vyerna nära, och en kollision ger hål i båda. Till sjöss finns annars bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar. Världen går vidare medan menyn är öppen, tills du lämnar den (☰ → Lämna världen) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
+        <p>Vill du byta område, ljus eller sjögång föreslår du det under ☰ → Byt miljö. Säger fler än hälften av spelarna ja i sin meny, börjar alla om i den nya miljön.</p>
         <ul>
           <li><b>Klockan går:</b> två timmar dag, skymning, två timmar natt och gryning. Dimman står kvar. Nya lastfartyg kommer in på farlederna då och då.</li>
           <li><b>Depåfartyget</b> ligger för ankar, och bojen visar var. <b>Mot bojen</b> styr dit.</li>
@@ -211,7 +275,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <h3>Ljud</h3>
         <p>Motorn, propellern, strömningen, ballasten och skrovet låter efter vad ubåten gör. Larm hörs vid grundstötning, grunt vatten, krossdjup och vatten över bryggan. M stänger av ljudet. Uppläsning av order slås på under Inställningar. På startsidan spelar mörk musik, som slås av eller sänks under Inställningar.</p>
         <h3>Om något går fel</h3>
-        <p>Vid ett fel pausas spelet och en ruta visar en felrapport som går att kopiera. Starta om eller ladda om sidan. Tar webbläsaren tillbaka grafiken, till exempel när fliken legat i bakgrunden, väntar spelet tills den är tillbaka.</p>
+        <p>Vid ett fel pausas spelet och en ruta visar en felrapport som går att kopiera. Starta om går till startsidan, därifrån till sjöss igen, eller ladda om sidan. Tar webbläsaren tillbaka grafiken, till exempel när fliken legat i bakgrunden, väntar spelet tills den är tillbaka.</p>
         <h3>Havsområden och väder</h3>
         <p>Du väljer havsområde, ljus och sikt (dag, skymning, natt, dimma) och sjögång. Ljuset ändras sedan med klockan. Ubåtens fasta barlast är anpassad för området, men skikten i vattnet skiljer sig:</p>
         <ul>
@@ -303,7 +367,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
   error: (m) => {
     return html`
       <h2 class="menu-title small fail">Något gick fel</h2>
-      <p class="menu-sub">Spelet stötte på ett fel och står i paus. Starta om, eller ladda om sidan om felet kommer tillbaka.</p>
+      <p class="menu-sub">Spelet stötte på ett fel. Starta om går till startsidan, eller ladda om sidan om felet kommer tillbaka.</p>
       <textarea class="error-report" readonly rows="6" aria-label="Felrapport">${m.error ?? ''}</textarea>
       <div class="menu-list">
         <button class="menu-btn primary" data-action="restart">Starta om</button>
@@ -317,12 +381,34 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <h2 class="menu-title small fail">Ubåten förlorad</h2>
       ${m.lostMessage ? html`<p>${m.lostMessage}</p>` : ''}
       <div class="menu-list">
-        <button class="menu-btn primary" data-action="restart">Spela igen</button>
-        <button class="menu-btn" data-action="nav" data-arg="free">Nytt område</button>
-        <button class="menu-btn secondary" data-action="main">Huvudmeny</button>
+        <button class="menu-btn primary" data-action="restart">Gå med igen</button>
+        <button class="menu-btn secondary" data-action="main">Lämna världen</button>
       </div>`;
   },
 };
+
+/** The world in the menu: who is in it, the environment, and the vote standing with Ja and Nej. */
+function worldBlock(w: WorldView): SafeHtml {
+  const names = w.players.map((p) => (p.you ? `${p.name} (du)` : p.bot ? `${p.name} (bot)` : p.name));
+  const v = w.vote;
+  return html`<div class="world-info">
+    <p class="menu-note">${w.env}. Till sjöss: ${swedishList(names)}.</p>
+    ${
+      v
+        ? html`<div class="vote">
+            <p><b>${v.by}</b> föreslår ${v.what}. Ja ${v.yes}, nej ${v.no}.</p>
+            ${
+              v.decided
+                ? html`<p class="menu-note">Förslaget gick igenom. Bytet kommer om några sekunder.</p>`
+                : v.youAnswered
+                  ? html`<p class="menu-note">Du har röstat.</p>`
+                  : html`<div class="crew-choice"><button class="menu-btn seg" data-action="vote" data-arg="1">Ja</button><button class="menu-btn seg" data-action="vote" data-arg="0">Nej</button></div>`
+            }
+          </div>`
+        : ''
+    }
+  </div>`;
+}
 
 /** The pause menu's line on who handles what. */
 function crewSummary(d: CrewDuties | null): string {

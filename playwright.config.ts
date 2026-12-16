@@ -6,6 +6,8 @@ import { defineConfig, devices } from '@playwright/test';
  * which has no layout and no WebGL. `npm run test:e2e`.
  */
 const PORT = 4173;
+/** The shared world's server for the tests: its own port, and room for all the pages that run at once. */
+export const SERVER_PORT = 18801;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -23,9 +25,24 @@ export default defineConfig({
     trace: 'retain-on-failure',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: `npx vite preview --port ${PORT} --strictPort`,
-    url: `http://localhost:${PORT}/ubatssim/`,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: `npx vite preview --port ${PORT} --strictPort`,
+      url: `http://localhost:${PORT}/ubatssim/`,
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      command: 'npx tsx server/main.ts',
+      url: `http://127.0.0.1:${SERVER_PORT}/ubatssim/halsa`,
+      reuseExistingServer: false,
+      env: {
+        UBATSSIM_PORT: String(SERVER_PORT),
+        UBATSSIM_ORIGINS: `http://localhost:${PORT}`,
+        UBATSSIM_SEA: 'calm',
+        UBATSSIM_MAX_PLAYERS: '40',
+        UBATSSIM_BOATS_PER_IP: '40',
+        UBATSSIM_RECONNECT_S: '2',
+      },
+    },
+  ],
 });

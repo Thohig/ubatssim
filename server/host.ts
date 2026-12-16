@@ -4,6 +4,8 @@
 import type { LogEntry } from '../src/control/controller';
 import { BOAT_LOST, HULL_COLLAPSED } from '../src/control/plantWatch';
 import { SharedWorld, type Environment, type Player } from '../src/control/sharedWorld';
+import type { Controller } from '../src/control/controller';
+import { MANOEUVRE_SYSTEMS } from '../src/control/crew';
 import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../src/net/protocol';
 import { snapshotFor, worldInfo } from '../src/net/snapshot';
 import { DT } from '../src/sim/simulation';
@@ -19,6 +21,10 @@ export interface HostConfig {
   newKey: () => string;
   /** A boat's name that no one has (`randomBoatName` unless a test gives its own). */
   newName?: (taken: ReadonlySet<string>) => string;
+  /** Players at most (`SHARED.maxPlayers`; more only for the end-to-end tests). */
+  maxPlayers?: number;
+  /** Bots while someone plays and there is room (`SharedOptions.bots`). */
+  bots?: number;
 }
 
 /** Steps between two snapshots: ten a second. */
@@ -34,6 +40,13 @@ const LOST_TEXT: Record<string, string> = {
   [HULL_COLLAPSED]: 'Skrovet kollapsade under krossdjupet.',
   [BOAT_LOST]: 'Ubåten tog in mer vatten än huvudballasten kan bära upp och sjönk.',
 };
+
+/** Expert mode on or off, as `GameSession.setExpert`: off, the crew takes the manoeuvre back with ordinary orders. */
+function setExpert(c: Controller, on: boolean): void {
+  c.options.expert = on;
+  if (on) return;
+  for (const s of MANOEUVRE_SYSTEMS) if (!c.duty(s)) c.submit({ kind: 'crew', system: s, crew: true }, 'assist');
+}
 
 /** One person: their name and key for the whole visit, the connection when there is one, and the boat. */
 interface Visitor {
@@ -72,16 +85,22 @@ export class WorldHost {
   private generationSent = 0;
 
   constructor(private readonly config: HostConfig) {
-    this.world = new SharedWorld(config.env);
+    // The bots' names and the visitors' are drawn from the same: none has another's.
+    const draw = config.newName ?? randomBoatName;
+    this.world = new SharedWorld(config.env, {
+      maxPlayers: config.maxPlayers,
+      bots: config.bots,
+      botName: (taken) => draw(new Set([...taken, ...[...this.visitors.values()].map((v) => v.name)])),
+    });
     this.now = config.now ?? Date.now;
     this.reconnectMs = config.reconnectMs ?? 60_000;
     this.generationSent = this.world.generation;
     this.vesselsSent = this.world.world.vessels.slice();
   }
 
-  /** Boats in the world (with a dropped player's waiting): the health's `"rum"`, 0 when nobody plays. */
+  /** Players' boats in the world (with a dropped player's waiting, without the bots): the health's `"rum"`, 0 when nobody plays. */
   get boats(): number {
-    return this.world.players.length;
+    return this.world.humans.length;
   }
 
   /** The visitor has a boat in the world. */
@@ -119,7 +138,7 @@ export class WorldHost {
       this.sendVote(back);
       return { ok: true, visitor: back.id };
     }
-    const taken = new Set([...this.visitors.values()].map((v) => v.name));
+    const taken = new Set([...[...this.visitors.values()].map((v) => v.name), ...this.world.players.map((p) => p.name)]);
     const name = (this.config.newName ?? randomBoatName)(taken);
     const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, voteSent: '' };
     this.visitors.set(v.id, v);
@@ -153,6 +172,9 @@ export class WorldHost {
       case 'answer':
         this.world.answer(v.id, msg.yes);
         this.flush();
+        return;
+      case 'expert':
+        if (v.player) setExpert(v.player.ctrl, msg.on);
         return;
       case 'hello':
         return;
@@ -246,6 +268,8 @@ export class WorldHost {
   private listen(v: Visitor): void {
     const p = v.player!;
     const ctrl = p.ctrl;
+    // What the new boat logged before it was listened to: the start, "Ny miljö".
+    v.log.push(...ctrl.log.map((e) => ({ ...e })));
     ctrl.onLog((e) => {
       if (v.player?.ctrl !== ctrl) return;
       const entry: LogEntry & { seq?: number } = { ...e };

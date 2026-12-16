@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { box, open, overlaps, startFree, watchErrors } from './helpers';
+import { box, open, overlaps, toSea, watchErrors } from './helpers';
 
 test.describe('phone (375×812)', () => {
   test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
@@ -7,7 +7,7 @@ test.describe('phone (375×812)', () => {
   test('the status bar, the log, the view buttons and the screen controls do not overlap', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
-    await startFree(page);
+    await toSea(page);
     const parts = ['#status', '#top-center', '#view-btns', '#helm', '#menu-btn'];
     await expect(page.locator('#status')).toBeVisible();
     const boxes = await Promise.all(parts.map((p) => box(page, p)));
@@ -35,7 +35,7 @@ test.describe('tablet, portrait (768×1024)', () => {
   test('uses the compact layout: the long instrument panel covered the log and the periscope', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
-    await startFree(page);
+    await toSea(page);
     await expect(page.locator('#status')).toBeVisible();
     await expect(page.locator('#instruments')).toBeHidden();
     const parts = ['#status', '#top-center', '#view-btns', '#helm', '#menu-btn'];
@@ -55,7 +55,7 @@ test('desktop: the instrument panel, the log and the screen controls do not over
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page);
-  await startFree(page);
+  await toSea(page);
   await expect(page.locator('#log')).toBeVisible();
   const parts = ['#instruments', '#top-center', '#view-btns', '#helm', '.helm-views'];
   const boxes = await Promise.all(parts.map((p) => box(page, p)));
@@ -81,7 +81,7 @@ test('mid-sized screen (1024×700): periscope and chart overlap nothing', async 
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1024, height: 700 });
   await open(page);
-  await startFree(page, 'westCoast', 'periscope');
+  await toSea(page);
   await page.keyboard.press('p');
   await expect(page.locator('body')).toHaveClass(/onboard/, { timeout: 20_000 });
   await page.keyboard.press('k');

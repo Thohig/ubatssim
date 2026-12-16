@@ -10,7 +10,7 @@ import { CRUSH_WARNING_DEPTH } from '../audio/levels';
 import { ALARM_TIME, SHAKE_DECAY, alarmFor, collisionShake, shakeFor } from '../render/controlRoom.data';
 import type { ControlRoomFrame, ControlLighting } from '../render/controlRoom';
 import type { ControlScreensState } from '../render/controlScreens';
-import type { GameSession } from './session';
+import type { SessionView } from '../control/boatView';
 
 const DEG = 180 / Math.PI;
 const KNOT = 1852 / 3600;
@@ -47,7 +47,7 @@ export class ControlRoomFeed {
   }
 
   /** Takes the room's state from the session (~10 times a second); `screens` also the screens' contents. */
-  sample(s: GameSession, screens: boolean): void {
+  sample(s: SessionView, screens: boolean): void {
     const { sim, ctrl } = s;
     const t = sim.telemetry();
     const room = t.compartments.find((c) => c.id === 'control');

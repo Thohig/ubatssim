@@ -1,7 +1,7 @@
 /**
  * Start menu, pause menu and the screen when the boat is lost, as a DOM overlay. The screens
  * are in menuScreens.ts; this class shows them, keeps the menu's own
- * choices (area, light, sea state) and calls back into the game. It owns no
+ * choices (the proposal's area, light, sea state) and calls back into the game. It owns no
  * game state.
  */
 import type { CrewSystem } from '../control/crew';
@@ -10,15 +10,21 @@ import type { ConditionsId } from '../control/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
 import { html, mount } from './dom';
-import { ORDERS, SCREENS, type MenuState, type PauseInfo, type Screen } from './menuScreens';
+import { ORDERS, SCREENS, type MenuState, type PauseInfo, type Screen, type WorldView } from './menuScreens';
 
-export type { PauseInfo } from './menuScreens';
+export type { PauseInfo, WorldView } from './menuScreens';
 
 export interface MenuHandlers {
-  /** A game in the area, from a start position, with light and sea state. */
-  startFree(area: AreaId, start: string, conditions: ConditionsId, sea: SeaStateId): void;
+  /** Into the shared world ("Till sjöss", and again after "full" or no connection). */
+  toSea(): void;
+  /** Propose a change of environment to the others. */
+  propose(area: AreaId, conditions: ConditionsId, sea: SeaStateId): void;
+  /** Yes or no to the proposal standing. */
+  vote(yes: boolean): void;
   resume(): void;
+  /** Join again after the boat was lost (or start again after an error). */
   restart(): void;
+  /** Out of the world, to the start page. */
   toMainMenu(): void;
   settingsChanged(s: Settings): void;
   /** ☰ → Besättning: hand a system (or all) to the crew, or take it over. */
@@ -44,7 +50,9 @@ export class Menu {
   private logLines: MenuState['logLines'] = [];
   private graphicsBack = false;
   private pauseInfo: PauseInfo = { duties: null, expert: false };
-  /** Free play: chosen area and light/visibility. */
+  private world: WorldView | null = null;
+  private notice = '';
+  /** The proposal being made: area, light/visibility and sea state. */
   private area: AreaId = 'westCoast';
   private conditions: ConditionsId = 'day';
   private sea: SeaStateId = 'calm';
@@ -82,6 +90,8 @@ export class Menu {
     this.root.hidden = false;
     this.root.dataset.screen = screen;
     const state: MenuState = {
+      world: this.world,
+      notice: this.notice,
       settings: this.settings,
       pauseInfo: this.pauseInfo,
       lostMessage: this.lostMessage,
@@ -105,6 +115,20 @@ export class Menu {
     this.lostMessage = message;
     this.show('lost');
     this.base = 'main';
+  }
+
+  /** The server could not be reached, or refused the page: why, and try again. */
+  showOffline(text: string): void {
+    this.notice = text;
+    this.show('offline');
+    this.base = 'main';
+  }
+
+  /** The shared world (players, environment, vote); the menu showing it is drawn again. */
+  setWorld(w: WorldView | null): void {
+    const before = JSON.stringify(this.world);
+    this.world = w;
+    if (this.visible && (this.screen === 'pause' || this.screen === 'change') && JSON.stringify(w) !== before) this.show(this.screen);
   }
 
   /** After an unexpected error: what happened, with the report to copy. */
@@ -153,10 +177,16 @@ export class Menu {
         break;
       case 'area':
         this.area = arg as AreaId;
-        this.show('free-area');
+        this.show('change-area');
         break;
-      case 'free':
-        this.h.startFree(this.area, arg!, this.conditions, this.sea);
+      case 'propose':
+        this.h.propose(this.area, this.conditions, this.sea);
+        break;
+      case 'vote':
+        this.h.vote(arg === '1');
+        break;
+      case 'toSea':
+        this.h.toSea();
         break;
       case 'tipsReset':
         this.settings = { ...this.settings, tipsSeen: [] };
@@ -212,7 +242,6 @@ export class Menu {
 
   private onSetting(name: string, value: string): void {
     const s = { ...this.settings };
-    if (name === 'timeScale') s.timeScale = Number(value) as Settings['timeScale'];
     if (name === 'particles') s.particles = value === 'true';
     if (name === 'lightRays') s.lightRays = value === 'true';
     if (name === 'tips') s.tips = value === 'true';

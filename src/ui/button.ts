@@ -3,7 +3,7 @@
  * pointerdown and can repeat while held, faster and faster; each press
  * submits ordinary orders with source 'touch'.
  */
-import type { Controller } from '../control/controller';
+import type { BoatView } from '../control/boatView';
 import type { Order } from '../control/orders';
 
 export interface ScreenButton {
@@ -11,7 +11,7 @@ export interface ScreenButton {
   title: string;
   order?: Order;
   /** Submits orders that depend on the controller's state. */
-  run?: (ctrl: Controller) => void;
+  run?: (ctrl: BoatView) => void;
   /** Repeat the order while held. */
   repeat?: boolean;
   action?: () => void;

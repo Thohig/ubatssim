@@ -34,7 +34,7 @@
  * (tap or drag), panels.ts (the five panels) and this file, which builds the
  * controls and updates them.
  */
-import type { Controller } from '../../control/controller';
+import type { BoatView } from '../../control/boatView';
 import { CREW_NAME, CREW_NOUN, CREW_ROLE, HELM_MAX_DEPTH, LOCK_TEXT, MANOEUVRE_SYSTEMS, PERISCOPE_DEPTH, TELEGRAPH } from '../../control/crew';
 import { MANOEUVRE_NAME } from '../../control/conn';
 import { LIMITS } from '../../control/parser';
@@ -56,7 +56,7 @@ const PERISCOPE_BAND = PERISCOPE_DEPTH + 3;
 const FIRST_DEEP = 50;
 
 export interface HelmContext {
-  ctrl: Controller;
+  ctrl: BoatView;
   /** The scenario's buoy [north, east], if any. */
   waypoint: [number, number] | null;
 }
@@ -74,7 +74,7 @@ export function createHelm(
   getCtx: () => HelmContext | null,
   viewDock: HTMLElement = h('div', { class: 'helm-views' }),
 ): HelmUpdate {
-  const submit = (fn: (c: Controller) => void) => {
+  const submit = (fn: (c: BoatView) => void) => {
     const ctx = getCtx();
     if (ctx) fn(ctx.ctrl);
   };
@@ -86,7 +86,7 @@ export function createHelm(
   };
   const button = (b: ScreenButton) => makeButton(b, fire);
   /** A button that acts once on press (no repeat), for panels and switches. */
-  const tapButton = (label: string, title: string, run: (c: Controller) => void, className = '') =>
+  const tapButton = (label: string, title: string, run: (c: BoatView) => void, className = '') =>
     makeButton({ label, title, run, className: `helm-small ${className}` }, fire);
   let last: { t: Telemetry; ctx: HelmContext } | null = null;
   // The theme colours, read once: getComputedStyle forces a style recalculation.
@@ -108,7 +108,7 @@ export function createHelm(
     return {
       el,
       chip,
-      update(c: Controller) {
+      update(c: BoatView) {
         const crew = c.duty(axis);
         const lock = c.options.locks[axis];
         auto.classList.toggle('on', crew);

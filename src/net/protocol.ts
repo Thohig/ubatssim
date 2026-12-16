@@ -6,8 +6,10 @@
  * missing or wrong field would put NaN into a boat, and in a shared world that is everyone's problem.
  */
 import type { ConditionsId } from '../control/areas';
-import type { LogEntry } from '../control/controller';
-import { CREW_SYSTEMS } from '../control/crew';
+import type { Controller, LogEntry } from '../control/controller';
+import { CREW_SYSTEMS, type CrewDuties } from '../control/crew';
+import type { RadarEcho } from '../control/radar';
+import type { PingEcho, SonarContact, SonarSample } from '../control/sonar';
 import type { Plan } from '../control/conn';
 import type { Order, OrderKind } from '../control/orders';
 import type { Environment, Vote } from '../control/sharedWorld';
@@ -15,7 +17,7 @@ import { AREAS, type AreaId } from '../sim/config/areas';
 import { SEA_STATES, type SeaStateId } from '../sim/config/seaStates';
 import { SUBMARINE } from '../sim/config/submarine';
 import type { CreatureDef, CreatureState } from '../sim/life';
-import type { Telemetry } from '../sim/simulation';
+import type { Commands, Telemetry } from '../sim/simulation';
 import type { VesselDef, VesselState } from '../sim/vessel';
 
 /** Raised when a message changes so that an old page and a new server no longer understand each other. */
@@ -33,6 +35,8 @@ export type ClientMessage =
   /** A proposal to change the environment, and a yes or no to the one standing. */
   | { type: 'propose'; env: Environment }
   | { type: 'answer'; yes: boolean }
+  /** Expert mode on or off (the player's setting; off, the crew takes the manoeuvre back). */
+  | { type: 'expert'; on: boolean }
   /** Out of the world (the boat goes with the player). */
   | { type: 'leave' };
 
@@ -43,6 +47,8 @@ export interface PlayerInfo {
   name: string;
   /** This is the player the message goes to. */
   you: boolean;
+  /** A bot: another submarine with no one at the helm. */
+  bot?: boolean;
 }
 
 /** What is the same for the whole world until it changes: sent on joining, after a change and when ships come. */
@@ -73,21 +79,38 @@ export interface OtherBoat {
   radar: number;
 }
 
-/** The player's own boat: the telemetry and what the crew is doing, as the instruments and the panels show it. */
+/**
+ * The player's own boat: the state vector, the commands and the telemetry, and what the crew is doing, as the
+ * instruments and the panels show it (`BoatView`, built from it by `src/net/mirror.ts`).
+ */
 export interface OwnBoat {
+  /** `Simulation.y`: position, orientation, velocities and the shaft. */
+  y: number[];
+  commands: Commands;
   telemetry: Telemetry;
-  setpoints: { depth: number; heading: number; speed: number };
-  ap: { depth: boolean; heading: boolean; speed: boolean };
-  duties: Record<string, boolean>;
+  setpoints: Controller['setpoints'];
+  ap: Controller['ap'];
+  options: Controller['options'];
+  duties: CrewDuties;
   plan: Plan;
   crewSpeed: { knots: number; reason: string } | null;
+  bridgeManned: boolean;
+  surfaceHold: boolean;
+  depthGoal: number;
+  hovering: boolean;
+  depthLimit: number;
+  headingGoal: number | null;
   sonar: {
-    contacts: { label: string; bearing: number; excess: number; classified: string | null; bio: boolean }[];
-    echoes: { label: string | null; what?: string; bearing: number; range: number }[];
+    contacts: SonarContact[];
+    echoes: PingEcho[];
     lastPing: number;
     pings: number;
+    ownLevel: number;
+    pingWait: number;
+    /** The newest line of the waterfall (the page keeps the lines). */
+    sample: SonarSample | null;
   };
-  radar: { transmitting: boolean; echoes: { bearing: number; range: number }[] };
+  radar: { transmitting: boolean; active: boolean; echoes: RadarEcho[] };
 }
 
 /** Ten times a second. */
@@ -225,6 +248,8 @@ export function parseClientMessage(text: string): ClientMessage | null {
     }
     case 'answer':
       return keys === 2 && typeof x.yes === 'boolean' ? { type: 'answer', yes: x.yes } : null;
+    case 'expert':
+      return keys === 2 && typeof x.on === 'boolean' ? { type: 'expert', on: x.on } : null;
     default:
       return null;
   }

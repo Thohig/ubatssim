@@ -16,7 +16,7 @@
  *
  * The pure helpers (`chartScales`, `depthColor`, `chartPoint`) are tested.
  */
-import type { Controller } from '../control/controller';
+import type { BoatView } from '../control/boatView';
 import type { Lighthouse } from '../control/areas';
 import { strength } from '../control/sonar';
 import { cavitationSpeed } from '../sim/acoustics';
@@ -27,7 +27,7 @@ import { h } from './dom';
 export type NavMode = 'chart' | 'sonar';
 
 export interface NavContext {
-  ctrl: Controller;
+  ctrl: BoatView;
   waypoint: [number, number] | null;
   lighthouses: readonly Lighthouse[];
 }
@@ -150,7 +150,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
   let zoom = 1;
   let size = { w: 0, h: 0 };
   let track: [number, number][] = [];
-  let trackCtrl: Controller | null = null;
+  let trackCtrl: BoatView | null = null;
   let shading: { key: string; area: AreaId; half: number; cn: number; ce: number; span: number; canvas: HTMLCanvasElement } | null = null;
   /** A shading being sampled, a few rows per frame (`CHART_ROWS_PER_FRAME`). */
   let pendingShading: { key: string; area: AreaId; cn: number; ce: number; span: number; row: number; depths: Float64Array } | null = null;

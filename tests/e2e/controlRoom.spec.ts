@@ -1,12 +1,14 @@
 import { expect, test } from '@playwright/test';
-import { box, open, overlaps, startFree, watchErrors } from './helpers';
+import { box, open, overlaps, toSea, watchErrors } from './helpers';
 
 test('the control room: V goes in, ←/→ go round the stations, a click on the ballast panel opens its panel, Esc goes out', async ({ page }) => {
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1280, height: 800 });
   await open(page);
-  await startFree(page, 'westCoast', 'periscope');
-  // At periscope depth with the masts down: the external view, then the control room.
+  await toSea(page);
+  // Surfaced with the masts down: the external view, the bridge, then the control room.
+  await page.keyboard.press('v');
+  await expect(page.locator('#mode')).toContainText(/bryggan/i);
   await page.keyboard.press('v');
   await expect(page.locator('body')).toHaveClass(/\bcontrol\b/);
   await expect(page.locator('#mode')).toContainText('MANÖVERRUM · Periskopet');

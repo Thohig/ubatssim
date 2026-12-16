@@ -5,7 +5,8 @@
  * the player takes over brings its instruments into view.
  * Adding an instrument = one entry in `INSTRUMENTS` and its id in `instrumentLayout`.
  */
-import { formatSimTime, type Controller } from '../control/controller';
+import type { BoatView } from '../control/boatView';
+import { formatSimTime } from '../control/controller';
 import type { CrewDuties } from '../control/crew';
 import type { Telemetry } from '../sim/simulation';
 import { h, type Component } from './dom';
@@ -28,15 +29,15 @@ type Instrument = Component<Telemetry>;
 interface RowOptions {
   big?: boolean;
   /** Autopilot target shown after the value (e.g. "→ 32"). */
-  setpoint?: (c: Controller) => string;
+  setpoint?: (c: BoatView) => string;
   /** Autopilot badge (not used: the screen controls show Auto / Hand). */
-  ap?: (c: Controller) => boolean;
+  ap?: (c: BoatView) => boolean;
   /** CSS classes switched on by the reading (e.g. alarm). */
   classes?: (t: Telemetry) => Record<string, boolean>;
 }
 
 /** A label and a value, optionally with an autopilot target and badge. */
-function row(label: string, value: (t: Telemetry, c: Controller) => string, c: Controller, o: RowOptions = {}): Instrument {
+function row(label: string, value: (t: Telemetry, c: BoatView) => string, c: BoatView, o: RowOptions = {}): Instrument {
   const badge = o.ap ? h('span', { class: 'ap' }, 'AP') : null;
   const val = h('span', { class: o.big ? 'inst-value big' : 'inst-value' });
   const set = o.setpoint ? h('span', { class: 'inst-set' }) : null;
@@ -57,7 +58,7 @@ function row(label: string, value: (t: Telemetry, c: Controller) => string, c: C
 }
 
 /** Rudder or planes: angle and command, with a centred bar and a command mark. */
-function surface(label: string, side: [string, string], c: Controller, angle: (t: Telemetry) => number, cmd: (t: Telemetry) => number, max: number): Instrument {
+function surface(label: string, side: [string, string], c: BoatView, angle: (t: Telemetry) => number, cmd: (t: Telemetry) => number, max: number): Instrument {
   const r = row(label, (t) => {
     const a = angle(t) * DEG;
     return `${a > 0.5 ? `${side[0]} ` : a < -0.5 ? `${side[1]} ` : ''}${f(Math.abs(a), 1)} (${signed(cmd(t) * DEG, 0)})`;
@@ -102,7 +103,7 @@ const trimState = (t: Telemetry) => {
 };
 
 /** Every instrument, by id. */
-const INSTRUMENTS: Record<string, (c: Controller) => Instrument> = {
+const INSTRUMENTS: Record<string, (c: BoatView) => Instrument> = {
   sep: () => separator(),
   time: () => {
     const v = h('span');
@@ -235,7 +236,7 @@ export function instrumentLayout(d: CrewDuties, flooded = false): { main: string
 export const layoutKey = (d: CrewDuties, flooded = false): string => instrumentLayout(d, flooded).main.join(',');
 
 /** Builds the panel for who handles what now (create it again when that changes) and returns its update function. */
-export function createInstruments(el: HTMLElement, ctrl: Controller, flooded = false): (t: Telemetry) => void {
+export function createInstruments(el: HTMLElement, ctrl: BoatView, flooded = false): (t: Telemetry) => void {
   const layout = instrumentLayout(ctrl.duties(), flooded);
   const make = (id: string) => INSTRUMENTS[id]!(ctrl);
   const main = layout.main.map(make);

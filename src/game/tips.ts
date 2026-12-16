@@ -5,11 +5,11 @@
  * the simulation.
  */
 import type { Telemetry } from '../sim/simulation';
-import type { GameSession } from './session';
+import type { SessionView } from '../control/boatView';
 
 export interface Tip {
   id: string;
-  when: (s: GameSession, t: Telemetry) => boolean;
+  when: (s: SessionView, t: Telemetry) => boolean;
   text: string;
 }
 
@@ -36,7 +36,7 @@ export const TIPS: readonly Tip[] = [
   },
   {
     id: 'night',
-    when: (s) => s.patrol.conditions === 'night',
+    when: (s) => s.conditions === 'night',
     text: 'Det är natt. Periskopet ser lite, men fyrarna och fartygens ljus syns. Sonaren och radarn ser i mörker.',
   },
 ];
@@ -53,7 +53,7 @@ export class Tips {
   }
 
   /** Logs the first tip due that has not been shown; returns its id (to keep), or null. */
-  update(s: GameSession): string | null {
+  update(s: SessionView): string | null {
     if (!this.enabled || s.sim.t - this.last < TIP_GAP) return null;
     const t = s.sim.telemetry();
     const tip = TIPS.find((x) => !this.seen.has(x.id) && x.when(s, t));
