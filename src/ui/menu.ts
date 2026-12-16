@@ -1,5 +1,5 @@
 /**
- * Start menu, pause menu and result screen as a DOM overlay. The screens
+ * Start menu, pause menu and the screen when the boat is lost, as a DOM overlay. The screens
  * are in menuScreens.ts; this class shows them, keeps the menu's own
  * choices (area, light, sea state) and calls back into the game. It owns no
  * game state.
@@ -10,15 +10,13 @@ import type { ConditionsId } from '../control/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
 import { html, mount } from './dom';
-import { ORDERS, SCREENS, type MenuState, type PauseInfo, type ResultInfo, type Screen } from './menuScreens';
+import { ORDERS, SCREENS, type MenuState, type PauseInfo, type Screen } from './menuScreens';
 
-export type { PauseInfo, ResultInfo } from './menuScreens';
+export type { PauseInfo } from './menuScreens';
 
 export interface MenuHandlers {
-  /** A patrol: whether missions come by radio. */
-  startFree(area: AreaId, start: string, conditions: ConditionsId, sea: SeaStateId, missions: boolean): void;
-  /** Pause menu: end the patrol and show its tally. */
-  endPatrol(): void;
+  /** A game in the area, from a start position, with light and sea state. */
+  startFree(area: AreaId, start: string, conditions: ConditionsId, sea: SeaStateId): void;
   resume(): void;
   restart(): void;
   toMainMenu(): void;
@@ -40,7 +38,8 @@ export class Menu {
   private screen: Screen = 'main';
   /** Where "Tillbaka" goes from settings/help/crew: the main or the pause menu. */
   private base: 'main' | 'pause' = 'main';
-  private result: ResultInfo | null = null;
+  /** Why the boat was lost, for the screen `lost`. */
+  private lostMessage = '';
   private error: string | null = null;
   private logLines: MenuState['logLines'] = [];
   private graphicsBack = false;
@@ -49,7 +48,6 @@ export class Menu {
   private area: AreaId = 'westCoast';
   private conditions: ConditionsId = 'day';
   private sea: SeaStateId = 'calm';
-  private missions = true;
   /** The start page's order, picked once per visit (fictional). */
   private readonly order = { text: ORDERS[Math.floor(Math.random() * ORDERS.length)]!, no: 100 + Math.floor(Math.random() * 900) };
 
@@ -66,7 +64,6 @@ export class Menu {
       const input = e.target as HTMLInputElement;
       if (input.name === 'conditions') this.conditions = input.value as ConditionsId;
       else if (input.name === 'sea') this.sea = input.value as SeaStateId;
-      else if (input.name === 'missions') this.missions = input.value === 'on';
       else if (input.name) this.onSetting(input.name, input.type === 'checkbox' ? String(input.checked) : input.value);
     });
   }
@@ -87,7 +84,7 @@ export class Menu {
     const state: MenuState = {
       settings: this.settings,
       pauseInfo: this.pauseInfo,
-      result: this.result,
+      lostMessage: this.lostMessage,
       order: this.order,
       error: this.error,
       logLines: this.logLines,
@@ -95,7 +92,6 @@ export class Menu {
       area: this.area,
       conditions: this.conditions,
       sea: this.sea,
-      missions: this.missions,
     };
     mount(this.root, html`<div class="menu-card">${SCREENS[screen](state)}</div>`);
     this.root.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
@@ -104,9 +100,10 @@ export class Menu {
     if (book) book.scrollTop = book.scrollHeight;
   }
 
-  showResult(r: ResultInfo): void {
-    this.result = r;
-    this.show('result');
+  /** The boat was lost: why, and play again or a new area. */
+  showLost(message: string): void {
+    this.lostMessage = message;
+    this.show('lost');
     this.base = 'main';
   }
 
@@ -159,15 +156,12 @@ export class Menu {
         this.show('free-area');
         break;
       case 'free':
-        this.h.startFree(this.area, arg!, this.conditions, this.sea, this.missions);
+        this.h.startFree(this.area, arg!, this.conditions, this.sea);
         break;
       case 'tipsReset':
         this.settings = { ...this.settings, tipsSeen: [] };
         this.h.settingsChanged(this.settings);
         this.show('settings');
-        break;
-      case 'endPatrol':
-        this.h.endPatrol();
         break;
       case 'resume':
         this.h.resume();

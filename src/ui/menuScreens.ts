@@ -4,14 +4,14 @@
  * data-action/data-arg and inputs a name; menu.ts handles the events.
  */
 import { formatSimTime } from '../control/controller';
-import { CREW_NAME, CREW_NOUN, CREW_ROLE, CREW_SYSTEMS, MANOEUVRE_SYSTEMS, swedishList, type CrewDuties, type CrewSystem } from '../control/crew';
+import { CREW_NAME, CREW_ROLE, CREW_SYSTEMS, MANOEUVRE_SYSTEMS, swedishList, type CrewDuties, type CrewSystem } from '../control/crew';
 import { AREA_INFO, AREA_ORDER, CONDITIONS, SEA_CHOICES, type ConditionsId } from '../control/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
 import { html, type SafeHtml } from './dom';
 import { TIME_SCALES, type Settings } from './settings';
 
-export type Screen = 'main' | 'free' | 'free-area' | 'settings' | 'help' | 'pause' | 'crew' | 'result' | 'intro' | 'graphics' | 'error' | 'logbook';
+export type Screen = 'main' | 'free' | 'free-area' | 'settings' | 'help' | 'pause' | 'crew' | 'lost' | 'intro' | 'graphics' | 'error' | 'logbook';
 
 /** What the pause menu and ☰ → Besättning need to know about the running game. */
 export interface PauseInfo {
@@ -21,38 +21,12 @@ export interface PauseInfo {
   expert: boolean;
 }
 
-/** The patrol's tally for the result screen. */
-export interface PatrolTally {
-  /** Distance over the ground [m]. */
-  distance: number;
-  missionsDone: number;
-  missionsMissed: number;
-}
-
-/** The end of a patrol: the player ended it, or the boat was lost (the hull collapsed). */
-export interface ResultInfo {
-  lost: boolean;
-  message: string;
-  time: number;
-  tally: PatrolTally;
-  /** What the player handled at some time during the game. */
-  selfHandled: CrewSystem[];
-}
-
-/** "Du skötte själv trimmet och ballasten · utan skyddsnät", or that the crew handled everything. */
-export function handledText(self: readonly CrewSystem[]): string {
-  const systems = self.filter((x) => x !== 'safetyNet').map((x) => CREW_NOUN[x]);
-  const parts: string[] = [];
-  parts.push(systems.length ? `Du skötte själv ${swedishList(systems)}` : 'Besättningen skötte allt');
-  if (self.includes('safetyNet')) parts.push('utan skyddsnät');
-  return `${parts.join(', ')}.`;
-}
-
 /** What the screens show. */
 export interface MenuState {
   settings: Settings;
   pauseInfo: PauseInfo;
-  result: ResultInfo | null;
+  /** Why the boat was lost (the screen `lost`). */
+  lostMessage: string;
   /** The log book's lines for ☰ → Loggbok (oldest first). */
   logLines: readonly { t: number; text: string; kind: string }[];
   /** The error report after an unexpected error; null otherwise. */
@@ -65,8 +39,6 @@ export interface MenuState {
   area: AreaId;
   conditions: ConditionsId;
   sea: SeaStateId;
-  /** The patrol: whether missions come by radio. */
-  missions: boolean;
 }
 
 /** The start page's sailing orders: fictional and peaceful, short enough for one typed line on a phone. */
@@ -104,7 +76,6 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <button class="menu-btn" data-action="nav" data-arg="crew">Besättning</button>
         <button class="menu-btn" data-action="nav" data-arg="logbook">Loggbok</button>
         <button class="menu-btn" data-action="restart">Starta om</button>
-        <button class="menu-btn" data-action="endPatrol">Avsluta patrullen</button>
         <button class="menu-btn" data-action="nav" data-arg="settings">Inställningar</button>
         <button class="menu-btn" data-action="nav" data-arg="help">Hjälp</button>
         <button class="menu-btn secondary" data-action="main">Huvudmeny</button>
@@ -128,10 +99,6 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       </fieldset>
       <fieldset><legend>Sjögång</legend>
         ${SEA_CHOICES.map((c) => html`<label class="opt" title="${c.description}"><input type="radio" name="sea" value="${c.id}" ${m.sea === c.id ? 'checked' : ''}/> ${c.title}</label>`)}
-      </fieldset>
-      <fieldset><legend>Uppdrag</legend>
-        <label class="opt" title="Order kommer över radion när en mast är över vattnet. Valfria: ett missat uppdrag går bara ut."><input type="radio" name="missions" value="on" ${m.missions ? 'checked' : ''}/> Med uppdrag</label>
-        <label class="opt" title="Fritt, utan order."><input type="radio" name="missions" value="off" ${m.missions ? '' : 'checked'}/> Utan</label>
       </fieldset>
       <p class="menu-sub">Välj var du vill börja.</p>
       <div class="menu-list">
@@ -172,14 +139,12 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
     return html`
       <h2 class="menu-title small">Hjälp</h2>
       <div class="help">
-        <h3>Patrullen</h3>
-        <p>Du väljer område, ljus, sjögång och om du vill ha <b>uppdrag</b>. Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar. Patrullen går tills du avslutar den (☰ → Avsluta patrullen) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
+        <h3>Till sjöss</h3>
+        <p>Du väljer område, ljus och sjögång. Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar. Spelet går tills du lämnar det (☰ → Huvudmeny) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
         <ul>
           <li><b>Klockan går:</b> två timmar dag, skymning, två timmar natt och gryning. Dimman står kvar. Nya lastfartyg kommer in på farlederna då och då.</li>
-          <li><b>Depåfartyget</b> ligger för ankar, och bojen visar var när inget uppdrag pågår. <b>Mot bojen</b> styr dit.</li>
-          <li><b>Uppdrag</b> kommer över radion när en mast är över vattnet, och står överst med bojen och tiden kvar: spana i en farled med periskopet, gå till en mötespunkt eller ladda batteriet. De är valfria: ett som går ut ger inget straff.</li>
+          <li><b>Depåfartyget</b> ligger för ankar, och bojen visar var. <b>Mot bojen</b> styr dit.</li>
           <li><b>Tips:</b> första gången något händer tipsar besättningen i loggen. Under Inställningar slår du av dem eller visar dem igen.</li>
-          <li><b>Resultatet</b> visar tiden till sjöss, distansen och uppdragen.</li>
         </ul>
         <h3>Besättningen och du</h3>
         <p>Du väljer fart på telegrafen, kurs på kompassen och djup: <b>Yta</b>, <b>Periskop</b> eller <b>Djup</b> (vilket djup som helst på djupskalan). Besättningen bestämmer själv hur det ska gå till: roder, djuproder, ballast, trim, fart, inbromsning och back. Planraden ovanför telegrafen säger vad den gör, och ett tryck på den visar varför.</p>
@@ -197,7 +162,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <h3>Kontrollerna</h3>
         <ul>
           <li><b>Djup</b> (vänster): <b>Yta</b>, <b>Periskop</b> (13 m, i ytläge dyker ubåten dit) och <b>Djup</b> (tillbaka till ditt senaste djupa djupmål, först 50 m). Djupskalan visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Tryck eller dra för att välja djup. Målet sätts när du släpper. I expertläge på Hand visar den djuprodret: tryck eller dra, eller Upp / Ned 5° och Noll.</li>
-          <li><b>Kompassen</b> (höger) visar 60° åt varje håll från kursen (röd linje). Tryck eller dra för att välja kurs. Bojen (depåfartyget eller uppdragets punkt) syns som en gul prick, och <b>Mot bojen</b> styr mot den. I expertläge på Hand visar den rodret: tryck eller dra, eller BB / SB 5° och Mitt.</li>
+          <li><b>Kompassen</b> (höger) visar 60° åt varje håll från kursen (röd linje). Tryck eller dra för att välja kurs. Bojen (depåfartyget) syns som en gul prick, och <b>Mot bojen</b> styr mot den. I expertläge på Hand visar den rodret: tryck eller dra, eller BB / SB 5° och Mitt.</li>
           <li><b>Planraden</b> (ovanför telegrafen) säger vad besättningen gör just nu. Tryck på den för detaljerna.</li>
           <li><b>Telegrafen</b> (mitten, på mobil längst ner): Full, Halv och Sakta back, Stopp, och Sakta, Halv, Marsch och Full fram (2 och 4 knop back, 4, 8 och 12 knop fram, och Full back och Full fram är toppfarterna, 7 och 19 knop). På mobil är den ett reglage: tryck eller dra längs det.</li>
           <li><b>Nödblåsning</b> i panelen Ballast (eller Shift + S): är ubåten för tung för att stiga, blåses båda tankarna på vilket djup som helst, med full fart och ytan som mål.</li>
@@ -347,13 +312,10 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <button class="menu-btn secondary" data-action="main">Huvudmeny</button>
       </div>`;
   },
-  result: (m) => {
-    const r = m.result!;
+  lost: (m) => {
     return html`
-      <h2 class="menu-title small ${r.lost ? 'fail' : 'ok'}">${r.lost ? 'Ubåten förlorad' : 'Patrullen avslutad'}</h2>
-      ${r.message ? html`<p>${r.message}</p>` : ''}
-      ${tallyTable(r.time, r.tally)}
-      <p class="menu-note">${handledText(r.selfHandled)}</p>
+      <h2 class="menu-title small fail">Ubåten förlorad</h2>
+      ${m.lostMessage ? html`<p>${m.lostMessage}</p>` : ''}
       <div class="menu-list">
         <button class="menu-btn primary" data-action="restart">Spela igen</button>
         <button class="menu-btn" data-action="nav" data-arg="free">Nytt område</button>
@@ -361,17 +323,6 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       </div>`;
   },
 };
-
-const km = (m: number) => `${(m / 1852).toFixed(1).replace('.', ',')} M`;
-
-/** The patrol's tally: time, distance and missions. */
-function tallyTable(time: number, t: PatrolTally): SafeHtml {
-  return html`<table class="tally">
-    <tr><td>Tid till sjöss</td><td>${formatSimTime(time)}</td></tr>
-    <tr><td>Distans</td><td>${km(t.distance)}</td></tr>
-    ${t.missionsDone || t.missionsMissed ? html`<tr><td>Uppdrag</td><td>${t.missionsDone} utförda, ${t.missionsMissed} missade</td></tr>` : ''}
-  </table>`;
-}
 
 /** The pause menu's line on who handles what. */
 function crewSummary(d: CrewDuties | null): string {

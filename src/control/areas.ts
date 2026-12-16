@@ -50,11 +50,9 @@ export interface AreaInfo {
 
 /** The patrol's routes in an area, all in water deep enough for a freighter (tests/life.test.ts). */
 export interface PatrolRoutes {
-  /** A route through open water; the transit mission's meeting point is its middle (control/missions.ts). */
-  meeting: [number, number][];
   /** Lanes the new traffic comes in on, from the edge of the area. */
   lanes: [number, number][][];
-  /** The depot ship at anchor, at the buoy when there is no mission. */
+  /** The depot ship at anchor, at the buoy. */
   depot: { name: string; position: [number, number] };
 }
 
@@ -148,7 +146,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      meeting: [[8000, -9000], [-8000, -9000]],
       lanes: [[[10000, -7000], [-10000, -7000]], [[-10000, -2500], [10000, -2500]]],
       depot: { name: 'depåfartyget Vega', position: [-3000, -800] },
     },
@@ -192,7 +189,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      meeting: [[6000, -8000], [6000, 0]],
       lanes: [[[5000, -9000], [5000, 1000]], [[-8000, -4000], [8000, -4000]]],
       depot: { name: 'depåfartyget Belos', position: [0, -3000] },
     },
@@ -234,7 +230,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      meeting: [[-6000, -4000], [-6000, 4000]],
       lanes: [[[-7000, -5000], [-7000, 5000]], [[-8000, 3000], [-8000, -3000]]],
       depot: { name: 'depåfartyget Fjordvakt', position: [-3500, 0] },
     },
@@ -276,7 +271,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      meeting: [[10000, -3000], [-10000, -3000]],
       lanes: [[[6000, -10000], [6000, 10000]], [[-10000, 4000], [10000, 4000]]],
       depot: { name: 'depåfartyget Thule', position: [0, 6000] },
     },
@@ -323,7 +317,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      meeting: [[-14000, -9000], [14000, -9000]],
       lanes: [[[14000, -12000], [-14000, -12000]], [[-12000, -4500], [12000, -4500]]],
       depot: { name: 'depåfartyget Skarv', position: [-2000, -1500] },
     },

@@ -6,7 +6,7 @@ import { Simulation } from '../src/sim/simulation';
 import { h, html, raw } from '../src/ui/dom';
 import { createInstruments, instrumentLayout } from '../src/ui/instruments';
 import { Menu } from '../src/ui/menu';
-import { SCREENS, handledText, type MenuState, type Screen } from '../src/ui/menuScreens';
+import { SCREENS, type MenuState, type Screen } from '../src/ui/menuScreens';
 import { CREW_SYSTEMS, type CrewDuties } from '../src/control/crew';
 import { DEFAULT_SETTINGS } from '../src/ui/settings';
 import { bindLog } from '../src/ui/log';
@@ -32,13 +32,7 @@ const allCrew = (over: Partial<CrewDuties> = {}): CrewDuties => ({ ...(Object.fr
 const state = (over: Partial<MenuState> = {}): MenuState => ({
   settings: { ...DEFAULT_SETTINGS },
   pauseInfo: { duties: allCrew(), expert: true },
-  result: {
-    lost: true,
-    message: 'Skrovet kollapsade under krossdjupet.',
-    time: 559,
-    tally: { distance: 9260, missionsDone: 1, missionsMissed: 1 },
-    selfHandled: ['trim', 'safetyNet'],
-  },
+  lostMessage: 'Skrovet kollapsade under krossdjupet.',
   order: { text: 'Ta er obemärkt genom sundet.', no: 417 },
   logLines: [{ t: 12, text: 'Djup <80>, ja', kind: 'ack' }],
   error: 'Fel: <test>\n  at frame',
@@ -46,7 +40,6 @@ const state = (over: Partial<MenuState> = {}): MenuState => ({
   area: 'westCoast',
   conditions: 'day',
   sea: 'calm',
-  missions: true,
   ...over,
 });
 
@@ -109,42 +102,21 @@ describe('menu screens', () => {
     expect(div.querySelector<HTMLButtonElement>('[data-action="expert"][data-arg="1"]')!.disabled).toBe(false);
   });
 
-  it('the result says what the player handled', () => {
-    expect(handledText([])).toBe('Besättningen skötte allt.');
-    expect(handledText(['trim', 'ballast'])).toBe('Du skötte själv trimmet och ballasten.');
-    expect(handledText(['safetyNet', 'depth'])).toBe('Du skötte själv djupet, utan skyddsnät.');
-    expect(handledText(['safetyNet'])).toBe('Besättningen skötte allt, utan skyddsnät.');
+  it('the game ends only when the boat is lost: why, play again or a new area, and no tally', () => {
     const div = document.createElement('div');
-    div.innerHTML = SCREENS.result(state()).value;
-    expect(div.textContent).toMatch(/Du skötte själv trimmet, utan skyddsnät/);
-  });
-
-  it('the game ends when the boat is lost: the time at sea, play again or a new area', () => {
-    const div = document.createElement('div');
-    div.innerHTML = SCREENS.result(state()).value;
+    div.innerHTML = SCREENS.lost(state()).value;
     expect(div.textContent).toMatch(/Ubåten förlorad/);
     expect(div.textContent).toMatch(/Skrovet kollapsade/);
-    expect(div.textContent).toMatch(/00:09:19/);
     expect(div.querySelector('[data-action="restart"]')).not.toBeNull();
     expect(div.querySelector('[data-arg="free"]')).not.toBeNull();
+    expect(div.textContent).not.toMatch(/Distans|Tid till sjöss|Uppdrag|skötte/);
   });
 
-  it('the result shows the patrol\'s tally; an ended patrol is not a loss', () => {
-    const div = document.createElement('div');
-    div.innerHTML = SCREENS.result(state()).value;
-    const text = div.querySelector('.tally')!.textContent!;
-    expect(text).toMatch(/5,0 M/);
-    expect(text).toMatch(/1 utförda, 1 missade/);
-    const r = state().result!;
-    div.innerHTML = SCREENS.result(state({ result: { ...r, lost: false, message: '' } })).value;
-    expect(div.textContent).toMatch(/Patrullen avslutad/);
-    expect(div.textContent).not.toMatch(/förlorad/);
-  });
-
-  it('the pause menu ends the patrol; the settings turn the tips off or show them again', () => {
+  it('the pause menu has no end of a patrol; the settings turn the tips off or show them again', () => {
     const div = document.createElement('div');
     div.innerHTML = SCREENS.pause(state()).value;
-    expect(div.querySelector('[data-action="endPatrol"]')).not.toBeNull();
+    expect(div.querySelector('[data-action="endPatrol"]')).toBeNull();
+    expect(div.querySelector('[data-action="main"]')).not.toBeNull();
     div.innerHTML = SCREENS.settings(state()).value;
     expect(div.querySelector<HTMLInputElement>('input[name=tips]')!.checked).toBe(true);
     expect(div.querySelector('[data-action="tipsReset"]')).toBeNull();
@@ -166,8 +138,7 @@ describe('menu screens', () => {
     const menu = new Menu(
       root,
       {
-        startFree: (area, start, cond, sea, missions) => calls.push(`free ${area} ${start} ${cond} ${sea}${missions ? ' uppdrag' : ''}`),
-        endPatrol: () => calls.push('end'),
+        startFree: (area, start, cond, sea) => calls.push(`free ${area} ${start} ${cond} ${sea}`),
         resume: () => calls.push('resume'),
         restart: () => calls.push('restart'),
         toMainMenu: () => calls.push('main'),
@@ -187,23 +158,19 @@ describe('menu screens', () => {
     fog.checked = true;
     fog.dispatchEvent(new Event('change', { bubbles: true }));
     (root.querySelector('[data-action="free"]') as HTMLElement).click();
-    // Every area has the missions to choose: without them.
+    // No missions to choose in any area.
     menu.show('free');
     (root.querySelector('[data-arg="baltic"]') as HTMLElement).click();
-    for (const [name, value] of [['missions', 'off']]) {
-      const input = root.querySelector(`input[name=${name}][value=${value}]`) as HTMLInputElement;
-      input.checked = true;
-      input.dispatchEvent(new Event('change', { bubbles: true }));
-    }
+    expect(root.querySelector('input[name=missions]')).toBeNull();
     (root.querySelector('[data-action="free"]') as HTMLElement).click();
     menu.setPauseInfo({ duties: allCrew(), expert: true });
     menu.show('pause');
-    (root.querySelector('[data-action="endPatrol"]') as HTMLElement).click();
+    (root.querySelector('[data-action="main"]') as HTMLElement).click();
     menu.setPauseInfo({ duties: allCrew(), expert: true });
     menu.show('crew');
     (root.querySelector('[data-arg="trim:0"]') as HTMLElement).click();
     (root.querySelector('[data-action="expert"][data-arg="0"]') as HTMLElement).click();
-    expect(calls).toEqual(['free fjord sea fog calm uppdrag', 'free baltic surface fog calm', 'end', 'crew trim false', 'expert false']);
+    expect(calls).toEqual(['free fjord sea fog calm', 'free baltic surface fog calm', 'main', 'crew trim false', 'expert false']);
   });
 });
 
@@ -274,7 +241,6 @@ describe('log history', () => {
 describe('error and lost graphics', () => {
   const handlers = (calls: string[]) => ({
     startFree: () => {},
-    endPatrol: () => {},
     resume: () => {},
     restart: () => calls.push('restart'),
     toMainMenu: () => calls.push('main'),

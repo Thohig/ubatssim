@@ -1,12 +1,13 @@
 /**
- * The patrol: free play as it goes on. Deterministic, once a second, driven
+ * The world as it goes on. Deterministic, once a second, driven
  * by the game session (no DOM):
  *
  *  - the clock goes round (day, dusk, night, dawn; fog stays), which moves
  *    the scattering layer and the herring (`World.night`) and the light.
  *  - new civil traffic comes in on the area's lanes now and then.
  *  - the depot ship lies at anchor at the buoy.
- *  - the patrol's tally: distance and time.
+ *
+ * There is no end and no tally: the game goes on until the player leaves or the boat is lost.
  */
 import type { AreaId } from '../sim/config/areas';
 import { DT } from '../sim/simulation';
@@ -50,10 +51,7 @@ export function patrolShips(area: AreaId): VesselDef[] {
 export class Patrol {
   /** The light now (changes with the clock). */
   conditions: ConditionsId;
-  /** Distance over the ground [m]. */
-  distance = 0;
   private traffic = 0;
-  private last: [number, number];
   private steps = 0;
 
   constructor(
@@ -64,7 +62,6 @@ export class Patrol {
     private readonly live = true,
   ) {
     this.conditions = startConditions;
-    this.last = [ctrl.sim.y[0]!, ctrl.sim.y[1]!];
   }
 
   /** The depot ship's position [north, east]. */
@@ -77,9 +74,6 @@ export class Patrol {
     if (this.steps++ % Math.round(1 / DT) !== 0) return;
     const c = this.ctrl;
     const t = c.sim.t;
-    const here: [number, number] = [c.sim.y[0]!, c.sim.y[1]!];
-    this.distance += Math.hypot(here[0] - this.last[0], here[1] - this.last[1]);
-    this.last = here;
 
     const light = conditionsAt(this.startConditions, t);
     if (light !== this.conditions) {

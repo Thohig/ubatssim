@@ -228,13 +228,9 @@ export class Controller {
     return d;
   }
 
-  /** Systems the player has handled at some time this game (for the result). */
-  readonly selfHandled = new Set<CrewSystem>();
-
   /** Hands every system to the crew at once (respecting the locks): how every game starts. */
   crewTakesAll(): void {
     for (const s of CREW_SYSTEMS) this.setDuty(s, this.options.locks[s] ?? true);
-    this.selfHandled.clear();
   }
 
   /** Switches a system without a jump in the commands (an autopilot axis takes over or hands over as "autopilot på/av"). */
@@ -358,7 +354,6 @@ export class Controller {
     const headUp = sim.actuators.periscope > 0.99 && sim.bodyPointDepth(sim.periscopeHead()) < 0;
     this.periscopeExposure = headUp ? this.periscopeExposure + DT : 0;
     if (this.options.crew.trim || this.options.crew.safetyNet) this.assist.step();
-    for (const sys of CREW_SYSTEMS) if (!this.duty(sys)) this.selfHandled.add(sys);
 
     const grounded = sim.groundContacts > 0;
     if (grounded) this.lastGroundedAt = sim.t;

@@ -144,7 +144,6 @@ describe('the crew and the player', () => {
     send({ kind: 'setSpeed', knots: 4 });
     run(0.01);
     expect(c.duties()).toMatchObject({ heading: true, speed: true });
-    expect([...c.selfHandled].sort()).toEqual(['ballast', 'heading', 'speed', 'trim']);
   });
 
   it('the trim assistant works only while the crew handles the trim', () => {

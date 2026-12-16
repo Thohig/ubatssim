@@ -7,7 +7,7 @@ En ubåtssimulator i 3D som körs i webbläsaren, på dator och mobil. Fokus lig
 ## Innehåll
 
 - [Spelet](#spelet)
-- [Patrullen](#patrullen)
+- [Till sjöss](#till-sjöss)
 - [Besättningen och du](#besättningen-och-du)
 - [Styrning](#styrning)
 - [Vyer](#vyer)
@@ -28,32 +28,30 @@ En ubåtssimulator i 3D som körs i webbläsaren, på dator och mobil. Fokus lig
 
 ## Spelet
 
-Det finns ett spelläge, en **patrull** (fritt spel): du väljer område, väder och start och går till sjöss, med eller utan uppdrag över radion (se [Patrullen](#patrullen)). Varje spel börjar med att **besättningen sköter ubåten**, och du tar över det du vill sköta själv (se [Besättningen och du](#besättningen-och-du)).
+Det finns ett spelläge, **fritt spel**: du väljer område, väder och start och går till sjöss (se [Till sjöss](#till-sjöss)). Spelet har inga uppdrag och mäter inga resultat. Varje spel börjar med att **besättningen sköter ubåten**, och du tar över det du vill sköta själv (se [Besättningen och du](#besättningen-och-du)).
 
 **Startsidan** är utformad som en färdorder, med ordernummer, stämpeln Övning och en fiktiv order som skrivs fram. Bakom menyn glider ubåten förbi på nära håll under vattnet, i dagsljus nära ytan där solstrålarna syns. Lugn, syntetiserad musik spelar (se [Ljud](#ljud)). Tre val finns:
 
 | Val | Innehåll |
 |---|---|
-| **Fritt spel** | Välj havsområde (Västerhavet, Östersjön, Fjorden, Atlanten, Eggakanten), ljus och sikt (dag, skymning, natt, dimma), sjögång (lugnt, måttlig, grov), **uppdrag** (med eller utan) och startläge, till exempel ytläge, periskopdjup (13 m, kölen på 16 m) eller djupt vatten. |
+| **Fritt spel** | Välj havsområde (Västerhavet, Östersjön, Fjorden, Atlanten, Eggakanten), ljus och sikt (dag, skymning, natt, dimma), sjögång (lugnt, måttlig, grov) och startläge, till exempel ytläge, periskopdjup (13 m, kölen på 16 m) eller djupt vatten. |
 | **Inställningar** | Tidskomprimering ×1/×2/×4/×8/×16, ljud (volym, maskiner och larm, hav och vind, uppläsning av order, musik på startsidan och musikvolym), besättningens tips (av, eller visa alla igen), svävande partiklar och ljusstrålar under ytan. Inställningarna sparas i webbläsaren. |
-| **Hjälp** | Patrullen, besättningen, kontrollerna, tangenterna och tips. |
+| **Hjälp** | Till sjöss, besättningen, kontrollerna, tangenterna och tips. |
 
 På iPhone och iPad kan spelet läggas på hemskärmen via Safaris Dela-meny ("Lägg till på hemskärmen"). Då startar det i helskärm med egen ikon.
 
-Under spelet pausar du med ☰-knappen eller Esc. Pausmenyn visar vem som sköter vad och har Fortsätt, Besättning, Loggbok, Starta om, Avsluta patrullen, Inställningar, Hjälp och Huvudmeny. Spelet pausas också automatiskt när fliken döljs.
+Under spelet pausar du med ☰-knappen eller Esc. Pausmenyn visar vem som sköter vad och har Fortsätt, Besättning, Loggbok, Starta om, Inställningar, Hjälp och Huvudmeny. Spelet pausas också automatiskt när fliken döljs.
 
-## Patrullen
+## Till sjöss
 
-Spelet går vidare tills du avslutar patrullen (☰ → Avsluta patrullen) eller ubåten går förlorad. Ingenting sparas mellan besök.
+Spelet går vidare tills du lämnar det (☰ → Huvudmeny) eller ubåten går förlorad. Då visar en skärm varför, med Spela igen och Nytt område. Ingenting sparas mellan besök.
 
 Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar, och valar och sillstim under ytan.
 
 - **Klockan går:** två timmar dag, tjugo minuter skymning, två timmar natt och tjugo minuter gryning, från det ljus du valde (dimma står kvar). Loggen säger när det skymmer, blir natt, gryr och blir dag. Natten flyttar spridningsskiktet och sillen.
 - **Ny trafik:** var tjugonde minut kommer ett nytt lastfartyg in på en av områdets farleder, högst tre.
-- **Depåfartyget:** varje område har ett depåfartyg för ankar. Bojen (gul) visar var det ligger när inget uppdrag pågår, och **Mot bojen** styr dit.
-- **Uppdrag** (om du valt dem): ett meddelande kommer över radion efter fem minuter, och sedan en kvart efter att det förra slutat, men bara när en antenn är över vattnet (periskopet, snorkeln, radarmasten eller i ytläge). Annars säger loggen att ett meddelande väntar. Uppdraget står överst med bojen, avståndet, bäringen och tiden kvar (två timmar). Uppdragen kommer i tur och ordning: spana i en farled (gå inom 4 km från bojen och titta med periskopet en halv minut; farleden är alltid en som du inte redan ser), gå till en mötespunkt (inom 500 m från bojen) och ladda batteriet (när det är under 93 %). **Uppdragen är valfria:** ett som går ut ger inget straff, och ett nytt kommer senare.
-- **Tips:** första gången något händer (ett periskop uppe, en sonarkontakt, djupt vatten, lågt batteri, natt, ett uppdrag) skriver besättningen ett tips i loggen, högst ett var 45:e sekund. Varje tips visas en gång; under Inställningar slår du av dem eller visar dem igen.
-- **Resultatet:** tiden till sjöss, distansen i nautiska mil, hur många uppdrag du utfört och missat, och vad du skött själv.
+- **Depåfartyget:** varje område har ett depåfartyg för ankar. Bojen (gul) visar var det ligger, och **Mot bojen** styr dit.
+- **Tips:** första gången något händer (ett periskop uppe, en sonarkontakt, djupt vatten, lågt batteri, natt) skriver besättningen ett tips i loggen, högst ett var 45:e sekund. Varje tips visas en gång; under Inställningar slår du av dem eller visar dem igen.
 
 ## Besättningen och du
 
@@ -105,7 +103,6 @@ Under ☰ → **Besättning** kan du slå på **Expertläge**. Då väljer du f�
   - Djupmålet begränsas så att det är minst 10 m under kölen, under ubåten och så långt fram som ubåten går på en minut (minst 150 m). När vattnet blir djupare igen går besättningen tillbaka till ditt djup ("djupare vatten, tillbaka till 150 m").
   - **Grunt förut:** stiger botten fortare än ubåten hinner upp, eller har ubåten i ytläge mindre än 3 m under kölen förut, varnar besättningen och saktar in till 4 knop. Så länge botten stiger (och 30 s efter) håller den farten under 4 knop vad du än beordrar, också Full fram; telegrafen visar din fart och skälet "grunt förut". I ytläge står det "Gir undan.": besättningen bromsar men styr inte runt grundet. **Land förut** neddykt i mer än 5 knop (en strand eller en fjordsida inom stoppsträckan), eller en botten som stiger för brant för att ubåten ska hinna upp (slutet på en kanjon): besättningen slår full back och girar 60° åt det håll där vattnet är djupare, och går inte upp mot ytan. Grunt förut håller också besättningens egen fart (för djuprodren eller ett djupbyte) under 4 knop, och i mer än 5 knop backar maskinen för fullt ned till 4 knop. **Driver mot grund:** står ubåten still och driver med strömmen mot grunt vatten varnar besättningen och går fram eller back 2 knop en minut bort från grundet, och stannar sedan igen.
   - Varning i loggen när det är mindre än 10 m under kölen.
-- **Resultatskärmen** (när patrullen avslutas eller ubåten går förlorad) visar också vad du skötte själv, till exempel "Du skötte själv trimmet och ballasten".
 
 ## Styrning
 
@@ -117,7 +114,7 @@ Kontrollerna längst ner visas alltid, på dator och mobil.
 |---|---|---|
 | **Yta / Periskop / Djup** | Vänster | Vilket slags djup du vill ha; det som gäller lyser. **Yta** är en vanlig stigning (se [Hur besättningen väljer](#hur-besättningen-väljer)). **Periskop** är 13 m, och i ytläge dyker ubåten dit. **Djup** går tillbaka till ditt senaste djupa djupmål (först 50 m). |
 | **Djupskala** | Vänster | Visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Skalan är kvadratisk, så de grunda metrarna får plats. Tryck eller dra för att välja djup i steg om 5 m. Målet sätts när du släpper. |
-| **Kompass** | Höger | Visar 60° åt varje håll från kursen (röd linje), med kursmålet. Tryck eller dra för att välja kurs i steg om 5°. Bojen (depåfartyget eller uppdragets punkt) syns som en gul prick, och **Mot bojen** styr mot den. |
+| **Kompass** | Höger | Visar 60° åt varje håll från kursen (röd linje), med kursmålet. Tryck eller dra för att välja kurs i steg om 5°. Bojen (depåfartyget) syns som en gul prick, och **Mot bojen** styr mot den. |
 | **Planraden** | Mitten, ovanför telegrafen | Vad besättningen gör just nu, till exempel "Går ned till 100 m." eller "Låter farten avta mot 4 knop." Ett tryck öppnar detaljerna. |
 | **Auto / Hand** (expertläge) | Vid djupskalan och kompassen | Vem som styr djupet och kursen. På mobil en knapp som visar Auto eller Hand (gul) och växlar vid tryck. |
 | **Djuproder** (expertläge, Hand) | Vänster | Visar djuprodrets order och utslag. Tryck eller dra för en vinkel. **▲ Upp** / **▼ Ned** ändrar 5°, **Noll** lägger det i noll. |
@@ -300,7 +297,7 @@ Vatten kan tränga in i tryckskrovets avdelningar genom hål. Inflödet är Q = 
 | **Atlanten** | Djuphav, ~1 800 m. Ingen botten inom räckhåll. | Salt och kallt (1 027 kg/m³). | Nordatlantiska strömmen, 0,3 m/s mot nordost, ända ner till djupet. |
 | **Eggakanten** | Norska kontinentalsockeln: sockeln på ~150 m med sanddyner, branten ned mot djuphavet (1 600 m), en undervattenskanjon som skär 150–300 m ner i sockeln, tre undervattensberg (ett med flat topp på 190 m), två vrak och en klippig kust 9 km österut. | Atlantvatten (1 027 kg/m³), språngskikt på 25–60 m och kallt djupvatten under 500 m. | Sluttningsströmmen, 0,3 m/s norrut längs kanten. |
 
-- **Trafik:** fartyg går i varje område: lastfartyg, färjor, fiskebåtar, trålare och segelbåtar (nästan tysta, utan propeller) och ett depåfartyg för ankar. Nya lastfartyg kommer in under patrullen (se [Patrullen](#patrullen)). De följer sina rutter, har lanternor i mörker och dimma och hörs genom skrovet när de är nära. Ett fartyg på väg att gå över ubåten varnas för med djupet som går fri ("kommer nära … Gå djupare än … m"), och en kollision är en stöt mellan skroven: en fiskebåt knuffas undan och kan sjunka, ett lastfartyg knappt, fartyget backar och stannar en stund, och ubåten får en läcka efter hur hårt det tog.
+- **Trafik:** fartyg går i varje område: lastfartyg, färjor, fiskebåtar, trålare och segelbåtar (nästan tysta, utan propeller) och ett depåfartyg för ankar. Nya lastfartyg kommer in medan du spelar (se [Till sjöss](#till-sjöss)). De följer sina rutter, har lanternor i mörker och dimma och hörs genom skrovet när de är nära. Ett fartyg på väg att gå över ubåten varnas för med djupet som går fri ("kommer nära … Gå djupare än … m"), och en kollision är en stöt mellan skroven: en fiskebåt knuffas undan och kan sjunka, ett lastfartyg knappt, fartyget backar och stannar en stund, och ubåten får en läcka efter hur hårt det tog.
 - **Barlast:** ubåtens fasta barlast är anpassad för området, som när en marin flyttar en ubåt mellan hav. Den är alltså neutral på konstruktionsdjupet i alla områden. Skillnaden märks i skikten, till exempel att ubåten blir flera ton lättare under Östersjöns saltsprångskikt, och att den flyter något djupare i fjordens sötvatten.
 - **Ljusstrålar** faller ner från ytan på dagen och tonas ut mot 70 m. De kan stängas av i Inställningar.
 - **Under vattnet:** varje område har sitt vatten. Östersjön är grönt och grumligt, fjorden grönbrun och Atlanten klar och blå. Det mörknar med djupet. Underifrån syns himlen bara genom **Snells fönster**, en ljus skiva rakt ovanför inom 48,6° från lodlinjen. Utanför den speglar ytan det mörka vattnet (totalreflektion).
@@ -433,7 +430,7 @@ Testerna täcker bland annat:
 - mobilvyn: telegrafreglaget, Auto / Hand-knappen, planraden med flikarna, Vyer ▾ och statusraden
 - loggboken: radernas livslängd, högst två rader, uttoning av raderna och fönstret, historiken och ☰ → Loggbok
 - panelen El, sjökortet och sonarvyn, knapparna Karta och Sonar
-- patrullen (`tests/patrol.test.ts`): klockan, att patrullen bara lägger till depåfartyget för ankar, att det och farlederna ligger i djupt vatten, den nya trafiken, distansen, uppdragen (bara när de valts, väntar på en antenn, går ut utan straff, spaningen klaras med periskopet i en farled ubåten inte redan ser), uppdragsraden och tipsen
+- världen till sjöss (`tests/patrol.test.ts`): klockan, att bara depåfartyget läggs till för ankar, att det och farlederna ligger i djupt vatten, den nya trafiken och tipsen
 - spelflödet (sessioner, omstart, tillåtna övergångar, tidsstegsloopen) och gränssnittet (menyskärmar, instrumentpanel och escaping, med happy-dom)
 - i en riktig webbläsare (Playwright, `tests/e2e/`): paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, manöverrummet (platserna och ett klick på en skärm som öppnar panelen), förlorad och återställd grafik, felrutan och hela startsidans musik med ljudet igång.
 - manöverrummet (`tests/controlRoom.test.ts`): att varje plats står fritt i rummet och tittar på sin skärm, att ett tryck träffar rätt skärm, ljuset, larmet, skakningarna och vattnet
@@ -451,15 +448,14 @@ src/
     math/     Vektorer, matriser (LU), quaternioner.
   control/    Order, orderkö, svensk kommandoparser, PID-autopilot, controller med orderregistret (orderRegistry) och maskinens händelser (plantWatch), besättningen (crew),
               trimassistent och skyddsnät, sonaren (passiv och aktiv), radarn,
-              havsområdenas startlägen, fyrar och farleder, patrullen (patrol: klockan, ny trafik, depåfartyget, distansen)
-              och uppdragen över radion (missions).
+              havsområdenas startlägen, fyrar och farleder, världen till sjöss (patrol: klockan, ny trafik, depåfartyget).
   render/     Three.js: ubåtsmodell i lager, genomskärning med inredningen som data, manöverrummet inifrån
               (egen scen, skärmar på canvas), terräng, vågor,
               fyrar, ljus och dimma, vattnet per område, bubblor, kölvatten, plym, avgaser och mareld, kameravyer,
               valar, stim och måsar (life), tång och maneter (seaLife), hus och skog, bojar och vrak.
   audio/      Syntetiserat ljud (Web Audio) och uppläsning: nivåer från telemetrin, ljudmotor, röst.
   ui/         Meny, instrumentpanel, statusrad (mobil), logg, tangentbord, skärmkontroller (helm/) och knappar, inställningar,
-              vyer och deras overlay (kompassband, periskop), sjökort och sonar, uppdragsraden (missionBar). HTML byggs med mallar som escapar.
+              vyer och deras overlay (kompassband, periskop), sjökort och sonar. HTML byggs med mallar som escapar.
   game/       Spelsessioner, spelflödet (meny, spel, paus, slut), tidsstegsloopen, vad manöverrummet visar
               (controlRoomFeed), besättningens tips (tips) och kopplingen till webbläsaren.
   main.ts     Uppstart.

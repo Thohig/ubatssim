@@ -3,7 +3,7 @@
  *
  *   menu ──start──▶ playing ◀──resume── paused
  *     ▲               │  └──pause──────────▲
- *     │               └──boat lost──▶ ended ◀──end patrol── paused
+ *     │               └──boat lost──▶ ended ◀──boat lost── paused
  *     └──── main menu (from paused or ended)
  *
  * `paused` also shows the introduction to the crew and the controls before a game,

@@ -6,7 +6,6 @@
 import { AREA_INFO, type ConditionsId } from '../control/areas';
 import { Controller } from '../control/controller';
 import { MANOEUVRE_SYSTEMS } from '../control/crew';
-import { Missions } from '../control/missions';
 import { Patrol, patrolShips } from '../control/patrol';
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
@@ -22,9 +21,7 @@ export interface SessionSpec {
   conditions: ConditionsId;
   /** Log line on where the controls are. */
   helpHint: string;
-  /** Optional missions by radio (control/missions.ts). */
-  missions?: boolean;
-  /** The demo behind the start page: no new ships, no missions. */
+  /** The demo behind the start page: no new ships. */
   demo?: boolean;
   /** A buoy to steer for [north, east] [m] (on the compass, the chart and in the view); default the depot ship. */
   waypoint?: [number, number];
@@ -34,7 +31,6 @@ export class GameSession {
   readonly sim: Simulation;
   readonly ctrl: Controller;
   readonly patrol: Patrol;
-  readonly missions: Missions;
   /** Accumulated propeller angle for the 3D model [rad]. */
   propellerAngle = 0;
 
@@ -51,11 +47,10 @@ export class GameSession {
     this.ctrl.world.add(patrolShips(this.sim.areaId));
     this.ctrl.world.addLife(area.life ?? []);
     this.patrol = new Patrol(this.ctrl, this.sim.areaId, spec.conditions, !spec.demo);
-    this.missions = new Missions(this.ctrl, this.sim.areaId, spec.missions === true && !spec.demo);
   }
 
   get waypoint(): [number, number] | null {
-    return this.spec.waypoint ?? this.missions.current?.waypoint ?? this.patrol.depot;
+    return this.spec.waypoint ?? this.patrol.depot;
   }
 
   /** The light now: it changes with the clock. */
@@ -67,7 +62,6 @@ export class GameSession {
   step(): void {
     this.ctrl.step();
     this.patrol.update();
-    this.missions.update();
     this.propellerAngle += 2 * Math.PI * this.sim.y[IDX_SHAFT]! * DT;
   }
 
@@ -88,18 +82,17 @@ export class GameSession {
   }
 }
 
-/** A patrol: an area's start position with light, visibility, sea state and whether missions come by radio. */
+/** A game: an area's start position with light, visibility and sea state. */
 export function freePlaySpec(
   area: AreaId,
   startId: string,
   conditions: ConditionsId,
   sea: SeaStateId,
   helpHint: string,
-  missions = false,
 ): SessionSpec | null {
   const f = AREA_INFO[area].starts.find((s) => s.id === startId);
   if (!f) return null;
-  return { initial: { ...f.initial, sea }, intro: f.text, conditions, helpHint, missions };
+  return { initial: { ...f.initial, sea }, intro: f.text, conditions, helpHint };
 }
 
 /** Depth of the demo behind the start page [m]: shallow enough for the daylight's rays to show around it. */

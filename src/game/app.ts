@@ -21,7 +21,6 @@ import { bindKeyboard, submitRadarToggle } from '../ui/keyboard';
 import { bindLog, bindLogToggle } from '../ui/log';
 import { Menu } from '../ui/menu';
 import { createPerfMeter } from '../ui/perfMeter';
-import { createMissionBar } from '../ui/missionBar';
 import { Tips } from './tips';
 import { createStatusBar } from '../ui/statusBar';
 import { createNavPanel } from '../ui/navPanel';
@@ -32,7 +31,6 @@ import { ViewState, availableViews, bindViewButtons, bindViewPointer } from '../
 import { GameFlow, type GameState } from './flow';
 import { FixedStepLoop } from './loop';
 import { GameSession, demoSession, freePlaySpec } from './session';
-import type { PatrolTally } from '../ui/menuScreens';
 import { audioInput, effectsInput, overlayState } from './wiring';
 import { ControlRoomFeed } from './controlRoomFeed';
 import { STATION_ORDER, controlStations } from '../render/controlRoom.data';
@@ -57,7 +55,6 @@ export function startApp(): void {
   const hud = el('hud');
   const logEl = el('log');
   const instrumentsEl = el('instruments');
-  const updateMission = createMissionBar(el('mission'));
   // Phones: the status bar replaces the instrument panel; a tap shows the whole panel (style.css, body.inst-open).
   const statusEl = el<HTMLButtonElement>('status');
   const setInstrumentsOpen = (open: boolean) => {
@@ -114,7 +111,7 @@ export function startApp(): void {
       lost = true;
       audio.onLost();
       const message = e.text === HULL_COLLAPSED ? 'Skrovet kollapsade under krossdjupet.' : 'Ubåten tog in mer vatten än huvudballasten kan bära upp och sjönk.';
-      window.setTimeout(() => endGame(s, true, message), 1500);
+      window.setTimeout(() => endGame(s, message), 1500);
     });
     audio.reset(sim.y[2]!, sim.actuators.periscope);
     view.resetCamera();
@@ -140,12 +137,9 @@ export function startApp(): void {
   const menu = new Menu(
     el('menu'),
     {
-      startFree(area, start, conditions, sea, missions) {
-        const spec = freePlaySpec(area, start, conditions, sea, HELP_HINT, missions);
+      startFree(area, start, conditions, sea) {
+        const spec = freePlaySpec(area, start, conditions, sea, HELP_HINT);
         if (spec) startGame(new GameSession(spec));
-      },
-      endPatrol() {
-        endGame(session, false);
       },
       resume() {
         flow.go('playing');
@@ -188,7 +182,7 @@ export function startApp(): void {
       reload: () => location.reload(),
       graphicsOk() {
         if (flow.state === 'menu') menu.show('main');
-        else if (flow.state === 'ended') menu.show('result');
+        else if (flow.state === 'ended') menu.show('lost');
         else showPause();
       },
     },
@@ -222,24 +216,12 @@ export function startApp(): void {
     menu.show('pause');
   }
 
-  /** The patrol ends: the player ended it from the pause menu, or the boat was lost. */
-  function endGame(s: GameSession, lost = true, message = 'Skrovet kollapsade under krossdjupet.'): void {
+  /** The game ends only when the boat is lost (the hull collapsed, or it took in too much water). */
+  function endGame(s: GameSession, message: string): void {
     if (session !== s || (flow.state !== 'playing' && flow.state !== 'paused')) return;
     flow.go('ended');
-    menu.showResult({
-      lost,
-      message: lost ? message : '',
-      time: s.sim.t,
-      tally: tally(s),
-      selfHandled: [...s.ctrl.selfHandled],
-    });
+    menu.showLost(message);
   }
-
-  const tally = (s: GameSession): PatrolTally => ({
-    distance: s.patrol.distance,
-    missionsDone: s.missions.done,
-    missionsMissed: s.missions.missed,
-  });
 
   /** The start page's music plays on the start page and under the introduction. */
   function updateMusic(): void {
@@ -433,7 +415,7 @@ export function startApp(): void {
     } else if (state === 'paused' && (menu.current === 'pause' || !menu.visible)) {
       e.preventDefault();
       flow.go('playing');
-    } else if (menu.visible && menu.current !== 'main' && menu.current !== 'pause' && menu.current !== 'result') {
+    } else if (menu.visible && menu.current !== 'main' && menu.current !== 'pause' && menu.current !== 'lost') {
       e.preventDefault();
       menu.back();
     }
@@ -568,7 +550,7 @@ export function startApp(): void {
 
     if (now - lastUi > 100 && !hud.hidden) {
       const tel = sim.telemetry();
-      // The patrol changes the world as it goes: the light with the clock, new ships, the buoy of a mission.
+      // The world changes as it goes: the light with the clock, new ships.
       if (s.conditions !== shownConditions) {
         shownConditions = s.conditions;
         const info = AREA_INFO[sim.areaId];
@@ -582,7 +564,6 @@ export function startApp(): void {
         shownWaypoint = String(s.waypoint);
         view.setWaypoint(s.waypoint);
       }
-      updateMission(s.missions.current, tel.position, sim.t);
       if (flow.state === 'playing') {
         const shown = tips.update(s);
         if (shown) {

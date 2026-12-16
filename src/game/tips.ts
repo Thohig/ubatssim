@@ -15,11 +15,6 @@ export interface Tip {
 
 export const TIPS: readonly Tip[] = [
   {
-    id: 'mission',
-    when: (s) => s.missions.current !== null,
-    text: 'Uppdraget står överst. Bojen på kompassen och sjökortet visar vart du ska. Uppdragen är valfria: ett som går ut ger inget straff.',
-  },
-  {
     id: 'periscope',
     when: (_, t) => t.periscope > 0.99 && t.periscopeHeadDepth < 0,
     text: 'Periskopet är uppe. Dra i bilden för att vrida det, och tryck + och − för att förstora. Sänk det innan ubåten går djupare eller fortare.',

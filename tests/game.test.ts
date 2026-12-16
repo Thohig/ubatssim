@@ -85,7 +85,7 @@ describe('game flow', () => {
     f.onChange((s) => seen.push(s));
     expect(f.go('ended')).toBe(false); // a scenario cannot end from the menu
     expect(f.go('playing')).toBe(true);
-    expect(f.go('menu')).toBe(false); // only from pause or the result screen
+    expect(f.go('menu')).toBe(false); // only from pause or the screen when the boat is lost
     expect(f.go('paused')).toBe(true);
     expect(f.simRunning).toBe(false);
     expect(f.go('playing')).toBe(true);

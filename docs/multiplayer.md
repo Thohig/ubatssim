@@ -1,11 +1,27 @@
 # Flera spelare: inventering (B0)
 
-Upp till fyra spelare har var sin ubåt och sin besättning i samma havsområde, med samma fartyg, djur och väder. De
-hör och ser varandra under vattnet, och ubåtarna kan kollidera. Spelet är fredligt: inga vapen, korvetter eller
-hotnivåer. Enspelarläget ska räkna exakt som i dag.
+Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var sin ubåt och sin besättning i samma
+havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
+kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet är inventeringen före bygget. Inget är byggt ännu. Stegen B1–B5 står sist, och de öppna
-frågorna i [Risker och öppna frågor](#5-risker-och-öppna-frågor) behöver svar innan B1 börjar.
+Det här dokumentet är inventeringen före bygget. Inget av nätverket är byggt ännu. Stegen B1–B5 står sist.
+
+## Besluten (december 2026)
+
+- **Bara världen.** Det finns inget lokalt enspelarläge i spelet längre: den som spelar går med i den gemensamma
+  världen, också ensam. Svarar servern inte går det inte att spela, och menyn säger det. Demon bakom startsidan och
+  testerna räknar fortfarande lokalt med en egen värld.
+- **Högst fyra spelare.** Den femte får beskedet att världen är full.
+- **Startpunkten är alltid nära en annan ubåt** (förslag: 300–600 m tvärs, i ytläge, i vatten djupt nog och fritt
+  från fartyg). Är ingen annan där blir det områdets första startläge.
+- **Omröstning om miljön.** En spelare föreslår ett annat område, ljus eller sjögång. Säger mer än hälften av
+  spelarna ja inom 60 s byts miljön för alla: världen byggs om, och ubåtarna placeras om nära varandra i det nya
+  läget. Ensam spelare byter direkt.
+- **Kollision mellan ubåtar ger läckor**, som mot ett fartyg: hålet räknas ur energin (`collisionHole`), och båda
+  ubåtarna får var sitt.
+- **Slumpade namn**, till exempel "U Sälen", unika i världen. Inga konton och ingen fritext mellan spelare.
+- **Inga uppdrag, inga resultat och inget slut på patrullen.** De togs bort ur spelet före B1. Klockan, den nya
+  trafiken och depåfartyget finns kvar och hör till världen.
 
 ## Arkitekturen (beslutad)
 
@@ -16,7 +32,9 @@ frågorna i [Risker och öppna frågor](#5-risker-och-öppna-frågor) behöver s
 - **Klienterna räknar inte var för sig** (ingen lockstep). Flyttalen kan skilja i sista biten mellan plattformar
   (determinismreferensen finns per plattform), så klienter på olika processorer och i olika webbläsare skulle glida
   isär.
-- **Ingen tidskomprimering och ingen paus** i multiplayer. Pausmenyn öppnas medan världen går vidare.
+- **Ingen tidskomprimering och ingen paus.** Menyn (☰) öppnas medan världen går vidare.
+- **Världen står still när ingen spelar** (förslag): den stegas inte utan spelare och ligger kvar i minnet tills
+  servern startar om. Den första som kommer efter en omstart får en ny värld i Västerhavet.
 - **Klienten ligger kvar på GitHub Pages** och ansluter med `wss://` till den gemensamma servern hos Hetzner
   (repot `thohig-server-hetzner`, se [Servern](#servern)).
 
@@ -36,8 +54,9 @@ filer).
 | `World.collision` | Fartyget ubåten rör. | Per ubåt. | liten |
 | `WorldEvent` | `sunk`, `snagged`, `freed`, `collision`. | `snagged`, `freed` och `collision` får `sub` (index). `sunk` gäller alla. | liten |
 | `World.addLife` | Djuren får ubåtens `acousticGround`. | Områdets: alla ubåtar har samma område och samma rutnät (`areaAcousticGround(area)` finns redan). | liten |
-| Kollision mellan ubåtar | Finns inte. | Ny: varje ubåts kontaktpunkter mot de andra ubåtarnas skrov (en cylinder med torn, inte fartygets prisma), med samma fjäder, dämpare och friktion som i A5. Se [öppna frågor](#5-risker-och-öppna-frågor). | mellan |
-| `Simulation` | En ubåt med sina delsystem. | Ingen ändring: varje ubåt är en egen `Simulation`. Varje ubåt får egen startpunkt (`InitialConditions`). | – |
+| Kollision mellan ubåtar | Finns inte. | Ny: varje ubåts kontaktpunkter mot de andra ubåtarnas skrov (en cylinder med torn, inte fartygets prisma), med samma fjäder, dämpare och friktion som i A5. Varje ubåt ser de andras skrov frusna från förra steget, som fartygen. Ger läckor i båda (`collisionHole`). | mellan |
+| `Simulation` | En ubåt med sina delsystem. | Ingen ändring: varje ubåt är en egen `Simulation`. En ny ubåt får sin startpunkt nära en annan (`InitialConditions`). | – |
+| Byte av miljö | Området, ljuset och sjögången väljs när spelet startar. | Världen byggs om med det nya området och den nya sjögången; ubåtarna byggs om i nya startlägen med sin besättning och sina inställningar. Ljuset ensamt byter bara `World.night` och klockan. | mellan |
 
 ### Kontrollen (`src/control`)
 
@@ -50,21 +69,20 @@ filer).
 | `Sonar` (`hear`, `ping`, `shadowed`) | Hör fartygen (`world.contacts()`) och djuren. | Också de andra ubåtarna, med `subSourceLevel` och sonarekvationen, klassade som ubåt (B2). Pingen ger ekon från dem. Skuggan, bottenekot och skiktet är områdets och gäller alla. | mellan |
 | `Radar` | Ser fartygen innanför radarhorisonten. | Också andra ubåtars torn i ytläge och master över vattnet (B2). | liten |
 | `Crew`, `Conn`, `TrimAssist`, `Hover`, `Ascent`, `PlantWatch`, `Autopilot` | Per kontroller och ubåt. | Ingen ändring: de läser sin egen `Simulation`. `TrimAssist` (skyddsnätet) ser fartygen men inte andra ubåtar; med kollision mellan ubåtar kan det behövas en varning. | – |
-| `Patrol` | Klockan, ljuset (`World.night`), ny trafik och distansen. | Delas. Klockan, ljuset och trafiken hör till världen (`PatrolClock` i rummet). Distansen och resultatet (`PatrolTally`, som i dag ligger i `ui/menuScreens.ts` och flyttas till kontrollen) hör till varje spelare. | mellan |
-| `Missions` | Ett uppdrag åt gången för spelaren. | Ett eget uppdrag per spelare (enklast), eller gemensamma. Se [öppna frågor](#5-risker-och-öppna-frågor). | liten (per spelare) |
-| `Controller.periscopeExposure`, `bridgeManned`, `selfHandled` | Per ubåt. | Ingen ändring. | – |
-| `areas.ts` (`starts`, `patrol.meeting`, `depot`) | Ett startläge per val. | Fyra startpunkter per startval, med fritt vatten och avstånd mellan ubåtarna. Testas mot terrängen som trafiken. | liten |
+| `Patrol` | Klockan, ljuset (`World.night`), ny trafik och depåfartyget. | Hör till världen och stegas en gång, inte per spelare. | liten |
+| `Controller.periscopeExposure`, `bridgeManned` | Per ubåt. | Ingen ändring. | – |
+| `areas.ts` (`starts`, `depot`) | Startlägen per område. | En funktion som ger en startpunkt nära en given ubåt: fritt vatten, djupt nog, inte nära fartyg eller andra ubåtar. Testas mot terrängen som trafiken. | liten |
 
 ### Spelet (`src/game`)
 
 | Ställe | I dag | Ändras | Storlek |
 |---|---|---|---|
-| `GameSession` | En `Simulation`, en `Controller`, `Patrol` och `Missions`. Stegar allt. | Enspelare oförändrad. Ny `Room` (i `src/control`, utan DOM, används av servern): `World`, upp till fyra `Controller`, klockan, trafiken och uppdragen, och `step()` i fast ordning. `GameSession` kan bli ett rum med en ubåt, men bara om determinismen står still (se avsnitt 4). | mellan |
+| `GameSession` | En `Simulation`, en `Controller` och `Patrol`. Stegar allt. | Blir kvar för demon bakom startsidan. Ny `SharedWorld` (i `src/control`, utan DOM, används av servern och testerna): `World`, upp till fyra `Controller`, klockan och trafiken, omröstningen och `step()` i fast ordning. | mellan |
 | `wiring.ts` (`audioInput`, `effectsInput`, `nearestShip`) | Läser `GameSession` och simuleringen direkt. | Läser en `BoatView` (se nedan). Närmaste fartyg eller ubåt för ljudet. | mellan |
 | `tips.ts` | Läser sonaren och telemetrin, skriver i loggen. | Läser `BoatView`. I multiplayer skriver klienten tipsen i sin egen logg. | liten |
 | `controlRoomFeed.ts` | Läser loggraderna och simuleringen (vatten, dörrar). | Läser `BoatView`. | liten |
-| `app.ts` | Kopplar `GameSession` till vyer, ljud, meny och `FixedStepLoop`. | Två källor: en lokal session (stegas av `FixedStepLoop`) eller en anslutning (stegas inte, får ögonblicksbilder). Pausen stoppar inte världen i multiplayer. | stor |
-| `flow.ts` | `menu`, `playing`, `paused`, `ended`. | `lobby` tillkommer, och `paused` stoppar inte världen i multiplayer. | liten |
+| `app.ts` | Kopplar `GameSession` till vyer, ljud, meny och `FixedStepLoop`. | Spelet går genom en anslutning (stegas inte, får ögonblicksbilder); bara demon bakom startsidan stegas lokalt. Menyn stoppar inte världen. | stor |
+| `flow.ts` | `menu`, `playing`, `paused`, `ended` (ubåten förlorad). | `connecting` tillkommer, `paused` blir menyn ovanpå en värld som går vidare, och från `ended` går spelaren med igen med en ny ubåt. | liten |
 
 ### Gränssnittet, ljudet och grafiken
 
@@ -79,19 +97,20 @@ behöver bara mer i dem. Gränssnittet (`src/ui`) läser däremot `Controller` o
 | `render/vessels.ts`, `render/life.ts` | Fartygen och djuren ur `World`. | Oförändrade: de får tillstånden ur ögonblicksbilden. | – |
 | `render/cutaway.ts`, `render/controlRoom.ts` | Den egna ubåten. | Ingen ändring: de visar bara den egna. | – |
 | `audio/` | Den egna ubåten och närmaste fartyg. | Närmaste andra ubåt hörs som ett fartyg (propellern). | liten |
-| Menyn (`menuScreens.ts`) | Fritt spel. | "Flera spelare": skapa rum, gå med via kod, lobbyn och Starta. Resultatskärmen visar alla spelare. | mellan |
+| Menyn (`menuScreens.ts`) | Fritt spel: område, ljus, sjögång och startläge. | "Till sjöss" ansluter till världen. Valen av område, ljus och sjögång blir ett förslag till omröstning (☰ → Byt miljö), och de andras förslag visas med Ja och Nej. Spelarna i världen med sina namn. | mellan |
 
 ### Testerna
 
 `ScenarioSession` (`tests/scenarios.ts`) och determinismtestet bygger en `Controller` med egen värld och anropar
-`step()`. De ändras inte. Nya tester gäller `Room`: två och fyra ubåtar som hör varandra, kollision mellan ubåtar
-och en determinismkörning med fyra ubåtar, två gånger.
+`step()`. De ändras inte. Nya tester gäller `SharedWorld`: två och fyra ubåtar som hör varandra, kollision mellan
+ubåtar med läckor, startpunkten nära en annan ubåt, omröstningen och bytet av miljö, och en determinismkörning med
+fyra ubåtar, två gånger.
 
 ## 2. Datamodellen
 
 ```ts
 class World {
-  readonly subs: Simulation[];          // index 0 i enspelare
+  readonly subs: Simulation[];          // index 0 med egen värld (demon, testerna)
   readonly vessels: Vessel[];
   readonly creatures: Creature[];
   night: boolean;
@@ -107,20 +126,30 @@ class Controller {
   step(): void;        // beforeStep + world.step + afterStep, bara med egen värld
 }
 
-class Room {           // src/control/room.ts, ingen DOM; servern och testerna
+class SharedWorld {    // src/control/sharedWorld.ts, ingen DOM; servern och testerna
   readonly world: World;
-  readonly players: { id: string; name: string; ctrl: Controller; missions: Missions; tally: PatrolTally }[];
-  readonly clock: PatrolClock; // ljuset och den nya trafiken
-  step(): void;        // alla beforeStep, world.step, alla afterStep, klockan, uppdragen
+  readonly players: { id: string; name: string; ctrl: Controller }[]; // högst fyra
+  readonly patrol: Patrol;      // klockan, ljuset, den nya trafiken och depåfartyget
+  vote: Vote | null;            // förslaget, vem som sagt ja och nej, när det går ut
+  join(id: string): Player;     // en ny ubåt nära en annan, ett slumpat namn
+  leave(id: string): void;
+  propose(id: string, env: Environment): void;
+  answer(id: string, yes: boolean): void;
+  step(): void;        // alla beforeStep, world.step, alla afterStep, klockan, omröstningen
 }
 ```
 
 - **Ägare:** händelserna (`collision`, `snagged`, `freed`) har ubåtens index. Kontakter i sonaren och ekon i pingen
   har `vesselId`; en annan ubåt får ett eget id (`sub-1`) och klassningen `ubåt`.
-- **Ordningen är fast**, så att ett rum är deterministiskt: spelarna i den ordning de gick med, deras order i den
+- **Ordningen är fast**, så att världen är deterministisk: spelarna i den ordning de gick med, deras order i den
   ordning servern tog emot dem, verkställda i början av nästa tidssteg som i dag.
-- **En spelare som lämnar** behåller sin ubåt, som besättningen sköter (`crewTakesAll`). Kommer spelaren tillbaka
-  inom en minut tar den över igen.
+- **En spelare som tappar förbindelsen** behåller sin ubåt i en minut, och besättningen sköter den
+  (`crewTakesAll`). Kommer spelaren tillbaka inom minuten tar den över igen; annars tas ubåten bort och platsen blir
+  ledig. En spelare som lämnar via menyn tas bort direkt.
+- **En förlorad ubåt** (skrovet kollapsar, för mycket vatten inne) sjunker och tas bort efter en stund. Spelaren får
+  skärmen `lost` och kan gå med igen med en ny ubåt nära en annan.
+- **Slumpen** (namnen, startpunkten) dras på servern utanför simuleringen och skickas in som vanliga värden, så att
+  `src/sim` och `src/control` förblir utan `Math.random()`.
 
 ## 3. Protokollet
 
@@ -131,10 +160,10 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | `type` | Innehåll |
 |---|---|
 | `hello` | protokollversion, och återanslutningens nyckel om den finns |
-| `create` | område, startval, ljus, sjögång, uppdrag |
-| `join` | rummets kod |
-| `start` | (bara den som skapade rummet) |
+| `join` | – (gå med i världen) |
 | `order` | `seq` och `Order`, som `submit` i dag |
+| `propose` | område, ljus och sjögång |
+| `answer` | ja eller nej till förslaget |
 | `leave` | – |
 
 **Servern till klienten**
@@ -142,11 +171,13 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | `type` | Innehåll |
 |---|---|
 | `welcome` | spelarens slumpade namn och återanslutningens nyckel |
-| `room` | koden, spelarna, valen, vem som skapade rummet |
-| `started` | spelarens index, startvalen och det som inte ändras (område, fyrar, fartygens och djurens definitioner) |
+| `world` | spelarna (namnen), miljön och det som inte ändras (område, fyrar, fartygens och djurens definitioner); också efter ett byte av miljö |
+| `joined` | spelarens index och ubåtens startläge |
 | `snap` | ögonblicksbilden, 10 gånger i sekunden |
 | `log` | nya loggrader för den här spelaren, med kvittona (`seq`) |
-| `ended` | allas resultat |
+| `vote` | förslaget, vem som föreslog, ja och nej hittills, tiden kvar; eller att det avgjordes |
+| `lost` | ubåten gick förlorad, och varför |
+| `full` | världen har redan fyra spelare |
 | `error` | en text på svenska |
 
 **Ögonblicksbilden** (uppmätt med en session på Västerhavet, Östersjön och Atlanten efter fem minuter):
@@ -161,7 +192,7 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | De andra ubåtarna | läge, orientering, master, propeller, ~150 byte styck, bara de spelaren kan veta om | 0–0,5 KB |
 
 Det blir **~4–5 KB per spelare och bild**, alltså 40–50 KB/s per spelare med 10 bilder i sekunden och ungefär
-0,2 MB/s för ett fullt rum. Ett rum som pågår dygnet runt en hel månad skickar ~0,5 TB, mindre efter komprimering.
+0,2 MB/s för en full värld. En full värld dygnet runt en hel månad skickar ~0,5 TB, mindre efter komprimering.
 Det är långt under trafikvaktens gränser (5 TB varnar, 15 TB stoppar). Räcker det inte går det att skicka
 `Telemetry` som skillnader eller binärt.
 
@@ -173,7 +204,10 @@ orientering (slerp) för den egna ubåten, de andra, fartygen och djuren mellan 
 visar den senaste bilden. Propellerns vinkel och vågorna räknas i klienten (vågorna är en ren funktion av tiden).
 En order kvitteras när servern har svarat med loggraden.
 
-## 4. Enspelarläget förblir oförändrat
+## 4. Den lokala räkningen förblir oförändrad
+
+Spelet har inget enspelarläge längre, men en `Controller` med egen värld finns kvar: demon bakom startsidan,
+testsituationerna och determinismtestet använder den, och den ska räkna exakt som i dag.
 
 - **Samma kod, samma ordning.** Med en egen värld gör `Controller.step()` exakt det den gör i dag: först det som nu
   står före `world.step()`, sedan `world.step()`, sedan resten. `World.step()` med en ubåt stegar den först, sedan
@@ -182,40 +216,33 @@ En order kvitteras när servern har svarat med loggraden.
   `if` eller en tom lista, så att flyttalen räknas i samma ordning som förut (CLAUDE.md, Terrängens skugga).
 - **Beviset:** determinismtestet (`tests/long/determinism.long.test.ts`) ska ge exakt samma hashar som före B1, utan
   `npm run update-determinism`. Alla tester ska gå igenom utan ändrade gränser. Ett nytt test kör samma situation som
-  ett `Room` med en ubåt och som en `Controller` med egen värld och jämför hasharna.
+  en `SharedWorld` med en ubåt och som en `Controller` med egen värld och jämför hasharna.
 
-## 5. Risker och öppna frågor
+## 5. Risker och en öppen fråga
 
-**Öppna frågor (behöver ditt svar):**
+**Öppen fråga (behöver ditt svar före B5):**
 
-1. **Uppdragen:** ett eget per spelare (enklast, inget att tävla om), eller gemensamma som den första som klarar
-   tar?
-2. **Kollision mellan ubåtar:** ger den läckor som mot ett fartyg, eller bara en stöt? Prompten säger
-   kontaktmodellen från A5, men den behöver en ny form (två cylindrar), och impulsen går åt båda håll i samma steg.
-   Enklast: varje ubåt ser de andras skrov frusna från förra steget, som fartygen.
-3. **Startpunkter:** fyra fasta per startval, eller samma punkt med 500 m mellan ubåtarna i en rad?
-4. **Resultatet:** en tabell med alla (tid, distans, uppdrag), eller som i dag för var och en?
-5. **Utläggningen när någon spelar:** pågående patruller bryts när servern startar om. Ska den vänta tills
-   `"rum":0` (som reläet för Midsommarnattens tjuv), eller lägga ut direkt och låta patrullerna brytas (som Kille
-   inte behöver, eftersom borden sparas)?
-6. **Namnen:** slumpade (de gemensamma reglerna), till exempel fartygsnamn som "U Sälen"?
+- **Utläggningen när någon spelar:** ubåtarna försvinner när servern startar om, eftersom världen bara finns i
+  minnet. Ska utläggningen vänta tills `"rum":0` (ingen spelar, som reläet för Midsommarnattens tjuv), eller lägga
+  ut direkt och låta spelarna gå med igen?
 
 **Risker:**
 
 - **Gränssnittet är det största arbetet.** `BoatView` rör `app.ts`, `helm/`, `navPanel.ts`, `instruments.ts` och
-  `views.ts`. Görs det i ett steg innan nätverket kommer, kan enspelarläget prövas med alla befintliga tester.
+  `views.ts`. Görs det i ett steg innan nätverket kommer, kan gränssnittet prövas lokalt med alla befintliga tester.
 - **Processorn på servern.** Ett helt spelsteg (kontroll, värld, sonar, patrull) tog 46–134 µs per ubåt på en
-  M-dator (lugnt hav till grov sjö), alltså ungefär 5 % av en kärna för ett rum med fyra ubåtar. CX23 har två
-  delade vCPU, troligen 2–3 gånger långsammare per steg: 10–15 % av en kärna per rum. Med `CPUQuota` 75 % ryms
-  några rum, och gränsen för antal rum sätts efter mätningar med robotklienter på servern, som Ormtornet gjorde.
-  De andra spelen ska inte märka det.
+  M-dator (lugnt hav till grov sjö), alltså ungefär 5 % av en kärna för fyra ubåtar. CX23 har två delade vCPU,
+  troligen 2–3 gånger långsammare per steg: 10–15 % av en kärna för en full värld. Det ryms gott i `CPUQuota` 75 %,
+  och mätningar med robotklienter på servern, som Ormtornet gjorde, ska visa det. De andra spelen ska inte märka det.
 - **Ett steg som tar för lång tid.** Hinner servern inte 100 steg i sekunden går världen långsammare för alla.
   Servern loggar tiden per steg och varnar över 2 ms; den kan hellre ta färre steg och låta tiden gå långsammare
   än stega ikapp i en klump.
-- **Determinism i rummet** behövs bara för testerna (servern är ensam om att räkna). Ordningen på order från olika
+- **Determinism i världen** behövs bara för testerna (servern är ensam om att räkna). Ordningen på order från olika
   spelare i samma steg är fast i den ordning servern tog emot dem.
-- **Minnet:** terrängens rutnät är högst 400 rutor à 65 × 65 flyttal (~7 MB) per område och delas av alla ubåtar och rum i samma område; resten är några MB per rum. Ett
+- **Minnet:** terrängens rutnät är högst 400 rutor à 65 × 65 flyttal (~7 MB) per område och delas av alla ubåtar; resten är några MB. Efter ett byte av miljö släpps det gamla områdets rutnät. Ett
   `MemoryMax` på 512 MB bör räcka men mäts först.
+- **Omröstningen** kan störa den som är mitt i något: bytet sker först 10 s efter beslutet, med ett besked i allas
+  logg, och en spelare kan ha högst ett förslag ute åt gången och ett nytt först efter 5 minuter.
 - **Fördröjningen:** 10 bilder i sekunden plus nätet ger ~150–250 ms innan en order syns. Ubåten svarar på
   sekunder, men kompassen och telegrafen ska visa det beordrade direkt (som i dag), inte vänta på servern.
 
@@ -236,10 +263,10 @@ görs först när du sagt ja.
 - **I ubåtssim:**
   - `server/`: Node och TypeScript med `ws`, utan Three.js och DOM (ESLint håller gränsen). Lyssnar på
     `127.0.0.1:8801`.
-  - De gemensamma reglerna: bara `Origin: https://thohig.github.io`, gränser per IP-adress för förbindelser och nya
-    rum per timme (IPv6 per /64), `X-Forwarded-For` bara från 127.0.0.1, inga konton, slumpade namn, ingen fritext
+  - De gemensamma reglerna: bara `Origin: https://thohig.github.io`, gränser per IP-adress för förbindelser och
+    förslag per timme (IPv6 per /64), `X-Forwarded-For` bara från 127.0.0.1, inga konton, slumpade namn, ingen fritext
     mellan spelare, IP-adresser bara i minnet och inget på disk.
-  - `/ubatssim/halsa` svarar utan att ändra något, med `"rum":0` när ingen spelar.
+  - `/ubatssim/halsa` svarar utan att ändra något, med `"rum":0` när ingen spelar (nyckeln som `tyst()` i serverrepot läser).
   - `deploy/ubatssim.service`: `DynamicUser`, `MemoryMax`, `CPUQuota` (förslag 75 %, kanske `CPUWeight`),
     `IPAccounting=yes`, `Restart=always` och systemds skydd.
   - `deploy/installera.sh`, som går att köra igen och inte rör Caddy eller `ufw`.
@@ -249,21 +276,25 @@ görs först när du sagt ja.
     `UBATSSIM_SSH_HOST`, `UBATSSIM_SSH_KEY`, `UBATSSIM_SSH_KNOWN_HOSTS` och serverns adress till Vite-bygget. Inget
     av det i koden.
   - En kort `docs/gemensam-server.md` som hänvisar till serverrepot.
-- **Om servern ligger nere** fungerar enspelarläget som vanligt, och "Flera spelare" säger att servern inte svarar.
+- **Om servern ligger nere** går det inte att spela. Startsidan och demon fungerar, och "Till sjöss" säger att
+  servern inte svarar.
 
 ## Stegen efter B0
 
-- **B1. En ubåt blir flera, i enspelarläget:** `World.subs`, `Controller.beforeStep`/`afterStep`, `Room`,
-  händelser per ubåt och klockan i världen. Determinismreferensen ändras inte.
-- **B2. Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar, de andra
-  ubåtarna i grafiken. Tester med två och fyra ubåtar och en determinismkörning med fyra.
-- **B3. Servern:** `server/`, rummen, protokollet, de gemensamma reglerna, återanslutning inom en minut, tester
-  med fyra påhittade klienter i samma process.
-- **B4. Klienten:** `BoatView`, anslutningen, menyn och lobbyn, interpoleringen, resultatet för alla, e2e med en
-  lokal server och två flikar.
+- **Före B1 (klart):** uppdragen, resultatet och patrullens slut borttagna ur spelet.
+- **B1. En ubåt blir flera, lokalt:** `World.subs`, `Controller.beforeStep`/`afterStep`, `SharedWorld` med
+  `join`/`leave`, startpunkten nära en annan ubåt, händelser per ubåt och klockan i världen. Determinismreferensen
+  ändras inte.
+- **B2. Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar med läckor, de
+  andra ubåtarna i grafiken, omröstningen och bytet av miljö. Tester med två och fyra ubåtar och en
+  determinismkörning med fyra.
+- **B3. Servern:** `server/`, världen, protokollet, de gemensamma reglerna, slumpade namn, återanslutning inom en
+  minut, tester med fyra påhittade klienter i samma process och en femte som får `full`.
+- **B4. Klienten:** `BoatView`, anslutningen, menyn med omröstningen, interpoleringen, skärmen `lost` och att gå med
+  igen, e2e med en lokal server och två flikar. Spelet startar inte längre lokalt.
 - **B5. Utläggningen:** ändringarna i serverrepot, `deploy/` och jobbet i GitHub Actions, efter ditt ja för varje
   del.
 
-Klart när fyra spelare i olika webbläsare kör samma patrull via `/ubatssim` på den gemensamma servern och hör och
-ser varandra, de andra spelen inte märker det, enspelarläget har samma determinismreferens och alla tester går
-igenom.
+Klart när fyra spelare i olika webbläsare är i samma värld via `/ubatssim` på den gemensamma servern, hör och ser
+varandra och kan rösta om miljön, de andra spelen inte märker det, den lokala räkningen har samma
+determinismreferens och alla tester går igenom.

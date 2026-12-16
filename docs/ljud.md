@@ -80,7 +80,7 @@ Ljud från omgivningen hörs bara när kameran är ovanför vattnet.
 
 ## Rösten
 
-Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden (första meningen). Radiomeddelanden, uppdragen och besättningens tips visas men läses inte upp. Assistentens kompenseringar, felskrivna kommandon och hjälptexter läses inte upp. En ny uppläsning avbryter den förra, så den senaste ordern hörs alltid. Saknar enheten en svensk röst är rösten tyst.
+Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden (första meningen). Radiomeddelanden och besättningens tips visas men läses inte upp. Assistentens kompenseringar, felskrivna kommandon och hjälptexter läses inte upp. En ny uppläsning avbryter den förra, så den senaste ordern hörs alltid. Saknar enheten en svensk röst är rösten tyst.
 
 ## Inställningar och regler
 

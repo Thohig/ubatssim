@@ -28,7 +28,7 @@ export interface OverlayState {
 /** Room the periscope's bearing band needs above and below its line [px] (its box above, the buoy mark below). */
 const BAND_ABOVE = 20;
 const BAND_BELOW = 30;
-/** Kept free at the top for the mission bar and the log, two lines that each may wrap once [px]. */
+/** Kept free at the top for the log, two lines that each may wrap once [px]. */
 export const TOP_CLEAR = 144;
 /** A circle this part of the screen's smaller side is good enough to keep the band clear of the log [–]. */
 const FAIR = 0.25;

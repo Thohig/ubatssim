@@ -8,14 +8,12 @@ Spelet gjordes fredligt i december 2026: torpederna, korvetterna, flyget och hot
 
 ## Rekommenderad ordning
 
-Scenarierna är borttagna ur spelet (de lever kvar som testsituationer i `tests/scenarios.ts`), och fritt spel är nu en patrull: klockan, ny trafik, depåfartyget, valfria uppdrag över radion, resultatet och tipsen (README, Patrullen). Kvar att pröva för patrullen:
+Scenarierna är borttagna ur spelet (de lever kvar som testsituationer i `tests/scenarios.ts`). Uppdragen, resultatet och patrullens slut togs bort i december 2026 inför en gemensam spelvärld (`docs/multiplayer.md`): fritt spel har klockan, ny trafik, depåfartyget och tipsen (README, Till sjöss). Kvar att pröva:
 
-- **Fler uppdragstyper:** till exempel följa ett fartyg på avstånd eller leta upp ett vrak med pingen; uppdrag som bygger på varandra.
 - **Ljuset glider:** klockan byter ljus i steg (dag, skymning, natt). En mjuk övergång kräver att paletterna i `environment.ts` interpoleras.
 - **Trafiken lämnar området:** de nya fartygen går fram och tillbaka på farleden i stället för att försvinna vid kanten.
-- **En målruta igen** för uppdragets steg och tips, om uppdragen får flera steg.
 
-Utöver patrullen:
+Därutöver:
 
 1. **Manöverrummet: ljud och fler skärmar** (se Grafik): rummets egna ljud och navigationspulpetens skärm. Litet, och vyn känns mer levande.
 2. **Fler rum inifrån** (se Grafik): förrummet och maskinrummet, där dieslarna redan finns i simuleringen.
@@ -29,7 +27,7 @@ Utöver patrullen:
 | **Sjökort och plott** | Klar | Se README och `docs/grafik.md`. |
 | **Läckage och skador** | Klar | Se README och `docs/fysikmodell.md`. |
 | **Sväva utan fart** | Klar | Se README (Besättningen och du) och `docs/fysikmodell.md`. |
-| **Genomgång och målruta** | Borttagen | Med scenarierna. Uppdragen har en rad överst i stället. |
+| **Genomgång och målruta** | Borttagen | Med scenarierna. |
 | **Telegrafen** | Klar | Läget Marsch, 12 knop, mellan Halv och Full fram. |
 | **Aktiv sonar på ubåten** | Klar | En ping ger avstånd och bäring till fartyg, djur och vrak. Se README (Aktiv sonar och radar). |
 | **Radar** | Klar | En egen mast, radarhorisonten och svep var 3:e s. Se README. |
@@ -112,7 +110,7 @@ Allt som provspelningen hittade är rättat:
 - **Scenarier:** Snorkling till 28 %, tydligare tips i Första dykningen.
 - **Gränssnitt:** surfplattor på höjden får mobillayouten, mellanstora skärmar och liggande telefon utan överlapp, inget larm när snorkeln sänks.
 
-Simuleringen fortsätter bakom resultatskärmen med avsikt (`GameFlow.simRunning`).
+Simuleringen fortsätter bakom skärmen för den förlorade ubåten med avsikt (`GameFlow.simRunning`).
 
 ## Från provspelningen (november 2026, andra omgången)
 
