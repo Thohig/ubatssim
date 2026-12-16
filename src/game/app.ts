@@ -681,7 +681,7 @@ export function startApp(): void {
         if (flow.state === 'playing' && s.ctrl.sonar.pings > lastOwnPings) audio.engine.cue('ownPing');
         lastOwnPings = s.ctrl.sonar.pings;
       }
-      nav.update({ ctrl: s.ctrl, waypoint: s.waypoint, lighthouses: AREA_INFO[s.sim.areaId].lighthouses });
+      nav.update({ ctrl: s.ctrl, waypoint: s.waypoint, lighthouses: AREA_INFO[s.sim.areaId].lighthouses, others: s.others });
       if (views.mode === 'cutaway') sampleCutaway(s);
       // The control room ten times a second, its screens five.
       if (views.mode === 'control') controlFeed.sample(s, controlTick++ % 2 === 0);

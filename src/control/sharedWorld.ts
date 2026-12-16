@@ -208,7 +208,7 @@ export class SharedWorld {
     }
     const { sim, ctrl } = this.boat(name, false);
     const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null };
-    for (const other of this.players) other.ctrl.addLog(`${name} har kommit in i området.`, 'info');
+    for (const other of this.players) other.ctrl.addLog(`${name} (spelare) har kommit in i området.`, 'info');
     this.players.push(p);
     this.fillBots();
     return p;
@@ -230,7 +230,7 @@ export class SharedWorld {
       const index = this.botCount++;
       const { sim, ctrl } = this.boat(name, false);
       const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index) };
-      for (const other of this.players) other.ctrl.addLog(`${name} har kommit in i området.`, 'info');
+      for (const other of this.players) other.ctrl.addLog(`${name} (bot) har kommit in i området.`, 'info');
       this.players.push(p);
       this.watchBot(p);
       have++;
@@ -262,7 +262,7 @@ export class SharedWorld {
     this.players.splice(i, 1);
     this.botLost.delete(p);
     this.world.removeSub(p.sim);
-    for (const other of this.players) other.ctrl.addLog(`${p.name} har lämnat området.`, 'info');
+    for (const other of this.players) other.ctrl.addLog(`${p.name} (${p.bot ? 'bot' : 'spelare'}) har lämnat området.`, 'info');
   }
 
   /** A new boat at the next start point, in the world, the crew handling everything (and expert mode as given). */

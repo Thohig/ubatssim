@@ -40,6 +40,7 @@ export function othersFor(w: SharedWorld, to: Player): OtherBoat[] {
     out.push({
       id: k.id,
       name: k.name,
+      bot: w.players.some((p) => p.sim === o && p.bot !== null),
       position: [y[0]!, y[1]!, y[2]!],
       quaternion: [y[3]!, y[4]!, y[5]!, y[6]!],
       rudder: o.actuators.rudder,

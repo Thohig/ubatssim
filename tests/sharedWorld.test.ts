@@ -99,7 +99,7 @@ describe('the shared world', () => {
     expect(areaGround(ENV.area)(b.sim.y[0]!, b.sim.y[1]!)).toBeGreaterThan(SHARED.startDepth);
     for (const v of w.world.vessels) expect(Math.hypot(v.state.north - b.sim.y[0]!, v.state.east - b.sim.y[1]!)).toBeGreaterThan(SHARED.shipClear);
     expect(b.ctrl.log.some((e) => /Ubåten ligger i ytläge, \d+ m (styrbord|babord|akter|för) om U Sälen\./.test(e.text))).toBe(true);
-    expect(a.ctrl.log.some((e) => e.text === 'U Tumlaren har kommit in i området.')).toBe(true);
+    expect(a.ctrl.log.some((e) => e.text === 'U Tumlaren (spelare) har kommit in i området.')).toBe(true);
     // Both go on together, at the world's time.
     for (let i = 0; i < 100; i++) w.step();
     expect(a.sim.t).toBe(w.t);
@@ -128,7 +128,7 @@ describe('the shared world', () => {
     expect(ra).not.toEqual(rb);
     w.leave('a');
     expect(w.world.subs).toEqual([b.sim]);
-    expect(b.ctrl.log.some((e) => e.text === 'U Sälen har lämnat området.')).toBe(true);
+    expect(b.ctrl.log.some((e) => e.text === 'U Sälen (spelare) har lämnat området.')).toBe(true);
     expect(() => w.world.drainEvents(a.sim)).toThrow();
     w.leave('b');
     const t = w.t;

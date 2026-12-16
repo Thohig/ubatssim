@@ -67,6 +67,8 @@ export interface WorldInfo {
 export interface OtherBoat {
   id: string;
   name: string;
+  /** A bot steers it (otherwise a player). */
+  bot: boolean;
   position: [number, number, number];
   /** Orientation quaternion [w, x, y, z]. */
   quaternion: [number, number, number, number];

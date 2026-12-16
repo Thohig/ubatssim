@@ -305,8 +305,11 @@ görs först när du sagt ja.
     och spelarna i menyn, `lost` med Gå med igen. Tidskomprimeringen är borta: världen går i en fart.
   - e2e mot en egen server (port 18801, plats för alla sidor som körs samtidigt) och ett test med två sidor.
   - Utöver planen: **botar** (`src/control/bot.ts`, `UBATSSIM_BOTS`, högst tre). De är spelare utan förbindelse i
-    `SharedWorld`, med besättningen på allt och en förare som med några minuters mellanrum (deterministiskt) ger en ny
-    kurs mot djupt vatten, ett djup och en fart, och vänder mot den närmaste spelaren när den är längre bort än 2,5 km.
+    `SharedWorld`, med besättningen på allt och en förare som var 1,5–4:e minut (deterministiskt, den första sträckan direkt)
+    ger en ny kurs mot djupt vatten, ett djup och en fart, vänder mot den närmaste spelaren när den är längre bort än
+    1,5 km, ibland passerar en spelare några hundra meter tvärs om och har en mast uppe på periskopdjup (i provspelet
+    var de för stilla: första sträckan efter 20–50 s, 4 knop till periskopdjupet och 2,5 km bort). Loggen, menyn och
+    sjökortet säger "(bot)" eller "(spelare)" om de andra ubåtarna (`OtherBoat.bot`).
     De finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld, kommer tillbaka när
     det finns plats, röstar inte, och räknas inte i hälsans `"rum"`, så att en utläggning inte väntar på dem.
 - **B5 (servern klar). Utläggningen:**

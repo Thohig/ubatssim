@@ -389,7 +389,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
 
 /** The world in the menu: who is in it, the environment, and the vote standing with Ja and Nej. */
 function worldBlock(w: WorldView): SafeHtml {
-  const names = w.players.map((p) => (p.you ? `${p.name} (du)` : p.bot ? `${p.name} (bot)` : p.name));
+  const names = w.players.map((p) => (p.you ? `${p.name} (du)` : p.bot ? `${p.name} (bot)` : `${p.name} (spelare)`));
   const v = w.vote;
   return html`<div class="world-info">
     <p class="menu-note">${w.env}. Till sjöss: ${swedishList(names)}.</p>

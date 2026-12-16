@@ -48,7 +48,7 @@ Världen går vidare tills du lämnar den (☰ → Lämna världen) eller ubåte
 
 - **De andra ubåtarna** hörs på sonaren (klassade som ubåt), ger eko av pingen, syns på radarn med tornet över vattnet och ritas i vyerna, över vattnet inom sikten och under vattnet inom 300 m. En kollision ger hål i båda.
 - **Byt miljö:** i menyn föreslår du ett annat område, ljus och sjögång. Förslaget står i en minut, de andra röstar Ja eller Nej i sin meny, och säger fler än hälften ja börjar alla om i den nya miljön 10 s senare, i ytläge nära varandra.
-- **Botar:** servern kan ha upp till tre botar, ubåtar som ingen styr (`UBATSSIM_BOTS`). Deras besättningar väljer en ny kurs mot djupt vatten, ett djup och en fart med några minuters mellanrum, och de håller sig nära spelarna. De står som "(bot)" i menyn, finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld och röstar inte.
+- **Botar:** servern kan ha upp till tre botar, ubåtar som ingen styr (`UBATSSIM_BOTS`). Deras besättningar går i väg direkt och väljer en ny kurs mot djupt vatten, ett djup och en fart var 1,5–4:e minut. De håller sig inom 1,5 km från spelarna, passerar ibland en spelare på några hundra meters håll och har periskopet eller radarmasten uppe på periskopdjup, så att de syns. Loggen, menyn och sjökortet säger om en annan ubåt är en "(bot)" eller en "(spelare)". Botarna finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld och röstar inte.
 
 Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar, och valar och sillstim under ytan.
 

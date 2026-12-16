@@ -30,6 +30,13 @@ export interface NavContext {
   ctrl: BoatView;
   waypoint: [number, number] | null;
   lighthouses: readonly Lighthouse[];
+  /** The other submarines the player can see (in the shared world), and whether a bot steers each. */
+  others?: readonly { name: string; bot: boolean; position: readonly [number, number, number] }[];
+}
+
+/** An other submarine's label on the chart: its name and who steers it. */
+export function otherSubLabel(o: { name: string; bot: boolean }): string {
+  return `${o.name} (${o.bot ? 'bot' : 'spelare'})`;
 }
 
 /** Half the chart's width [m] at each zoom step. */
@@ -346,6 +353,16 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
           g.fillRect(x - 3, y - 3, 6, 6);
           g.fillText(k.vessel.def.name, x + 5, placeLabel(labels, x + 5, y - 4, g.measureText(k.vessel.def.name).width));
         }
+      }
+      // The other submarines in sight, with who steers them.
+      for (const o of ctx.others ?? []) {
+        const [x, y] = pt([o.position[0], o.position[1]]);
+        const label = otherSubLabel(o);
+        g.fillStyle = o.bot ? '#c9b8ff' : '#8affc1';
+        g.beginPath();
+        g.arc(x, y, 4, 0, 2 * Math.PI);
+        g.fill();
+        g.fillText(label, x + 6, placeLabel(labels, x + 6, y - 4, g.measureText(label).width));
       }
       // The buoy, or an arrow at the edge towards it.
       if (ctx.waypoint) {

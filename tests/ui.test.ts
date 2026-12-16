@@ -119,7 +119,7 @@ describe('menu screens', () => {
   it('the menu shows the world: who is in it, the environment, and the vote with Ja and Nej', () => {
     const div = document.createElement('div');
     div.innerHTML = SCREENS.pause(state()).value;
-    expect(div.textContent).toMatch(/Västerhavet, dag, lugnt\. Till sjöss: U Sälen \(du\) och U Valen\./);
+    expect(div.textContent).toMatch(/Västerhavet, dag, lugnt\. Till sjöss: U Sälen \(du\) och U Valen \(spelare\)\./);
     expect(div.querySelector('[data-arg="change"]')).not.toBeNull();
     expect(div.querySelector('[data-action="restart"]')).toBeNull();
     const vote = { by: 'U Valen', what: 'Fjorden, natt, lugnt', yes: 1, no: 0, decided: false, youAnswered: false };

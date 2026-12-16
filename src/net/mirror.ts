@@ -306,6 +306,9 @@ export class RemoteSession implements SessionView {
 /** Another boat as the graphics draw it (`OtherSubState` in render/otherSubs.ts). */
 export interface DrawnBoat {
   id: string;
+  name: string;
+  /** A bot steers it (otherwise a player). */
+  bot: boolean;
   position: [number, number, number];
   rotation: Mat3;
   rudder: number;
@@ -320,6 +323,8 @@ export interface DrawnBoat {
 function drawn(a: OtherBoat, b: OtherBoat, f: number): DrawnBoat {
   return {
     id: b.id,
+    name: b.name,
+    bot: b.bot,
     position: [lerp(a.position[0], b.position[0], f), lerp(a.position[1], b.position[1], f), lerp(a.position[2], b.position[2], f)],
     rotation: quatToMat3(nlerp(a.quaternion, b.quaternion, f)),
     rudder: b.rudder,
