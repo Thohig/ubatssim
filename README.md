@@ -72,7 +72,7 @@ Valen görs av vakthavande officer (`src/control/conn.ts`), som ensam ger order 
 | **Yta** | Upp på djuprodren, huvudballasten blåses på 15 m. |
 | **Periskopdjup** | De sista 25 m upp och med periskopet uppe håller besättningen farten under 6 knop (inte på Full fram): en snabb ubåt skjuter över, och periskopets plym syns. Grundare än 20 m girar den med högst 15° roder, så att tornet inte bryter ytan. |
 | **Lägre fart** | Ubåten glider ned i fart utan att propellern backar, vilket är tystare och sparar batteriet. Stopp, och grunt vatten förut, backar för fullt. |
-| **Back** | Rodren verkar omvänt, och djupautopiloten vänder tecken. Djupbyten akterut görs med högst 5° stampvinkel. |
+| **Back** | Rodren verkar omvänt, och djupautopiloten vänder tecken. Djupbyten akterut görs med högst 5° stampvinkel. Neddykt går besättningen högst 3 knop back. |
 | **I ytläge** | Djuprodren ligger i noll och ubåten flyter. Ett djupmål på 5 m eller mer startar dykningen: bryggan utryms och huvudballasten fylls. |
 
 ### Expertläge
@@ -188,7 +188,8 @@ Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På
 
 - **Stopp** gör som en besättning: maskinen backar för fullt tills farten är under ungefär 1 knop och går sedan till noll, utan att ubåten börjar gå bakåt. Från 8 knop står den still efter ~58 s och 156 m (från 19 knop ~90 s och 475 m).
 - **Inbromsning:** medan ubåten fortfarande går framåt får drivningen backa med upp till 180 rpm, begränsad av motorns moment och effekt. Gränsen på 108 rpm gäller när ubåten går med aktern först.
-- **Propellern** ger ungefär 60 % av dragkraften bakåt, och motorn tillåter högst 108 rpm back. Toppfarten bakåt blir ~6,8 knop (Full back), och det tar några minuter att komma upp i fart.
+- **Propellern** ger ungefär 60 % av dragkraften bakåt, och motorn tillåter högst 108 rpm back. Toppfarten bakåt blir ~6,8 knop (Full back) i ytläge, och det tar några minuter att komma upp i fart.
+- **Neddykt högst 3 knop back.** Akterut är ubåten instabil: vattnets moment på skrovet (Munk-momentet) vrider fören bort från strömmen i stället för mot den, och det växer med farten i kvadrat. Sköter besättningen farten går den högst 3 knop back neddykt, vad telegrafen än står på, och instrumentpanelen säger "back neddykt". Kursstyraren styr dubbelt så hårt akterut.
 - **Rodren verkar omvänt**, eftersom vattnet kommer bakifrån. Roder styrbord vrider fören åt babord, och djuproder ned lyfter fören. På Hand får du styra omvänt.
 - **Djupstyraren och rorsmannen** (Auto) vet om att ubåten backar och vänder sina utslag själv. Den byter riktning när farten genom vattnet har passerat ±0,2 m/s och börjar då om från noll. Vid back tillåter den högst 5° stampvinkel, så djupändringar går långsamt.
 - **Skyddsnätet** tittar efter grunt vatten åt det håll ubåten rör sig, alltså akterut vid back. Trimassistenten flyttar inget trimvatten medan ubåten backar.
@@ -233,7 +234,7 @@ Som på en riktig ubåt är huvudballasten full under vatten. Djupet ändras med
 - **Utan fart** (du sköter farten och står still, eller batteriet är slut) svävar besättningen med kompenseringen, högst ~7 m i minuten och inte högre än 8 m, och säger "Ingen fart: djuprodren biter inte. Ge fart framåt, eller Nödblåsning." Den blåser aldrig själv.
 - **Kompenseringspumpen** orkar mindre mot havstrycket: ut går hälften så fort på 200 m som vid ytan, in fortare.
 
-Besättningen ändrar farten bara när den sköter farten: Stopp (full back tills farten är borta), djuprodren orkar inte (minst 4 knop), stigning från djupet (8 knop, sedan 4 knop från 35 m), grunt förut (under 4 knop så länge botten stiger), land förut (Stopp), djupbyte på mer än 30 m i lägre fart (8 knop tills djupet är nått), ubåten sjunker förbi djupet utan fart, till exempel med en läcka (6 knop), grundstötning (Stopp), nödblåsning som stiger fort (maskinen stoppad), luften räcker inte för nödblåsningen (minst 8 knop), mer än 30 ton vatten inne (nödblåsning och 8 knop), fast i en trål (back 3 knop). Nödblåsning-knappen ger full fart fram.
+Besättningen ändrar farten bara när den sköter farten: Stopp (full back tills farten är borta), back neddykt (högst 3 knop), djuprodren orkar inte (minst 4 knop), stigning från djupet (8 knop, sedan 4 knop från 35 m), grunt förut (under 4 knop så länge botten stiger), land förut (Stopp), djupbyte på mer än 30 m i lägre fart (8 knop tills djupet är nått), ubåten sjunker förbi djupet utan fart, till exempel med en läcka (6 knop), grundstötning (Stopp), nödblåsning som stiger fort (maskinen stoppad), luften räcker inte för nödblåsningen (minst 8 knop), mer än 30 ton vatten inne (nödblåsning och 8 knop), fast i en trål (back 3 knop). Nödblåsning-knappen ger full fart fram.
 
 ## Instrumentpanelen
 
@@ -402,6 +403,7 @@ Testerna täcker bland annat:
 - att en neutralt trimmad ubåt håller djupet, att en ubåt med tom huvudballast stiger och att energin inte växer utan drivkraft
 - Boyles lag vid blåsning, toppfart, gir och roderhastighet
 - kommandoparsern, orderkön och kvittona
+- momenten från anfallsvinkeln (`tests/munk.test.ts`): Munk-delen ur Lambs faktorer, samma moment framåt som förut, att bara Munk-delen byter tecken akterut och att fendelen stabiliserar
 - autopiloten (djup 120 m och kurs 270° utan stor översläng, stigning till periskopdjup vid 4 knop utan att bryta ytan), också back: kurs- och djupändring, omslag mellan framåt och back
 - batteriet (förbrukning efter fart, energibalans, tomt batteri), dieslarna och snorkeln (luft, en våg över huvudet, laddning och avtagande laddning nära fullt)
 - läckage (inflöde efter trycket, vattnets massa, länspumpen, tätning, grundstötning, kollision, krossdjup och kollaps)

@@ -90,6 +90,12 @@ export const AUTOPILOT_TUNING = {
   speed: { kp: 1.0, ki: 0.03, integralZone: 0.5 },
   /** Largest pitch reference astern [rad]: depth changes stern first are kept gentle. */
   maxPitchAstern: 5 * DEG,
+  /**
+   * Heading gain multiplier astern. With the Munk moment's sign changing astern (`angleOfAttackMoments`) the
+   * boat is unstable in yaw going stern first, and the rudder, far forward of the flow, has to catch it sooner.
+   * The same factor as the Swift port (milestone 9).
+   */
+  headingAsternGain: 2,
   /** Speed through the water [m/s] beyond which the loops switch to astern (−) or ahead (+). */
   directionHysteresis: 0.2,
   /** Reference speed for gain scheduling [m/s] and maximum gain multiplier. */
@@ -185,7 +191,7 @@ export class Autopilot {
     // and the boat stood still on its old course: keep turning the way it started.
     if (Math.abs(err) > REVERSAL && this.turnSign !== 0) err = this.turnSign * Math.abs(err);
     else if (Math.abs(err) > DEG) this.turnSign = Math.sign(err);
-    return dir * this.headingPid.update(err, s.yawRate, dt, 0, this.gainScale(s.speed));
+    return dir * this.headingPid.update(err, s.yawRate, dt, 0, this.gainScale(s.speed) * (dir === 1 ? 1 : this.tuning.headingAsternGain));
   }
 
   /** The way the heading autopilot is turning (+1 starboard, −1 port), kept through a reversal. */

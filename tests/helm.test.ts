@@ -104,8 +104,9 @@ describe('helm mappings', () => {
 });
 
 describe('screen controls with the crew', () => {
+  // Surfaced, as in the Swift port: submerged the crew holds 3 knots astern (CONN.asternSubmerged).
   it('the telegraph orders a speed and lights its position', () => {
-    const c = crewGame();
+    const c = crewGame({ designTrim: true });
     const { root, refresh } = helm(c);
     press(byTitle(root, 'Halv back'));
     c.step();

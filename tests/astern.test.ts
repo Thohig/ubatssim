@@ -168,13 +168,24 @@ describe('safety net astern', () => {
 });
 
 describe('instrument panel astern', () => {
+  // Surfaced: submerged the crew holds 3 knots astern (CONN.asternSubmerged), tested below.
   it('shows BACK and the astern target', () => {
-    const c = new Controller(new Simulation({ depth: 50, designTrim: true, speed: -3 * KN }));
+    const c = new Controller(new Simulation({ designTrim: true, speed: -3 * KN }));
     c.submit({ kind: 'setSpeed', knots: -4 }, 'console');
     c.step();
     const el = document.createElement('div');
     createInstruments(el, c)(c.sim.telemetry());
     expect(el.textContent).toMatch(/BACK 3,0/);
     expect(el.textContent).toMatch(/→ BACK 4,0/);
+  });
+
+  it("submerged shows the crew's 3 knots astern instead of the ordered 4", () => {
+    const c = new Controller(new Simulation({ depth: 50, designTrim: true, speed: -3 * KN }));
+    c.submit({ kind: 'setSpeed', knots: -4 }, 'console');
+    c.step();
+    const el = document.createElement('div');
+    createInstruments(el, c)(c.sim.telemetry());
+    expect(el.textContent).toMatch(/→ BACK 3,0 auto/);
+    expect(c.conn.crewSpeed()?.reason).toBe('back neddykt');
   });
 });

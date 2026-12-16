@@ -41,10 +41,52 @@ export function addedMassMatrix(cfg: SubmarineConfig, hull: HullGeometry, rho: n
 }
 
 /**
- * Hull damping forces (linear + quadratic + cross-flow) in body frame.
- * Returned as a generalized force (negative = opposing motion).
+ * The Munk moment's coefficients from the hull's added mass [kg]: (Z_ẇ − X_u̇) in pitch and (Y_v̇ − X_u̇) in yaw,
+ * with the negative derivatives written as M_A's positive entries, m₃₃ − m₁₁ and m₂₂ − m₁₁ [F21 §6.3, C_A(ν)ν].
+ * The hull alone, without the sail.
  */
-export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayLike<number>, rho: number): Float64Array {
+export interface Munk {
+  pitch: number;
+  yaw: number;
+}
+
+/** `munkFromAddedMass(MA)`: the Munk coefficients from a hull's added-mass matrix. */
+export function munkFromAddedMass(MA: MatN): Munk {
+  return { pitch: MA.get(2, 2) - MA.get(0, 0), yaw: MA.get(1, 1) - MA.get(0, 0) };
+}
+
+/** `hullMunk(cfg, hull, rho)`: the hull's Munk coefficients in water of surface density `rho` [kg/m³]. */
+export function hullMunk(cfg: SubmarineConfig, hull: HullGeometry, rho: number): Munk {
+  return munkFromAddedMass(addedMassMatrix(cfg, hull, rho, 0));
+}
+
+/**
+ * `angleOfAttackMoments(cfg, nu, rho, munk)`: the pitch moment from w and the yaw moment from v [N·m]. The
+ * config's M′w and N′v are the whole moment ahead; the Munk part (Kirchhoff's term from the added mass) goes
+ * with u·w and −u·v, the rest (the fins and the hull's viscous lift) with |u|·w and |u|·v. Ahead the pitch
+ * moment is the earlier ½ρL³M′w·u·w; astern only the Munk part changes sign, and with no way ahead or astern
+ * both vanish (a boat rising straight up, or drifting sideways).
+ */
+export function angleOfAttackMoments(cfg: SubmarineConfig, nu: ArrayLike<number>, rho: number, munk: Munk): { pitch: number; yaw: number } {
+  const h = cfg.hydro;
+  const L = cfg.hull.length;
+  const k = 0.5 * rho * L * L * L;
+  const u = nu[0]!;
+  const v = nu[1]!;
+  const w = nu[2]!;
+  const au = Math.abs(u);
+  return {
+    pitch: munk.pitch * u * w + (k * h.Mw - munk.pitch) * au * w,
+    yaw: -munk.yaw * u * v + (k * h.Nv + munk.yaw) * au * v,
+  };
+}
+
+/**
+ * Hull damping forces (linear + quadratic + cross-flow) in body frame.
+ * Returned as a generalized force (negative = opposing motion). `munk`: the hull's Munk coefficients
+ * (`hullMunk`), computed here when not given.
+ */
+export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayLike<number>, rho: number, munk?: Munk): Float64Array {
   const h = cfg.hydro;
   const L = cfg.hull.length;
   const [u, v, w, p, q, r] = [nu[0]!, nu[1]!, nu[2]!, nu[3]!, nu[4]!, nu[5]!];
@@ -64,11 +106,13 @@ export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayL
   tau[1] = k * L2 * h.Yv * U * v + k * L3 * h.Yr * U * r + Yv * v;
   tau[2] = k * L2 * h.Zw * U * w + k * L3 * h.Zq * U * q + Zw * w;
   tau[3] = k * L4 * h.Kp * U * p + ls.Kp * p + h.Kpp * p * Math.abs(p);
-  // The pitch moment from the angle of attack (mostly the Munk moment) goes with u·w, not U·w: it vanishes
-  // for a boat rising straight up without way, and changes sign astern. With U·w a boat blowing its
-  // ballast with little way pitched bow down however it moved.
-  tau[4] = k * L3 * h.Mw * u * w + k * L4 * h.Mq * U * q + ls.Mq * q;
-  tau[5] = k * L3 * h.Nv * U * v + k * L4 * h.Nr * U * r + ls.Nr * r;
+  // The moments from the angle of attack: the Munk part with u, the fin part with |u| (angleOfAttackMoments).
+  // Earlier the whole M′w went with u·w and the whole N′v with U·v, so that the fins' part changed sign astern
+  // in pitch and the Munk part did not in yaw. Both vanish without way, for a boat rising straight up: with
+  // U·w a boat blowing its ballast with little way pitched bow down however it moved.
+  const aoa = angleOfAttackMoments(cfg, nu, rho, munk ?? hullMunk(cfg, hull, rho));
+  tau[4] = aoa.pitch + k * L4 * h.Mq * U * q + ls.Mq * q;
+  tau[5] = aoa.yaw + k * L4 * h.Nr * U * r + ls.Nr * r;
 
   // Cross-flow drag integrated along the hull [F21 §6.4].
   for (const sl of hull.slices) {

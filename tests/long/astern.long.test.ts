@@ -65,14 +65,17 @@ describe('"Back"', () => {
 });
 
 describe('autopilot astern', () => {
-  it('holds depth and heading at 5 knots astern and turns 30° without large overshoot', () => {
+  // The Munk moment (A1, from the Swift port): submerged the crew goes at most 3 knots astern
+  // (CONN.asternSubmerged); before, 5 knots were held.
+  it('holds depth and heading astern (5 knots ordered, 3 submerged) and turns 30° without large overshoot', () => {
     const c = new Controller(new Simulation({ depth: 50, designTrim: true }));
     c.submit({ kind: 'setDepth', depth: 50 }, 'console');
     c.submit({ kind: 'setHeading', heading: 0 }, 'console');
     c.submit({ kind: 'setSpeed', knots: -5 }, 'console');
     for (let i = 0; i < 300 * 100; i++) c.step();
     let t = c.sim.telemetry();
-    expect(t.u / KN).toBeLessThan(-4.5);
+    expect(t.u / KN).toBeLessThan(-2.7);
+    expect(c.conn.crewSpeed()?.reason).toBe('back neddykt');
     expect(Math.abs(t.depth - 50)).toBeLessThan(2);
     c.submit({ kind: 'setHeading', heading: 30 }, 'console');
     let maxHeading = 0;
@@ -97,7 +100,7 @@ describe('autopilot astern', () => {
       c.step();
       maxDev = Math.max(maxDev, Math.abs(c.sim.kinematics().depth - 50));
     }
-    expect(c.sim.telemetry().u / KN).toBeLessThan(-4);
+    expect(c.sim.telemetry().u / KN).toBeLessThan(-2.7);
     expect(maxDev).toBeLessThan(5);
     c.submit({ kind: 'setDepth', depth: 70 }, 'console');
     let maxDepth = 0;

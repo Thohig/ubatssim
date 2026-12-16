@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PID, wrapAngle } from '../../src/control/autopilot';
 import { Controller } from '../../src/control/controller';
+import { CONN } from '../../src/control/conn';
 import { parseCommand } from '../../src/control/parser';
 import { Simulation } from '../../src/sim/simulation';
 
@@ -120,14 +121,26 @@ describe('speed autopilot at the shaft limit', () => {
     expect(lowest).toBeGreaterThan(7.6);
   });
 
-  it('full astern runs the shaft at its astern limit and reaches the top speed astern', { timeout: 60000 }, () => {
-    const c = new Controller(new Simulation({ depth: 100, designTrim: true }));
-    cmd(c, 'djup 100');
+  // The Munk moment (A1, from the Swift port): submerged the crew holds 3 knots astern (CONN.asternSubmerged),
+  // so the top speed astern is tested surfaced; before, it was tested at 100 m.
+  it('full astern runs the shaft at its astern limit and reaches the top speed astern surfaced; submerged 3 knots', { timeout: 60000 }, () => {
+    const c = new Controller(new Simulation({ designTrim: true }));
     cmd(c, 'back full');
     for (let i = 0; i < 400 * 100; i++) c.step();
     const t = c.sim.telemetry();
     expect(t.rpsCmd).toBeCloseTo(-c.sim.cfg.propulsion.maxRpsAstern, 6);
     expect(t.u / KN).toBeLessThan(-6.6);
+
+    // The design trim is 760 kg light at 100 m (the thermocline): the crew trims, as in the game.
+    const d = new Controller(new Simulation({ depth: 100, designTrim: true }));
+    d.crewTakesAll();
+    cmd(d, 'djup 100');
+    cmd(d, 'back full');
+    for (let i = 0; i < 400 * 100; i++) d.step();
+    const n = d.sim.telemetry();
+    expect(Math.abs(n.u / KN + CONN.asternSubmerged)).toBeLessThan(0.3);
+    expect(d.conn.crewSpeed()?.reason).toBe('back neddykt');
+    expect(Math.abs(n.depth - 100)).toBeLessThan(2);
   });
 });
 

@@ -48,6 +48,13 @@ export const CONN = {
    * surface). Stopped: 11° and 2.6 knots.
    */
   blowRiseRate: 1,
+  /**
+   * Submerged the crew goes at most this fast astern [knots]. Stern first the boat is unstable in pitch (the
+   * Munk moment changes sign, the fins' part does not: `angleOfAttackMoments`), above ~3 knots also without
+   * pitch rate (the Munk moment grows with u², the righting arm does not), and the planes cannot hold the depth
+   * when the boat is out of trim. Not surfaced. From the Swift port (milestone 9).
+   */
+  asternSubmerged: 3,
   /** Speed [knots] at which the planes can change the depth. */
   planesSpeed: 4,
   /**
@@ -225,7 +232,15 @@ export class Conn {
   runSpeed(): number {
     const v = this.uncapped();
     const cap = this.speedCap(v);
-    return cap !== null && v > cap ? cap : v;
+    if (cap !== null && v > cap) return cap;
+    if (this.asternCapped(v)) return -CONN.asternSubmerged;
+    return v;
+  }
+
+  /** True while the crew holds the speed astern down submerged (`CONN.asternSubmerged`). */
+  private asternCapped(v: number): boolean {
+    const c = this.ctrl;
+    return c.ap.speed && v < -CONN.asternSubmerged && c.sim.y[2]! >= CONN.diveTargetDepth;
   }
 
   /** The speed before the crew's limits [knots]: the ordered one, the ascent's, or a boost's. */
@@ -277,7 +292,7 @@ export class Conn {
     if (v === c.setpoints.speed) return null;
     const phase = c.ascent.phase;
     const reason =
-      phase === 'listen' ? 'lyssnar' : phase === 'hold' ? 'håller djupet' : phase ? 'stiger' : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? 'djupbyte' : 'för djuprodren') : this.shoalCapped(this.uncapped()) ? 'grunt förut' : 'periskopdjup';
+      phase === 'listen' ? 'lyssnar' : phase === 'hold' ? 'håller djupet' : phase ? 'stiger' : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? 'djupbyte' : 'för djuprodren') : this.shoalCapped(this.uncapped()) ? 'grunt förut' : this.asternCapped(this.uncapped()) ? 'back neddykt' : 'periskopdjup';
     return { knots: v, reason };
   }
 
@@ -637,6 +652,7 @@ export class Conn {
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
     if (cs?.reason === 'grunt förut') details.push(`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
+    if (cs?.reason === 'back neddykt') details.push(`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
     if (cs?.reason === 'periskopdjup') details.push(`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
     if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push('Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.');
     if (hand.length > 0 && hand.length < 3) details.push(`Du styr ${hand.map((a) => (a === 'depth' ? 'djuprodret' : a === 'heading' ? 'rodret' : 'varvtalet')).join(' och ')} själv.`);

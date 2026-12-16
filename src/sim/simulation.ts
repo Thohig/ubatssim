@@ -13,7 +13,7 @@
 import { ENVIRONMENT as E } from './config/environment';
 import { SUBMARINE, type SubmarineConfig, type TankDef } from './config/submarine';
 import { waterDensity } from './environment';
-import { addedMassMatrix, hullDamping } from './hydrodynamics';
+import { addedMassMatrix, hullDamping, hullMunk, type Munk } from './hydrodynamics';
 import { buildHull, type HullGeometry } from './hull';
 import type { AirState } from './airSystem';
 import { finForce } from './controlSurfaces';
@@ -268,6 +268,8 @@ export class Simulation {
   readonly dry: DryMass;
   readonly tankDefs: readonly TankDef[];
   readonly MA: MatN;
+  /** The hull's Munk coefficients, from the same added mass as M_A (`hullMunk`). */
+  readonly munk: Munk;
   readonly ground: GroundDepth;
   /** The sea bed on a coarse grid, for sound paths (see `areaAcousticGround`). */
   readonly acousticGround: GroundDepth;
@@ -364,6 +366,7 @@ export class Simulation {
     this.dry = deriveDryMass(cfg, this.hull, this.water);
     this.tankDefs = cfg.tanks;
     this.MA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]);
+    this.munk = hullMunk(cfg, this.hull, this.water.rhoSurface);
     this.tanks = cfg.tanks.map(initialTankState);
     if (init.designTrim || init.neutral) {
       cfg.tanks.forEach((def, i) => {
@@ -538,7 +541,7 @@ export class Simulation {
     const elev = this.surface ? sliceSurface(this.hull, pos, R, this.surface, this.sliceElev) : undefined;
     const hs = restoringForces(this.hull, pos, R, this.massProps.mass, this.massProps.cg, cfg.hull.compressibility, this.water, elev);
     add(hs.tau);
-    add(hullDamping(cfg, this.hull, nuR, rho));
+    add(hullDamping(cfg, this.hull, nuR, rho, this.munk));
     add(surfaceDamping(this.hull, pos, R, nuR, cfg.hydro.surfaceDamping, elev));
     for (const fin of cfg.fins) {
       const delta = fin.actuator === null ? 0 : this.actuators[fin.actuator];
