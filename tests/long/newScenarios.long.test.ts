@@ -149,7 +149,7 @@ describe.each(['player', 'crew'] as const)('"Fartyget" (%s)', (who) => {
     expect(c.world.vessels).toHaveLength(1);
     send({ kind: 'periscope', up: true });
     run(15, () => runner.progress.index >= 1);
-    const k = c.world.contacts()[0]!;
+    const k = c.world.contacts(c.sim)[0]!;
     send({ kind: 'reportBearing', bearing: Math.round((k.bearing * 180) / Math.PI) % 360 });
     run(2, () => runner.progress.index >= 2);
     expect(runner.progress.index).toBe(2);

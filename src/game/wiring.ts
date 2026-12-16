@@ -6,14 +6,14 @@ import type { AudioInput } from '../audio/levels';
 import type { EffectsInput } from '../render/effects';
 import { quatToMat3 } from '../sim/math/quat';
 import { getQuat } from '../sim/rigidBody';
-import { IDX_SHAFT } from '../sim/simulation';
+import { IDX_SHAFT, type Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
 import type { ViewMode } from '../ui/views';
 import type { GameSession } from './session';
 
-/** The nearest other vessel, for the sound. */
-export function nearestShip(world: World): { range: number; bladeRate: number } | undefined {
-  const k = world.contacts()[0];
+/** The nearest other vessel to a submarine, for the sound. */
+export function nearestShip(world: World, from: Simulation): { range: number; bladeRate: number } | undefined {
+  const k = world.contacts(from)[0];
   return k ? { range: k.range, bladeRate: k.vessel.def.propellerRps * k.vessel.def.blades } : undefined;
 }
 
@@ -29,7 +29,7 @@ export function audioInput(s: GameSession, view: ViewMode, cameraUnderwater: boo
     conditions: s.conditions,
     seaHs: sim.sea.hs,
     coastal: sim.areaId !== 'atlantic',
-    ship: nearestShip(s.ctrl.world),
+    ship: nearestShip(s.ctrl.world, sim),
     bio: nearestCall(s),
   };
 }

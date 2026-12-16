@@ -74,7 +74,7 @@ export class Radar {
     const c = this.ctrl;
     const hs = c.sim.sea.hs;
     const echoes: RadarEcho[] = [];
-    for (const k of c.world.contacts()) {
+    for (const k of c.world.contacts(c.sim)) {
       const v = k.vessel;
       if (k.range > Math.min(R.maxRange, radarHorizon(h, R.targetHeight[v.def.kind] ?? 10))) continue;
       if (hs > R.clutterWave && (v.def.kind === 'fishing' || v.def.kind === 'sail') && k.range < R.clutterRange) continue;

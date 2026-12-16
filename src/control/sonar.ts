@@ -123,7 +123,7 @@ export class Sonar {
     const marks: SonarSample['marks'] = [];
 
     const here: [number, number, number] = [sim.y[0]!, sim.y[1]!, Math.max(0, t.depth)];
-    for (const k of c.world.contacts()) {
+    for (const k of c.world.contacts(c.sim)) {
       const v = k.vessel;
       let tl = transmissionLoss(k.range, Math.max(0, t.depth), 0, water);
       // A ship's propeller and hull sit a few metres down.
@@ -148,7 +148,7 @@ export class Sonar {
       marks.push({ relative: wrap180(bearing - heading), excess });
     }
 
-    for (const k of c.world.bioContacts()) this.hearCreature(k.creature, k.range, k.bearing, here, heading, marks);
+    for (const k of c.world.bioContacts(c.sim)) this.hearCreature(k.creature, k.range, k.bearing, here, heading, marks);
 
     const gone = (x: SonarContact) => now - x.lastHeard > (x.bio ? BIO_LOSE_AFTER : LOSE_AFTER);
     for (const x of this.contacts.filter(gone)) {
@@ -180,7 +180,7 @@ export class Sonar {
     const noise = subReceiverNoise(k0.u, sim.sea.hs);
     const echoes: PingEcho[] = [];
     const here: [number, number, number] = [sim.y[0]!, sim.y[1]!, Math.max(0, k0.depth)];
-    for (const k of c.world.contacts()) {
+    for (const k of c.world.contacts(c.sim)) {
       const v = k.vessel;
       if (k.range > P.range || v.state.sinking) continue;
       let tl = transmissionLoss(k.range, Math.max(0, k0.depth), Math.max(1, v.def.draft / 2), sim.water);
@@ -206,7 +206,7 @@ export class Sonar {
         bearing: ((((b + P.bearingError * Math.cos(now * 0.53 + key)) * 180) / Math.PI) % 360 + 360) % 360,
       };
     };
-    for (const k of c.world.bioContacts()) {
+    for (const k of c.world.bioContacts(c.sim)) {
       const cr = k.creature;
       const e = echoOf(cr.state.north, cr.state.east, Math.max(1, cr.state.depth), cr.targetStrength, k.range, cr.def.id.length * 11);
       if (!e) continue;

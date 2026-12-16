@@ -339,7 +339,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       const t = sim.telemetry();
       const lookout = c.bridgeManned || (t.periscope > 0.99 && t.periscopeHeadDepth < 0);
       if (lookout) {
-        for (const k of c.world.contacts()) {
+        for (const k of c.world.contacts(c.sim)) {
           if (k.range > SIGHT) continue;
           const [x, y] = pt([k.vessel.state.north, k.vessel.state.east]);
           g.fillStyle = '#ffd08a';

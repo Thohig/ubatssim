@@ -327,7 +327,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
     apply: (c, o) => {
       const sim = c.sim;
       const contacts: Record<string, number> = {};
-      for (const k of c.world.contacts()) contacts[k.vessel.def.id] = (k.bearing * 180) / Math.PI;
+      for (const k of c.world.contacts(c.sim)) contacts[k.vessel.def.id] = (k.bearing * 180) / Math.PI;
       c.lastBearing = { bearing: o.bearing, t: sim.t, position: [sim.y[0]!, sim.y[1]!], lookout: true, contacts };
     },
   },

@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet är inventeringen före bygget. Inget av nätverket är byggt ännu. Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1 är klart (flera ubåtar i en värld, lokalt); nätverket är inte byggt ännu. Stegen B1–B5 står sist.
 
 ## Besluten (december 2026)
 
@@ -20,6 +20,8 @@ Det här dokumentet är inventeringen före bygget. Inget av nätverket är bygg
 - **Kollision mellan ubåtar ger läckor**, som mot ett fartyg: hålet räknas ur energin (`collisionHole`), och båda
   ubåtarna får var sitt.
 - **Slumpade namn**, till exempel "U Sälen", unika i världen. Inga konton och ingen fritext mellan spelare.
+- **Utläggningen väntar tills ingen spelar.** Världen finns bara i minnet, så en omstart tar bort ubåtarna.
+  Utläggningen väntar därför tills hälsoadressen svarar `"rum":0`, som reläet för Midsommarnattens tjuv.
 - **Inga uppdrag, inga resultat och inget slut på patrullen.** De togs bort ur spelet före B1. Klockan, den nya
   trafiken och depåfartyget finns kvar och hör till världen.
 
@@ -218,13 +220,7 @@ testsituationerna och determinismtestet använder den, och den ska räkna exakt 
   `npm run update-determinism`. Alla tester ska gå igenom utan ändrade gränser. Ett nytt test kör samma situation som
   en `SharedWorld` med en ubåt och som en `Controller` med egen värld och jämför hasharna.
 
-## 5. Risker och en öppen fråga
-
-**Öppen fråga (behöver ditt svar före B5):**
-
-- **Utläggningen när någon spelar:** ubåtarna försvinner när servern startar om, eftersom världen bara finns i
-  minnet. Ska utläggningen vänta tills `"rum":0` (ingen spelar, som reläet för Midsommarnattens tjuv), eller lägga
-  ut direkt och låta spelarna gå med igen?
+## 5. Risker
 
 **Risker:**
 
@@ -282,7 +278,7 @@ görs först när du sagt ja.
 ## Stegen efter B0
 
 - **Före B1 (klart):** uppdragen, resultatet och patrullens slut borttagna ur spelet.
-- **B1. En ubåt blir flera, lokalt:** `World.subs`, `Controller.beforeStep`/`afterStep`, `SharedWorld` med
+- **B1 (klart). En ubåt blir flera, lokalt:** `World.subs`, `Controller.beforeStep`/`afterStep`, `SharedWorld` med
   `join`/`leave`, startpunkten nära en annan ubåt, händelser per ubåt och klockan i världen. Determinismreferensen
   ändras inte.
 - **B2. Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar med läckor, de

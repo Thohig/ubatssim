@@ -431,6 +431,7 @@ Testerna täcker bland annat:
 - loggboken: radernas livslängd, högst två rader, uttoning av raderna och fönstret, historiken och ☰ → Loggbok
 - panelen El, sjökortet och sonarvyn, knapparna Karta och Sonar
 - världen till sjöss (`tests/patrol.test.ts`): klockan, att bara depåfartyget läggs till för ankar, att det och farlederna ligger i djupt vatten, den nya trafiken och tipsen
+- den gemensamma världen (`tests/sharedWorld.test.ts`): en ubåt i den räknar exakt som en ubåt i en egen värld, en ny ubåt startar tvärs om en annan i djupt vatten, högst fyra spelare, var och en hör från sin plats, klockan når alla, och fyra ubåtar som kom vid olika tider räknar likadant två gånger
 - spelflödet (sessioner, omstart, tillåtna övergångar, tidsstegsloopen) och gränssnittet (menyskärmar, instrumentpanel och escaping, med happy-dom)
 - i en riktig webbläsare (Playwright, `tests/e2e/`): paus, att panelerna inte överlappar på dator och mobil, att inget täcker periskopets hårkors, manöverrummet (platserna och ett klick på en skärm som öppnar panelen), förlorad och återställd grafik, felrutan och hela startsidans musik med ljudet igång.
 - manöverrummet (`tests/controlRoom.test.ts`): att varje plats står fritt i rummet och tittar på sin skärm, att ett tryck träffar rätt skärm, ljuset, larmet, skakningarna och vattnet
@@ -443,12 +444,12 @@ src/
     config/   Parametrar för ubåt, vatten, havsområden, sjögång och terräng (SI-enheter, källa per värde).
     systems/  Ubåtens delsystem: ställdon, huvudballast och tryckluft, kompressorer, pumpar, master (periskop, snorkel och radar),
               el (batteri och dieslar), läckage och trålen (snag).
-              world/vessel: världen med ubåten, andra farkoster och djuren. acoustics: sonarekvationen.
+              world/vessel: världen med ubåtarna, andra farkoster och djuren. acoustics: sonarekvationen.
               life: valar och sillstim. seabed: bottentyp, bottenekot och terrängens skugga.
     math/     Vektorer, matriser (LU), quaternioner.
   control/    Order, orderkö, svensk kommandoparser, PID-autopilot, controller med orderregistret (orderRegistry) och maskinens händelser (plantWatch), besättningen (crew),
               trimassistent och skyddsnät, sonaren (passiv och aktiv), radarn,
-              havsområdenas startlägen, fyrar och farleder, världen till sjöss (patrol: klockan, ny trafik, depåfartyget).
+              havsområdenas startlägen, fyrar och farleder, världen till sjöss (patrol: klockan, ny trafik, depåfartyget) och den gemensamma världen för flera spelare (sharedWorld).
   render/     Three.js: ubåtsmodell i lager, genomskärning med inredningen som data, manöverrummet inifrån
               (egen scen, skärmar på canvas), terräng, vågor,
               fyrar, ljus och dimma, vattnet per område, bubblor, kölvatten, plym, avgaser och mareld, kameravyer,

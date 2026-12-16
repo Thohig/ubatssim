@@ -12,8 +12,8 @@
 import type { AreaId } from '../sim/config/areas';
 import { DT } from '../sim/simulation';
 import type { VesselDef } from '../sim/vessel';
+import type { World } from '../sim/world';
 import { AREA_INFO, freighter, type ConditionsId } from './areas';
-import type { Controller } from './controller';
 
 const KN = 1852 / 3600;
 
@@ -55,7 +55,9 @@ export class Patrol {
   private steps = 0;
 
   constructor(
-    private readonly ctrl: Controller,
+    private readonly world: World,
+    /** Where the clock's lines go: the log of every boat in the world. */
+    private readonly log: (text: string) => void,
     readonly area: AreaId,
     readonly startConditions: ConditionsId,
     /** False behind the start page: no new ships. */
@@ -72,15 +74,14 @@ export class Patrol {
   /** Call once per simulation step; works once a second. */
   update(): void {
     if (this.steps++ % Math.round(1 / DT) !== 0) return;
-    const c = this.ctrl;
-    const t = c.sim.t;
+    const t = this.world.t;
 
     const light = conditionsAt(this.startConditions, t);
     if (light !== this.conditions) {
       const before = this.conditions;
       this.conditions = light;
-      c.world.night = light === 'night' || light === 'dusk';
-      c.addLog(light === 'dusk' ? (before === 'day' ? 'Det skymmer.' : 'Det gryr.') : light === 'night' ? 'Det är natt.' : 'Det är dag.', 'info');
+      this.world.night = light === 'night' || light === 'dusk';
+      this.log(light === 'dusk' ? (before === 'day' ? 'Det skymmer.' : 'Det gryr.') : light === 'night' ? 'Det är natt.' : 'Det är dag.');
     }
 
     if (this.live) this.newTraffic(t);
@@ -91,7 +92,7 @@ export class Patrol {
     const lanes = AREA_INFO[this.area].patrol.lanes;
     const lane = lanes[this.traffic % lanes.length]!;
     const route = this.traffic % 2 === 0 ? lane : [...lane].reverse();
-    this.ctrl.world.add([{ ...freighter(`ny-${this.traffic}`, NEW_SHIPS[this.traffic % NEW_SHIPS.length]!, route, 110 + 20 * (this.traffic % 3)), speed: (9 + (this.traffic % 3) * 2) * KN, repeat: 'loop' }]);
+    this.world.add([{ ...freighter(`ny-${this.traffic}`, NEW_SHIPS[this.traffic % NEW_SHIPS.length]!, route, 110 + 20 * (this.traffic % 3)), speed: (9 + (this.traffic % 3) * 2) * KN, repeat: 'loop' }]);
     this.traffic++;
   }
 }

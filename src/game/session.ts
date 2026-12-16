@@ -46,7 +46,7 @@ export class GameSession {
     this.ctrl.world.add(area.traffic);
     this.ctrl.world.add(patrolShips(this.sim.areaId));
     this.ctrl.world.addLife(area.life ?? []);
-    this.patrol = new Patrol(this.ctrl, this.sim.areaId, spec.conditions, !spec.demo);
+    this.patrol = new Patrol(this.ctrl.world, (text) => this.ctrl.addLog(text, 'info'), this.sim.areaId, spec.conditions, !spec.demo);
   }
 
   get waypoint(): [number, number] | null {

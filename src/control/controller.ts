@@ -144,13 +144,23 @@ export class Controller {
   /** @internal For the order registry (orderRegistry.ts). */
   rpsCmd = 0;
 
-  /** The submarine and the other vessels; `step()` advances all of them. */
+  /**
+   * The submarine and the other vessels. With a world of its own (the demo, the scenarios, the tests) `step()`
+   * advances all of it; in a shared world (`SharedWorld`) the world steps between every boat's `beforeStep` and `afterStep`.
+   */
   readonly world: World;
+  /** True when the controller made its world and steps it itself (`step()`). */
+  readonly ownsWorld: boolean;
   /** The vessel the submarine has collided with, if any (stays set). */
   collidedWith: string | null = null;
 
-  constructor(readonly sim: Simulation) {
-    this.world = new World(sim);
+  constructor(
+    readonly sim: Simulation,
+    world?: World,
+  ) {
+    this.ownsWorld = !world;
+    this.world = world ?? new World(sim);
+    this.world.addSub(sim);
     const tel = sim.telemetry();
     this.setpoints = { depth: Math.round(tel.depth), heading: Math.round(tel.heading / DEG) % 360, speed: 0 };
     this.manual.rpm = (sim.commands.rps * 60);
@@ -270,7 +280,16 @@ export class Controller {
     this.queue.push(order, source);
   }
 
+  /** One time step with a world of its own: `beforeStep`, the world, `afterStep`. */
   step(): void {
+    if (!this.ownsWorld) throw new Error('Controller.step: the shared world steps the boats (SharedWorld.step)');
+    this.beforeStep();
+    this.world.step();
+    this.afterStep();
+  }
+
+  /** Before the world steps: the orders in the queue, the manoeuvre and the actuators. */
+  beforeStep(): void {
     for (const queued of this.queue.drain()) {
       const { source } = queued;
       // A number that is not a number would poison the whole simulation (setDepth NaN grounded it at once).
@@ -330,8 +349,11 @@ export class Controller {
       sim.setBlow(true, this.mainBallastIds(false));
       this.addLog('Huvudballasten akter blåses.', 'info');
     }
+  }
 
-    this.world.step();
+  /** After the world has stepped: the plant, the world's events, the sonar, the radar and the safety net. */
+  afterStep(): void {
+    const sim = this.sim;
     this.plant.update();
     this.watchWorld();
     this.sonar.update();
@@ -422,7 +444,7 @@ export class Controller {
   /** Ships sinking, the trawls and closing ships, for the log. */
   private watchWorld(): void {
     this.watchCollision();
-    for (const e of this.world.drainEvents()) {
+    for (const e of this.world.drainEvents(this.sim)) {
       if (e.kind === 'sunk') this.addLog(`${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)} har sjunkit.`, 'info');
       else if (e.kind === 'snagged') {
         this.addLog(`Vi har fastnat i trålen efter ${e.vessel}! Back i 12 s för att komma loss.`, 'error');        // The crew backs out of it when it handles the speed.

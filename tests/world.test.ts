@@ -42,7 +42,7 @@ describe('world', () => {
       const c = new Controller(new Simulation({ depth: 30, designTrim: true }));
       c.world.add([ship({ route: [[-1000, 500], [1000, 500]] })]);
       for (let i = 0; i < 3000; i++) c.step();
-      const k = c.world.contacts()[0]!;
+      const k = c.world.contacts(c.sim)[0]!;
       return [k.range, k.bearing, k.vessel.state.north];
     };
     const a = run();
