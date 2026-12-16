@@ -1,0 +1,31 @@
+#!/bin/sh
+# Tvingat kommando för användaren ubatssim-deploy (se authorized_keys). Läser en ny main.mjs från
+# stdin, kontrollerar den och lägger den som nästa version. Ubåtssims värld sparas inte, så servern
+# byts bara när ingen spelar: ubatssim-byt gör det direkt om ingen spelar nu, annars varje minut
+# tills ingen gör det. Botar räknas inte.
+set -eu
+DIR=/opt/ubatssim
+NEW="$DIR/main.inkommande.mjs"
+MAX=4000000
+
+umask 022
+head -c "$((MAX + 1))" > "$NEW"
+SIZE=$(wc -c < "$NEW")
+if [ "$SIZE" -gt "$MAX" ] || [ "$SIZE" -eq 0 ]; then
+  rm -f "$NEW"
+  echo "fel: filen är tom eller större än $MAX byte" >&2
+  exit 1
+fi
+node --check "$NEW"
+
+if [ -f "$DIR/main.mjs" ] && cmp -s "$NEW" "$DIR/main.mjs"; then
+  rm -f "$NEW" "$DIR/main.nasta.mjs"
+  echo "oförändrad, ingen omstart"
+  exit 0
+fi
+
+# En äldre version som väntar ersätts av den här.
+mv "$NEW" "$DIR/main.nasta.mjs"
+echo "mottagen: $(sha256sum "$DIR/main.nasta.mjs" | cut -c1-12)"
+sudo -n /usr/bin/systemctl start ubatssim-byt.service
+cat "$DIR/lage" 2> /dev/null || true

@@ -1,0 +1,41 @@
+[Unit]
+Description=Världens server för Ubåtssim (docs/multiplayer.md)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/ubatssim/main.mjs
+
+[Service]
+# main.mjs kommer med utläggningen (ubatssim-deploy) och byts av ubatssim-byt när ingen spelar.
+ExecStart=/usr/bin/node /opt/ubatssim/main.mjs
+Environment=UBATSSIM_HOST=127.0.0.1
+Environment=UBATSSIM_PORT=8801
+Environment=UBATSSIM_PATH=/ubatssim
+Environment=UBATSSIM_ORIGINS=https://thohig.github.io
+# Botar, andra ubåtar som ingen styr (0–3). De finns bara medan någon spelar.
+Environment=UBATSSIM_BOTS=3
+Restart=always
+RestartSec=2
+# Världen sparas inte: en omstart börjar en ny.
+TimeoutStopSec=10
+DynamicUser=yes
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# Uppmätt ~80 MB med fyra ubåtar (docs/multiplayer.md, B5).
+MemoryMax=256M
+# Högst en av serverns två processorer, så att de andra spelen alltid får plats
+# (docs/gemensam-server.md i serverrepot).
+CPUQuota=100%
+# Räknar tjänstens trafik, så att trafikvakten i serverrepot ser vilket spel
+# som skickar mest.
+IPAccounting=yes
+
+[Install]
+WantedBy=multi-user.target

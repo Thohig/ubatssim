@@ -1,0 +1,47 @@
+#!/bin/sh
+# Byter till den version som väntar (/opt/ubatssim/main.nasta.mjs), men bara när ingen spelar:
+# hälsan visar "rum":0 (botarna räknas inte), eller tjänsten svarar inte alls. Körs av
+# ubatssim-byt.timer varje minut och av ubatssim-deploy direkt. Svarar den nya versionen inte inom
+# 15 s läggs den förra tillbaka. Läget står i /opt/ubatssim/lage.
+# UBATSSIM_DIR, UBATSSIM_HALSA och UBATSSIM_SYSTEMCTL är till för att prova skriptet på en egen dator.
+set -eu
+DIR="${UBATSSIM_DIR:-/opt/ubatssim}"
+HALSA="${UBATSSIM_HALSA:-http://127.0.0.1:8801/ubatssim/halsa}"
+SYSTEMCTL="${UBATSSIM_SYSTEMCTL:-systemctl}"
+[ -f "$DIR/main.nasta.mjs" ] || exit 0
+
+lage() { echo "$(date -u +%Y-%m-%dT%H:%MZ) $1" > "$DIR/lage"; echo "$1"; }
+
+R=$(curl -fsS -m 3 "$HALSA" 2> /dev/null || true)
+if [ -n "$R" ] && ! printf '%s' "$R" | grep -q '"rum":0[,}]'; then
+  lage "väntar: någon spelar ($R)"
+  exit 0
+fi
+
+[ -f "$DIR/main.mjs" ] && cp "$DIR/main.mjs" "$DIR/main.prev.mjs"
+mv "$DIR/main.nasta.mjs" "$DIR/main.mjs"
+$SYSTEMCTL restart ubatssim
+
+healthy() {
+  i=0
+  while [ "$i" -lt 15 ]; do
+    sleep 1
+    if curl -fsS -m 2 "$HALSA" > /dev/null 2>&1; then return 0; fi
+    i=$((i + 1))
+  done
+  return 1
+}
+
+if healthy; then
+  lage "utlagd: $(sha256sum "$DIR/main.mjs" | cut -c1-12)"
+  exit 0
+fi
+
+if [ -f "$DIR/main.prev.mjs" ]; then
+  cp "$DIR/main.prev.mjs" "$DIR/main.mjs"
+  $SYSTEMCTL restart ubatssim
+  lage "fel: den nya versionen svarade inte; den förra är tillbaka"
+else
+  lage "fel: tjänsten svarar inte"
+fi
+exit 1

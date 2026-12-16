@@ -1,0 +1,7 @@
+[Unit]
+Description=Byter till en ny version av Ubåtssims server när ingen spelar
+After=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/ubatssim-byt

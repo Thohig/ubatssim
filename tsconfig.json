@@ -16,5 +16,5 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src", "server", "tests", "vite.config.ts", "eslint.config.js"]
+  "include": ["src", "server", "tests", "vite.config.ts", "vite.server.config.ts", "eslint.config.js"]
 }

@@ -1,0 +1,9 @@
+[Unit]
+Description=Ser efter en ny version av Ubåtssims server varje minut
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
