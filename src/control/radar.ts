@@ -8,6 +8,7 @@
  * Deterministic: the errors are fixed functions of time.
  */
 import { SENSORS } from '../sim/config/sensors';
+import { aboveWater } from '../sim/world';
 import type { Controller } from './controller';
 
 const R = SENSORS.radar;
@@ -85,12 +86,7 @@ export class Radar {
     }
     // The other boats in a shared world: the sail on the surface, or a mast, above the water.
     for (const k of c.world.subContacts(c.sim)) {
-      const o = k.sim;
-      const s = o.cfg.hull.sail;
-      let top = -o.bodyPointDepth([s.position[0], 0, s.position[2] - s.height / 2]);
-      if (o.actuators.periscope > 0.5) top = Math.max(top, -o.bodyPointDepth(o.periscopeHead()));
-      if (o.actuators.snorkel > 0.5) top = Math.max(top, -o.bodyPointDepth(o.snorkelHead()));
-      if (o.actuators.radar > 0.5) top = Math.max(top, -o.bodyPointDepth(o.radarHead()));
+      const top = aboveWater(k.sim);
       if (top < R.submarineMinHeight || k.range > Math.min(R.maxRange, radarHorizon(h, top))) continue;
       // Small in the clutter, like a fishing boat.
       if (hs > R.clutterWave && k.range < R.clutterRange) continue;

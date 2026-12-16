@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet var inventeringen före bygget och följer det nu. B1 och B2 är klara (flera ubåtar i en värld som hör, ser och kan kollidera med varandra, och omröstningen, lokalt); nätverket är inte byggt ännu. Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1, B2 och B3 är klara (flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, och servern med protokollet); sidan ansluter inte ännu (B4). Stegen B1–B5 står sist.
 
 ## Besluten (december 2026)
 
@@ -286,8 +286,12 @@ görs först när du sagt ja.
   determinismkörning med fyra.
   Kvar från B2: varningen när en annan ubåt kommer nära (`watchCollision`) och skyddsnätets blick på dem; de andra
   ubåtarna i spelets vy kommer med anslutningen i B4.
-- **B3. Servern:** `server/`, världen, protokollet, de gemensamma reglerna, slumpade namn, återanslutning inom en
+- **B3 (klart). Servern:** `server/`, världen, protokollet, de gemensamma reglerna, slumpade namn, återanslutning inom en
   minut, tester med fyra påhittade klienter i samma process och en femte som får `full`.
+  Uppmätt: en ögonblicksbild är 4,9–5,4 KB (2,2–2,4 KB med `permessage-deflate`), alltså ~25 KB/s per spelare
+  komprimerat, och en minut med fyra ubåtar tar 3,3 s processortid (~6 % av en kärna). Utöver planen: högst två
+  ubåtar per IP-adress, så att ingen ensam tar alla platser, och den andra ubåten finns i ögonblicksbilden bara när den
+  kan ses (över vattnet inom sikten, under vattnet inom 300 m).
 - **B4. Klienten:** `BoatView`, anslutningen, menyn med omröstningen, interpoleringen, skärmen `lost` och att gå med
   igen, e2e med en lokal server och två flikar. Spelet startar inte längre lokalt.
 - **B5. Utläggningen:** ändringarna i serverrepot, `deploy/` och jobbet i GitHub Actions, efter ditt ja för varje

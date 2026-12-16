@@ -22,6 +22,22 @@ export default tseslint.config(
     },
   },
   {
+    // The server and the protocol it shares with the page: no Three.js, DOM, graphics, sound or game wiring.
+    files: ['server/**/*.ts', 'src/net/**/*.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { group: ['three', 'three/*'], message: 'The server must not depend on Three.js.' },
+            { group: ['**/render/**', '**/ui/**', '**/audio/**', '**/game/**'], message: 'The server needs only src/sim, src/control and src/net.' },
+          ],
+        },
+      ],
+      'no-restricted-globals': ['error', 'window', 'document', 'requestAnimationFrame'],
+    },
+  },
+  {
     // Deterministic: the same start and orders give the same result (tests/long/determinism.long.test.ts).
     files: ['src/sim/**/*.ts', 'src/control/**/*.ts'],
     rules: {

@@ -394,6 +394,16 @@ export class World {
   }
 }
 
+/** How high the highest part of a boat stands above the water [m]: the sail, or a mast that is up (negative: all under). */
+export function aboveWater(o: Simulation): number {
+  const s = o.cfg.hull.sail;
+  let top = -o.bodyPointDepth([s.position[0], 0, s.position[2] - s.height / 2]);
+  if (o.actuators.periscope > 0.5) top = Math.max(top, -o.bodyPointDepth(o.periscopeHead()));
+  if (o.actuators.snorkel > 0.5) top = Math.max(top, -o.bodyPointDepth(o.snorkelHead()));
+  if (o.actuators.radar > 0.5) top = Math.max(top, -o.bodyPointDepth(o.radarHead()));
+  return top;
+}
+
 /**
  * `collisionHole(energy)`: the hole [m²] a blow with the energy [J] makes in the boat's hull: none below
  * `holeEnergy`, then linear in the energy up to `maxHole`.

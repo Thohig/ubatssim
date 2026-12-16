@@ -1,0 +1,231 @@
+/**
+ * The messages between the page and the server of the shared world (docs/multiplayer.md, section 3): JSON over
+ * WebSocket, every message with a `type`. No DOM and no Three.js: the server and the page both use this file.
+ *
+ * Everything from a client is checked here before it reaches the world (`parseClientMessage`): an order with a
+ * missing or wrong field would put NaN into a boat, and in a shared world that is everyone's problem.
+ */
+import type { ConditionsId } from '../control/areas';
+import type { LogEntry } from '../control/controller';
+import { CREW_SYSTEMS } from '../control/crew';
+import type { Plan } from '../control/conn';
+import type { Order, OrderKind } from '../control/orders';
+import type { Environment, Vote } from '../control/sharedWorld';
+import { AREAS, type AreaId } from '../sim/config/areas';
+import { SEA_STATES, type SeaStateId } from '../sim/config/seaStates';
+import { SUBMARINE } from '../sim/config/submarine';
+import type { CreatureDef, CreatureState } from '../sim/life';
+import type { Telemetry } from '../sim/simulation';
+import type { VesselDef, VesselState } from '../sim/vessel';
+
+/** Raised when a message changes so that an old page and a new server no longer understand each other. */
+export const PROTOCOL_VERSION = 1;
+
+// ------------------------------------------------------------ the client to the server
+
+export type ClientMessage =
+  /** First: the protocol version, and the key to take a dropped boat back (within a minute). */
+  | { type: 'hello'; version: number; key?: string }
+  /** Into the world with a new boat. */
+  | { type: 'join' }
+  /** An order for the player's boat; `seq` comes back with its acknowledgement in the log. */
+  | { type: 'order'; seq: number; order: Order }
+  /** A proposal to change the environment, and a yes or no to the one standing. */
+  | { type: 'propose'; env: Environment }
+  | { type: 'answer'; yes: boolean }
+  /** Out of the world (the boat goes with the player). */
+  | { type: 'leave' };
+
+// ------------------------------------------------------------ the server to the client
+
+/** The player and the others in the world, by name. */
+export interface PlayerInfo {
+  name: string;
+  /** This is the player the message goes to. */
+  you: boolean;
+}
+
+/** What is the same for the whole world until it changes: sent on joining, after a change and when ships come. */
+export interface WorldInfo {
+  type: 'world';
+  /** Counts the changes of environment (`SharedWorld.generation`). */
+  generation: number;
+  env: Environment;
+  players: PlayerInfo[];
+  /** The ships and animals, in the order of the snapshots' `vessels` and `creatures`. */
+  vessels: VesselDef[];
+  creatures: CreatureDef[];
+}
+
+/** Another boat as the player may know of it: where it is and what it shows. */
+export interface OtherBoat {
+  id: string;
+  name: string;
+  position: [number, number, number];
+  /** Orientation quaternion [w, x, y, z]. */
+  quaternion: [number, number, number, number];
+  rudder: number;
+  sternPlanes: number;
+  /** Shaft speed [rev/s], for the propeller's turning. */
+  shaft: number;
+  periscope: number;
+  snorkel: number;
+  radar: number;
+}
+
+/** The player's own boat: the telemetry and what the crew is doing, as the instruments and the panels show it. */
+export interface OwnBoat {
+  telemetry: Telemetry;
+  setpoints: { depth: number; heading: number; speed: number };
+  ap: { depth: boolean; heading: boolean; speed: boolean };
+  duties: Record<string, boolean>;
+  plan: Plan;
+  crewSpeed: { knots: number; reason: string } | null;
+  sonar: {
+    contacts: { label: string; bearing: number; excess: number; classified: string | null; bio: boolean }[];
+    echoes: { label: string | null; what?: string; bearing: number; range: number }[];
+    lastPing: number;
+    pings: number;
+  };
+  radar: { transmitting: boolean; echoes: { bearing: number; range: number }[] };
+}
+
+/** Ten times a second. */
+export interface Snapshot {
+  type: 'snap';
+  /** World time [s]. */
+  t: number;
+  conditions: ConditionsId;
+  own: OwnBoat | null;
+  vessels: VesselState[];
+  creatures: CreatureState[];
+  /** The other boats this player can know of (seen, or near enough to see under the water). */
+  others: OtherBoat[];
+}
+
+export type ServerMessage =
+  | { type: 'welcome'; version: number; name: string; key: string }
+  | WorldInfo
+  /** The player's boat is in the world. */
+  | { type: 'joined'; name: string }
+  | Snapshot
+  /** New log lines for this player; an order's acknowledgement carries its `seq`. */
+  | { type: 'log'; entries: (LogEntry & { seq?: number })[] }
+  /** The vote standing, or null when there is none. */
+  | { type: 'vote'; vote: (Omit<Vote, 'by' | 'yes' | 'no'> & { by: string; yes: number; no: number; youAnswered: boolean }) | null }
+  /** The boat was lost; the player may join again with a new one. */
+  | { type: 'lost'; text: string }
+  /** The world has its four players. */
+  | { type: 'full' }
+  | { type: 'error'; text: string };
+
+// ------------------------------------------------------------ checking what comes in
+
+/** A field of an order: a finite number, a boolean, one of some strings, or one of them or null. */
+type Field = 'number' | 'boolean' | readonly string[] | { nullable: readonly string[] };
+
+/** Every order's fields, required unless the name ends in `?`. TypeScript wants one entry per kind. */
+const ORDER_FIELDS: Record<OrderKind, Record<string, Field>> = {
+  setDepth: { depth: 'number' },
+  setHeading: { heading: 'number' },
+  setSpeed: { knots: 'number' },
+  adjustSpeed: { deltaKnots: 'number' },
+  setRpm: { rpm: 'number' },
+  rudder: { angle: 'number', 'relative?': 'boolean' },
+  planes: { angle: 'number', 'relative?': 'boolean' },
+  mainBallast: { action: ['flood', 'blow', 'shut'], group: ['all', 'fwd', 'aft'] },
+  trim: { litres: 'number' },
+  compensate: { litres: 'number' },
+  autopilot: { axis: ['all', 'depth', 'heading', 'speed'], on: 'boolean' },
+  adjustDepth: { deltaMetres: 'number' },
+  adjustHeading: { deltaDegrees: 'number' },
+  holdCourse: {},
+  dive: {},
+  surface: {},
+  periscope: { up: 'boolean' },
+  snorkel: { up: 'boolean' },
+  diesel: { on: 'boolean' },
+  bridge: { manned: 'boolean' },
+  reportBearing: { bearing: 'number' },
+  ping: {},
+  doors: { shut: 'boolean' },
+  drain: { compartment: { nullable: SUBMARINE.compartments.map((c) => c.id) } },
+  radarMast: { up: 'boolean' },
+  radar: { on: 'boolean' },
+  crew: { system: [...CREW_SYSTEMS, 'all'], crew: 'boolean' },
+};
+
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+function fieldOk(f: Field, v: unknown): boolean {
+  if (f === 'number') return typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e6;
+  if (f === 'boolean') return typeof v === 'boolean';
+  if (Array.isArray(f)) return typeof v === 'string' && f.includes(v);
+  const { nullable } = f as { nullable: readonly string[] };
+  return v === null || (typeof v === 'string' && nullable.includes(v));
+}
+
+/** An order from outside, checked field by field (no other fields), or null. */
+export function parseOrder(x: unknown): Order | null {
+  if (!isObject(x) || typeof x.kind !== 'string' || !Object.hasOwn(ORDER_FIELDS, x.kind)) return null;
+  const fields = ORDER_FIELDS[x.kind as OrderKind];
+  const names = new Set<string>(['kind']);
+  for (const [key, f] of Object.entries(fields)) {
+    const optional = key.endsWith('?');
+    const name = optional ? key.slice(0, -1) : key;
+    names.add(name);
+    if (!(name in x)) {
+      if (optional) continue;
+      return null;
+    }
+    if (!fieldOk(f, x[name])) return null;
+  }
+  for (const k of Object.keys(x)) if (!names.has(k)) return null;
+  return x as unknown as Order;
+}
+
+const CONDITIONS_IDS: readonly ConditionsId[] = ['day', 'dusk', 'night', 'fog'];
+
+/** An environment from outside, or null. */
+export function parseEnvironment(x: unknown): Environment | null {
+  if (!isObject(x) || Object.keys(x).length !== 3) return null;
+  const { area, sea, conditions } = x;
+  if (typeof area !== 'string' || !Object.hasOwn(AREAS, area)) return null;
+  if (typeof sea !== 'string' || !Object.hasOwn(SEA_STATES, sea)) return null;
+  if (typeof conditions !== 'string' || !(CONDITIONS_IDS as readonly string[]).includes(conditions)) return null;
+  return { area: area as AreaId, sea: sea as SeaStateId, conditions: conditions as ConditionsId };
+}
+
+/** A message from a client, checked, or null (the server answers with an error). */
+export function parseClientMessage(text: string): ClientMessage | null {
+  let x: unknown;
+  try {
+    x = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (!isObject(x) || typeof x.type !== 'string') return null;
+  const keys = Object.keys(x).length;
+  switch (x.type) {
+    case 'hello':
+      if (typeof x.version !== 'number' || !Number.isInteger(x.version)) return null;
+      if (x.key !== undefined && (typeof x.key !== 'string' || x.key.length > 64)) return null;
+      return keys <= 3 ? { type: 'hello', version: x.version, ...(typeof x.key === 'string' ? { key: x.key } : {}) } : null;
+    case 'join':
+    case 'leave':
+      return keys === 1 ? { type: x.type } : null;
+    case 'order': {
+      if (keys !== 3 || typeof x.seq !== 'number' || !Number.isSafeInteger(x.seq) || x.seq < 0) return null;
+      const order = parseOrder(x.order);
+      return order ? { type: 'order', seq: x.seq, order } : null;
+    }
+    case 'propose': {
+      const env = keys === 2 ? parseEnvironment(x.env) : null;
+      return env ? { type: 'propose', env } : null;
+    }
+    case 'answer':
+      return keys === 2 && typeof x.yes === 'boolean' ? { type: 'answer', yes: x.yes } : null;
+    default:
+      return null;
+  }
+}
