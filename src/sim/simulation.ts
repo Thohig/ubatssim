@@ -13,7 +13,8 @@
 import { ENVIRONMENT as E } from './config/environment';
 import { SUBMARINE, type SubmarineConfig, type TankDef } from './config/submarine';
 import { waterDensity } from './environment';
-import { addedMassMatrix, hullDamping, hullMunk, sailAddedMassMatrix, type Munk } from './hydrodynamics';
+import { addedMassMatrix, hullDamping, hullMunk, lambFactors, sailAddedMassMatrix, type Munk } from './hydrodynamics';
+import { waveInertiaForces } from './waveForces';
 import { buildHull, type HullGeometry } from './hull';
 import type { AirState } from './airSystem';
 import { finForce } from './controlSurfaces';
@@ -64,7 +65,7 @@ import { mat3Diag, mat3MulVec, type Mat3, type MatN } from './math/mat';
 import { quatFromEuler, quatToEuler, quatToMat3 } from './math/quat';
 import { cross, type Vec3 } from './math/vec3';
 import { SEA_STATES, type SeaState, type SeaStateId } from './config/seaStates';
-import { waveComponents, waveElevation, waveVelocity, type WaveComponent } from './waves';
+import { waveComponents, waveElevation, waveSuction, waveVelocity, type WaveComponent } from './waves';
 import { propellerForces } from './propulsion';
 import { rk4Step } from './rk4';
 import {
@@ -271,6 +272,8 @@ export class Simulation {
   readonly MA: MatN;
   /** The hull's Munk coefficients, from the same added mass as M_A (`hullMunk`). */
   readonly munk: Munk;
+  /** The hull's added-mass coefficient sideways (k₂ from Lamb's factors), the C_a of the waves' inertia force. */
+  readonly waveAddedMass: number;
   readonly ground: GroundDepth;
   /** The sea bed on a coarse grid, for sound paths (see `areaAcousticGround`). */
   readonly acousticGround: GroundDepth;
@@ -371,6 +374,7 @@ export class Simulation {
     // The hull's and the sail's added mass (`sailAddedMassMatrix`). The Munk moment is the hull's alone.
     this.MA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]).plus(sailAddedMassMatrix(cfg, this.water.rhoSurface));
     this.munk = hullMunk(cfg, this.hull, this.water.rhoSurface);
+    this.waveAddedMass = lambFactors(cfg.hull.length / 2, cfg.hull.radius).k2;
     this.tanks = cfg.tanks.map(initialTankState);
     if (init.designTrim || init.neutral) {
       cfg.tanks.forEach((def, i) => {
@@ -548,6 +552,8 @@ export class Simulation {
     const elev = this.surface ? sliceSurface(this.hull, pos, R, this.surface, this.sliceElev) : undefined;
     const hs = restoringForces(this.hull, pos, R, this.massProps.mass, this.massProps.cg, cfg.hull.compressibility, this.water, elev);
     add(hs.tau);
+    // The waves' inertia force, against the same wave surface as the hydrostatics (src/sim/waveForces.ts).
+    if (elev) add(waveInertiaForces(this.hull, pos, R, this.waves, this.t, rho, this.waveAddedMass, elev));
     // The free surfaces' moment: gravity's direction in the body is Rᵀ·(0, 0, 1), R's third row.
     if (this.freeSurfaces.length > 0) {
       const fs = freeSurfaceMoment(this.freeSurfaces, [R[6], R[7], R[8]], E.g);
@@ -620,6 +626,15 @@ export class Simulation {
     const w = mat3MulVec(R, p);
     const d = y[2]! + w[2];
     return this.surface ? d + this.surface(y[0]! + w[0], y[1]! + w[1]) : d;
+  }
+
+  /**
+   * `seaSuction(depth)`: the waves' suction towards the surface [kg] on a hull with its axis at the depth, as a
+   * time mean (`waveSuction`, with Morison's (1 + C_a)·ρ·V). Zero in a calm sea.
+   */
+  seaSuction(depth: number): number {
+    if (this.waves.length === 0) return 0;
+    return ((1 + this.waveAddedMass) * waterDensity(Math.max(0, depth), this.water) * this.hull.volume * waveSuction(this.waves, depth)) / E.g;
   }
 
   /** Number of hull points touching the ground at the last force evaluation. */

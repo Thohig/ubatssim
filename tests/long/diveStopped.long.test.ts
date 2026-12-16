@@ -39,7 +39,11 @@ describe('a dive to a stop in a rough sea', () => {
   // Rough Atlantic (Hs 3 m): the waves lift a boat near the surface (~65 kg at 13 m in a head or following
   // sea). At 4 knots the planes took four minutes to reach periscope depth, and the hovering, which saw
   // only the net buoyancy, then hung 1,5–2,5 m above the target, as heavy as its speed term asked for.
-  it('reaches periscope depth at 6 knots and hovers there', () => {
+  // A4 (the waves' inertia force, from the Swift port): the suction towards the surface is ~2.3 t ± 1.6 t at
+  // 13 m and swings within a minute or so, faster than the pump keeps up, and the hovering broke the surface.
+  // The crew keeps 4 knots in the seaway instead (CONN.seawaySpeed), and the tests expect that instead of the
+  // hovering; the depth bounds are unchanged.
+  it('reaches periscope depth at 6 knots and holds it in the seaway', () => {
     const c = new Controller(new Simulation({ area: 'atlantic', sea: 'rough' }));
     c.crewTakesAll();
     c.submit({ kind: 'setDepth', depth: PERISCOPE_DEPTH }, 'keyboard');
@@ -58,11 +62,11 @@ describe('a dive to a stop in a rough sea', () => {
     expect(c.log.some((e) => e.text === 'Maskinen går 6 knop under dykningen, så att djuprodren biter.')).toBe(true);
     expect(reachedAt).not.toBeNull();
     expect(reachedAt!).toBeLessThan(200); // 247 s at 4 knots
-    expect(c.hovering).toBe(true);
+    expect(c.conn.crewSpeed()?.reason).toBe('sjögången');
     expect(Math.abs(sum / n - PERISCOPE_DEPTH)).toBeLessThan(0.7); // 10,4–12,7 m without the integral
   });
 
-  it.each([0, 160])('hovers on periscope depth heading %d°', (heading) => {
+  it.each([0, 160])('holds periscope depth heading %d° in the seaway', (heading) => {
     const c = new Controller(new Simulation({ area: 'atlantic', sea: 'rough', depth: PERISCOPE_DEPTH, heading: heading * DEG, neutral: true }));
     c.crewTakesAll();
     c.submit({ kind: 'setDepth', depth: PERISCOPE_DEPTH }, 'keyboard');
@@ -77,7 +81,7 @@ describe('a dive to a stop in a rough sea', () => {
         n++;
       }
     }
-    expect(c.hovering).toBe(true);
+    expect(c.conn.crewSpeed()?.reason).toBe('sjögången');
     expect(Math.abs(sum / n - PERISCOPE_DEPTH)).toBeLessThan(0.5); // ~11,5 m without the integral
   });
 });

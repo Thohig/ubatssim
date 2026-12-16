@@ -55,6 +55,12 @@ export const CONN = {
    * when the boat is out of trim. Not surfaced. From the Swift port (milestone 9).
    */
   asternSubmerged: 3,
+  /**
+   * Where the waves' suction is too large for hovering (`HOVER.maxSuction`) the crew keeps this much way on
+   * [knots] instead of stopping, and the planes hold the depth. APPROX: in a rough sea at periscope depth 3 knots
+   * held the depth on 0.7 m in the mean and 4 knots on 0.3 m. From the Swift port (milestone 9).
+   */
+  seawaySpeed: 4,
   /** Speed [knots] at which the planes can change the depth. */
   planesSpeed: 4,
   /**
@@ -234,7 +240,24 @@ export class Conn {
     const cap = this.speedCap(v);
     if (cap !== null && v > cap) return cap;
     if (this.asternCapped(v)) return -CONN.asternSubmerged;
+    if (this.seawayHeld && v < CONN.seawaySpeed) return CONN.seawaySpeed;
     return v;
+  }
+
+  /**
+   * True when the crew keeps way on in the seaway instead of hovering (`CONN.seawaySpeed`): it would hover (the
+   * speed target next to nothing, submerged and the target below `HOVER.minDepth`), but the waves' suction at the
+   * depth target is larger than `HOVER.maxSuction`. Not without power to drive the boat.
+   */
+  get seawayHeld(): boolean {
+    const c = this.ctrl;
+    if (!c.ap.speed || !c.ap.depth || !c.options.crew.trim || c.surfaceHold || c.ascent.active) return false;
+    const v = c.setpoints.speed;
+    if (v < 0 || v > HOVER.maxOrderedSpeed) return false;
+    const sim = c.sim;
+    if (sim.y[2]! < HOVER.minDepth || sim.systems.electrics.powerLimit < HOVER.noDrivePower) return false;
+    const goal = Math.max(this.depthGoal, HOVER.minDepth);
+    return sim.seaSuction(goal) > HOVER.maxSuction;
   }
 
   /** True while the crew holds the speed astern down submerged (`CONN.asternSubmerged`). */
@@ -292,7 +315,7 @@ export class Conn {
     if (v === c.setpoints.speed) return null;
     const phase = c.ascent.phase;
     const reason =
-      phase === 'listen' ? 'lyssnar' : phase === 'hold' ? 'håller djupet' : phase ? 'stiger' : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? 'djupbyte' : 'för djuprodren') : this.shoalCapped(this.uncapped()) ? 'grunt förut' : this.asternCapped(this.uncapped()) ? 'back neddykt' : 'periskopdjup';
+      phase === 'listen' ? 'lyssnar' : phase === 'hold' ? 'håller djupet' : phase ? 'stiger' : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? 'djupbyte' : 'för djuprodren') : this.shoalCapped(this.uncapped()) ? 'grunt förut' : this.asternCapped(this.uncapped()) ? 'back neddykt' : this.seawayHeld && v === CONN.seawaySpeed ? 'sjögången' : 'periskopdjup';
     return { knots: v, reason };
   }
 
@@ -383,7 +406,7 @@ export class Conn {
     const astern = tel.u > brakeSpeed ? maxRpsBrake : maxRpsAstern;
     // Stopp, as a crew does it: full astern until the way is almost off, then the shaft to zero.
     // Not while the engine gives the planes speed (`depthBoost`) or the boat rises: the two fought.
-    const crashStop = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && tel.u > CONN.crashStopUntil;
+    const crashStop = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld && tel.u > CONN.crashStopUntil;
     // Ground ahead and much faster than the shoal speed: full astern down to it, then the speed autopilot.
     // The autopilot backed less the nearer it came to 4 knots: from 12 knots on the surface in a sound the
     // boat still made 5 knots when it grounded.
@@ -653,6 +676,7 @@ export class Conn {
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
     if (cs?.reason === 'grunt förut') details.push(`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
     if (cs?.reason === 'back neddykt') details.push(`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
+    if (cs?.reason === 'sjögången') details.push(`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
     if (cs?.reason === 'periskopdjup') details.push(`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
     if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push('Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.');
     if (hand.length > 0 && hand.length < 3) details.push(`Du styr ${hand.map((a) => (a === 'depth' ? 'djuprodret' : a === 'heading' ? 'rodret' : 'varvtalet')).join(' och ')} själv.`);

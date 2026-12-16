@@ -76,6 +76,13 @@ export const HOVER = {
   /** A new target is said when it differs this much [m] from the last one said, or that long ago [s]. */
   sayChange: 5,
   sayEvery: 60,
+  /**
+   * The crew does not hover where the waves' suction (`Simulation.seaSuction`) is larger than this [kg]: it
+   * swings as much within a minute or so, faster than the compensating pump keeps up (6 l/s), and the boat
+   * wandered ±3 m and broke the surface at periscope depth in a rough sea. There the crew keeps way on instead
+   * (`CONN.seawaySpeed`). From the Swift port (milestone 9). APPROX.
+   */
+  maxSuction: 1000,
   /** Below this motor power [W] the boat cannot be driven (an empty battery): the crew hovers whatever the speed order. */
   noDrivePower: 1000,
 } as const;
@@ -109,6 +116,7 @@ export class Hover {
   wanted(): boolean {
     const c = this.ctrl;
     if (!c.options.crew.trim || !c.ap.depth || c.surfaceHold || c.ascent.active) return false;
+    if (c.conn.seawayHeld) return false;
     const noDrive = c.sim.systems.electrics.powerLimit < HOVER.noDrivePower;
     if (c.ap.speed && !noDrive) {
       if (c.setpoints.speed > HOVER.maxOrderedSpeed || c.setpoints.speed < 0) return false;
@@ -126,7 +134,7 @@ export class Hover {
    */
   coming(): boolean {
     const c = this.ctrl;
-    if (this.active || !c.options.crew.trim || !c.ap.depth || c.surfaceHold || c.ascent.active || c.depthBoost) return false;
+    if (this.active || !c.options.crew.trim || !c.ap.depth || c.surfaceHold || c.ascent.active || c.depthBoost || c.conn.seawayHeld) return false;
     const stopped = c.ap.speed
       ? c.setpoints.speed >= 0 && c.setpoints.speed <= HOVER.maxOrderedSpeed && c.setpoints.depth >= HOVER.minDepth
       : Math.abs(c.manual.rpm) < 1;
