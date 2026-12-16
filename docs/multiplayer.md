@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 är klara: flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, servern med protokollet, och sidan som spelar genom servern. B5, utläggningen, är förberedd i båda repona men inte gjord på servern. Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 är klara: flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, servern med protokollet, och sidan som spelar genom servern. B5, utläggningen: servern är klar (vägen i Caddy, trafikvakten och tjänsten, 2026-12-16), och kvar är hemligheterna på GitHub och en push. Stegen B1–B5 står sist.
 
 ## Besluten (december 2026)
 
@@ -309,7 +309,7 @@ görs först när du sagt ja.
     kurs mot djupt vatten, ett djup och en fart, och vänder mot den närmaste spelaren när den är längre bort än 2,5 km.
     De finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld, kommer tillbaka när
     det finns plats, röstar inte, och räknas inte i hälsans `"rum"`, så att en utläggning inte väntar på dem.
-- **B5 (förberedd). Utläggningen:**
+- **B5 (servern klar). Utläggningen:**
   - Ubåtssim: `npm run server:build` (en fil med `ws`, provad utan `node_modules`), `deploy/` (tjänsten med tre
     botar, `installera.sh`, `ubatssim-deploy` och `ubatssim-byt` med timern) och jobbet `server` i Pages-arbetsflödet.
     Utöver planen: servern byts bara när ingen spelar (`"rum":0`), eftersom världen inte sparas; `ubatssim-byt`
@@ -317,9 +317,12 @@ görs först när du sagt ja.
     minne: ~80 MB med fyra ubåtar.
   - Serverrepot: port 8801, vägen `/ubatssim*` (Caddyfile och `cloud-init.yaml`), `ubatssim` i trafikvakten och dess
     test, Ubåtssims hälsa i `caddy/installera.sh`, och `docs/gemensam-server.md`. `verktyg/kontrollera.sh` går igenom.
-  - Kvar, på servern och i GitHub (se `docs/gemensam-server.md` i serverrepot, Kvar att göra): Caddyfile läggs ut när
-    ingen spelar, trafikvakten igen, `deploy/installera.sh` med en ny nyckel, hemligheterna `UBATSSIM_SERVER` och
-    `UBATSSIM_SSH_*`, och repot avarkiveras före första pushen.
+  - På servern 2026-12-16: vägen `/ubatssim*` i Caddy (när ingen spelade), trafikvakten med `ubatssim`, och tjänsten
+    med `deploy/installera.sh` och en egen utläggningsnyckel. Första versionen kom genom nyckeln; utifrån svarade
+    hälsan, en WebSocket från `https://thohig.github.io` gick med och fick ögonblicksbilder, en annan `Origin` fick
+    403, och tjänsten använde 29 MB.
+  - Kvar: hemligheterna `UBATSSIM_SERVER` och `UBATSSIM_SSH_*` på GitHub, och att repot avarkiveras före första
+    pushen.
 
 **Testerna i fas B.** De långa testerna (`tests/long/`, ~1050 s processortid av ~1300) prövar fysiken och besättningen
 med en ubåt, som fas B inte ändrar så länge determinismtestet står still (1,2 s). Efter varje steg körs därför:
