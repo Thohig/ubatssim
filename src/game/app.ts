@@ -106,7 +106,7 @@ export function startApp(): void {
     instrumentsKey = layoutKey(ctrl.duties());
     ctrl.onLog((e) => audio.onLog(e.text, e.kind, e.source));
     controlFeed.reset();
-    ctrl.onLog((e) => controlFeed.onLog(e.text, sim.t));
+    ctrl.onLog((e) => controlFeed.onLog(e.text, sim.t, e.energy));
     // The game has no end but this: the hull collapsed (it went on sinking to 1400 m behind the HUD).
     let lost = false;
     ctrl.onLog((e) => {

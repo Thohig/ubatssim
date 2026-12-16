@@ -83,6 +83,8 @@ export interface LogEntry {
   text: string;
   kind: LogKind;
   source?: OrderSource;
+  /** A collision's energy [J] (the control room shakes by it). */
+  energy?: number;
 }
 
 /** Formats simulation time as [hh:mm:ss]. */
@@ -173,8 +175,9 @@ export class Controller {
     this.listeners.push(fn);
   }
 
-  addLog(text: string, kind: LogKind, source?: OrderSource): void {
+  addLog(text: string, kind: LogKind, source?: OrderSource, energy?: number): void {
     const e: LogEntry = { t: this.sim.t, text, kind, source };
+    if (energy !== undefined) e.energy = energy;
     this.log.push(e);
     if (this.log.length > 500) this.log.shift();
     for (const fn of this.listeners) fn(e);
@@ -357,12 +360,6 @@ export class Controller {
     if (this.options.crew.trim || this.options.crew.safetyNet) this.assist.step();
     for (const sys of CREW_SYSTEMS) if (!this.duty(sys)) this.selfHandled.add(sys);
 
-    const hit = this.world.collision;
-    if (hit && this.collidedWith === null) {
-      this.collidedWith = hit.def.name;
-      this.addLog(`Kollision med ${hit.def.name}!`, 'error');
-    }
-
     const grounded = sim.groundContacts > 0;
     if (grounded) this.lastGroundedAt = sim.t;
     // A boat scraping along the bottom touches again and again: one line, then quiet for a while.
@@ -439,6 +436,15 @@ export class Controller {
           this.addLog('Maskin back för att komma loss.', 'info');
           this.submit({ kind: 'setSpeed', knots: -3 }, 'assist');
         }
+      } else if (e.kind === 'collision') {
+        // One line per blow, and what it did.
+        this.collidedWith ??= e.vessel;
+        this.addLog(`Kollision med ${e.vessel}!`, 'error', undefined, e.energy);
+        if (e.hole === 0) this.addLog('Skrovet höll. Ingen läcka.', 'info');
+        const v = this.world.vessels.find((x) => x.def.id === e.vesselId);
+        const name = `${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)}`;
+        if (e.sinks) this.addLog(`${name} tar in vatten och sjunker.`, 'info');
+        else if (v?.stop) this.addLog(`${name} backar och stannar.`, 'info');
       } else if (e.kind === 'freed') {
         this.addLog('Trålen har släppt. Vi är loss.', 'info');
         if (this.speedBeforeSnag !== null && this.ap.speed && this.setpoints.speed === -3) this.submit({ kind: 'setSpeed', knots: Math.max(0, this.speedBeforeSnag) }, 'assist');

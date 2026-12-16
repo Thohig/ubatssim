@@ -92,6 +92,15 @@ export function shakeFor(text: string): number {
   return 0;
 }
 
+/**
+ * A collision shakes the room by the blow's energy instead of the fixed 0.8 (`shakeFor`): √(E / 5 MJ), from 0.08
+ * for a light touch to 1 for a freighter running into the boat at a couple of knots. From the Swift port
+ * (milestone 10).
+ */
+export function collisionShake(energy: number): number {
+  return Math.max(0.08, Math.min(1, Math.sqrt(energy / 5e6)));
+}
+
 /** Whether a log line turns the alarm lamp on (for `ALARM_TIME`): the lines that sound the alarm. */
 export function alarmFor(text: string): boolean {
   return /^Läckage i|^Skrovet kollapsade|nödblåsning|^Grundstötning|^Vatten över bryggan/.test(text);

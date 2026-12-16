@@ -20,18 +20,18 @@ En realistisk ubåtssimulator i 3D som körs i webbläsaren. Spelet är fredligt
 ```
 src/sim/      Ren fysik. Inga beroenden på Three.js, DOM eller andra lager.
   config/     submarine.ts, environment.ts, terrain.ts, waters.ts, areas.ts, seaStates.ts, hazards.ts,
-              acoustics.ts, sensors.ts (pingen och radarn) – alla parametrar (SI, källa per värde).
+              acoustics.ts, sensors.ts (pingen och radarn), collision.ts – alla parametrar (SI, källa per värde).
   math/       vec3, mat (Mat3, MatN, LU), quat.
   rigidBody   M_RB, Kirchhoff-Coriolis, RigidBody (13 tillstånd).
   hull, hydrostatics, tanks, massProperties, freeSurface (fri vätskeyta), airSystem, hydrodynamics,
   controlSurfaces, propulsion, contact, terrain, terrainGrid, environment, waves, waveForces (vågornas
-  tröghetskraft), rk4,
+  tröghetskraft), rk4, vesselHull (fartygens skrov och massa för kollisionen),
   acoustics   Sonarekvationen (ren): källnivåer, utbredningsförlust med skikten, brus.
   seabed      Bottentyp, bottenekot och terrängens skugga på ljudet (`terrainBlocks`, rena funktioner).
   life        Valar och sillstim (kinematiska, deterministiska).
   systems/    Delsystem: actuators (roder, master), mainBallast (och tryckluft), pumps, flooding
               (läckage), compressor (fyller luftflaskorna), electrics (batteri och dieslar), masts (periskopets, snorkelns och radarmastens motstånd),
-              snag (fast i en trål).
+              snag (fast i en trål), shipContact (kontakten med fartygens skrov).
   simulation  Simulation: spelarens ubåt. Äger tillståndet och delsystemen, stegar 100 Hz.
   vessel      Andra farkoster: rutt, fart, girhastighet (kinematiska).
   world       World: ubåten, farkosterna och djuren, stegas tillsammans;
@@ -77,7 +77,7 @@ src/main.ts   Bara uppstart (startApp).
 - **Fartyg nära:** ett fartyg som kommer nära (närmaste passage 60 m inom 90 s, tornet över kölen) varnas för med djupet som går fri (`watchCollision`; ett som ligger still: "vi går nära …"). Testsituationerna kan ha `setup`.
 - **Liv och trålar:** `World.creatures` (valar, stim: `sim/life.ts`) stegas efter farkosterna. `Sonar` hör djuren som kontakter med `bio` (klassas som biologiska) och får ekon från dem och från vraken (`areaWrecks`). `World.night` (natt eller skymning, satt av `GameSession` och testernas `ScenarioRunner`) styr spridningsskiktet (`Sonar.scatteringLayer`) och sillens djup och ljud: ljuset påverkar alltså simuleringen där. En trålare (`VesselDef.trawl`) kan fånga ubåten (`systems/snag.ts`); back i 12 s släpper. Spelet tar `AreaInfo.life`, testsituationerna sina egna (`Scenario.life`).
 - **Terrängens skugga och botten:** sonaren och pingen går genom `Sonar.shadowed` (`terrainBlocks` mot `Simulation.acousticGround`, ett grovt 50 m-rutnät per område). Bottenekot (`Sonar.reverbMask`) dämpar pingens eko från djur och vrak, och spridningsskiktet ger ett eget diffust eko. Alla är exakt 0 i djuphavet och långt från botten, så determinismtestet räknar som förut: lägg sådana tillägg i en `if`, inte som `+ 0`.
-- **Världen:** `Controller.world` (`World`) stegar ubåten och farkosterna. Spelet har områdets trafik (`AREA_INFO[area].traffic`), testsituationerna sin egen (`Scenario.traffic`). Kollision med ett fartyg ger läckor.
+- **Världen:** `Controller.world` (`World`) stegar ubåten och farkosterna. Spelet har områdets trafik (`AREA_INFO[area].traffic`), testsituationerna sin egen (`Scenario.traffic`). **Kollision med fartyg** är en kontakt mellan skroven (`systems/shipContact.ts` i `forceOrder`, fartygens skrov och massa i `vesselHull.ts`, konstanter i `config/collision.ts`): `World.obstacles` fryser de närmaste fartygen före steget (`ShipContact.version` ingår i telemetrins cache), impulsen summeras med RK4:s vikter och läggs på fartyget (`Vessel.push`), och en ny stöt (2 s utan kontakt) ger händelsen `collision` med energin, hålet (`collisionHole`, i avdelningen där stöten tar) och om fartyget sjunker; annars backar och stannar det (`Vessel.collided`). Kontrollern loggar en rad per stöt, och manöverrummet skakar efter energin (`LogEntry.energy`, `collisionShake`). Test: `tests/collision.test.ts`, `tests/long/collision.long.test.ts`.
 - **Manövern** (`src/control/conn.ts`, `Controller.conn`): spelaren ger fart, kurs och djup, och `Conn` väljer hur. Den är den enda som skriver `sternPlanes`, `rudder` och varvtalskommandot (`steer` före vakterna, `drive` efter), och äger `surfaceHold`, `depthBoost`, Stopp (`crashStopping`), inbromsningen utan back (`coasting`: farten får glida ned med propellern ≥ 0 när ubåten går mer än 0,5 m/s för fort, utom med grunt förut, `TrimAssist.shoalDanger`), fartgränsen nära periskopdjup (6 knop de sista 25 m upp och med periskopet uppe, inte på Full fram; `crewSpeed()` säger "periskopdjup"), mjukare roder grundare än 20 m (15°, `Autopilot.rudder(…, maxRudder)`), gräns för stampvinkeln nedåt (`diveLimit`: asin(1 m/s ÷ u), 5–12°, inte på Full fram; 5° närmare botten än 30 m eller 30 s sjunkande och djupare än 250 m; `Autopilot.planes(…, diveLimit)`). `onDepthOrder` (från `setDepth` och `adjustDepth`) låter trimassistenten kompensera före djupbytet (`TrimAssist.anticipate`, `Simulation.heavinessChange`, 80 %; på vägen räknar `compensateOnTheWay` om var 30:e s från uppmätt läge, `Simulation.heavinessAt`, och ersätter en pågående kompensering när det skiljer mer än 90 l). `plan()` ger läget (`Manoeuvre`), en rad och skälen till planraden. `Controller.depthGoal`, `hovering`, `surfaceHold`, `depthBoost` och `crewSpeed()` läser `Conn`. Test: `tests/conn.test.ts`.
 - **Expertläge** (`Controller.options.expert`; inställningen `expert`, ☰ → Besättning): utan det vägras order som skulle ge spelaren någon av `MANOEUVRE_SYSTEMS` (djup, kurs, fart, ballast, trim, skyddsnät) med `EXPERT_TEXT`, och tavlan visar inga handkontroller. En ny `Controller` är i expertläge (testerna); `GameSession.setExpert` följer inställningen. Slås det av lämnar sessionen manövern till besättningen med vanliga `crew`-order.
 - **Manuell styrning:** ett manuellt utslag kopplar ur autopiloten för den axeln, alltså Hand (bara i expertläge).

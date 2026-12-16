@@ -213,8 +213,6 @@ export const SUBMARINE = {
     groundingSpeed: 1.0,
     /** Hole area of a grounding at `groundingSpeed`; it grows with the speed squared [m^2]. APPROX. */
     groundingHole: 4e-4,
-    /** Hole area of a collision with a ship [m^2]. APPROX. */
-    collisionHole: 1.5e-3,
     /** Crush depth [m]; below it the hull leaks, more the deeper. */
     crushDepth: 300,
     /** Hole growth below crush depth [m^2 per s per m]. APPROX. */

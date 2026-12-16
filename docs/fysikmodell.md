@@ -16,6 +16,9 @@ Det här dokumentet beskriver hur simuleringen i `src/sim/` fungerar: ekvationer
 | [R04] | D. Ross, *Mechanics of Underwater Noise*, 1987/2004. Fartygs utstrålade buller och hur det växer med farten. |
 | [Morison m.fl. 1950] | J. R. Morison, M. P. O'Brien, J. W. Johnson och S. A. Schaaf, "The force exerted by surface waves on piles", *Petroleum Transactions* 189 (1950). Vågornas tröghetskraft. |
 | DNV-RP-C205 | DNV, *Environmental Conditions and Environmental Loads*, 2021. Medsvängande massa för plattor (tornet) och Morisons ekvation (§6). |
+| [Clarke 1983] | D. Clarke, P. Gedling och G. Hine, "The application of manoeuvring criteria in hull design using linear theory", *Trans. RINA* 125 (1983). Fartygens Y_v̇, N_ṙ, Y_v och N_r. |
+| [Söding 1982] | H. Söding, "Prediction of ship steering capabilities", *Schiffstechnik* 29 (1982). Fartygens X_u̇. |
+| [Barrass 2004] | C. B. Barrass, *Ship Design and Performance for Masters and Mates*, Elsevier 2004. Blockkoefficienter per fartygstyp. |
 
 ## Koordinatsystem och tillstånd
 
@@ -218,7 +221,7 @@ länspump = 20 l/s · max(0, 1 − djup/250 m)    den blötaste avdelningen för
 - **Massan:** vattnet är en punktmassa mitt i avdelningen, på höjden R·(1 − f), där f är fyllnadsgraden. Det läggs till massegenskaperna (`computeMassProperties`, `extra`). Flytkraften ändras inte, eftersom skrovets volym är densamma. Fri vätskeyta försummas.
 - **Hål:**
   - Hård grundstötning, över 1 m/s: A = 4 cm² · (v / 1 m/s)². I fören om ubåten gick framåt, i aktern om den backade, under bostäderna om den sjönk rakare än den gick.
-  - Kollision med ett fartyg: 15 cm² i manöverrummet (från `World`).
+  - Kollision med ett fartyg: efter stötens energi, i avdelningen där stöten tar (se Kollision med fartyg).
   - Under krossdjupet 300 m växer ett hål i maskinrummet med 10⁻⁵ m² per sekund och meter under krossdjupet.
   - På 360 m kollapsar skrovet: alla avdelningar får stora hål, och spelet slutar.
 - **Händelser** (läcka, tätad, länsad, kollaps) samlas i delsystemet och skrivs i loggen av kontrollern. Skyddsnätet blåser huvudballasten när det kommit in mer än 15 m³.
@@ -274,6 +277,18 @@ TL = 20·log₁₀ r + α·r + 20 dB per skikt mellan källa och mottagare      
   Friktionen är utjämnad med tanh vid låg glidhastighet.
 - **Ekolodet** visar bottendjup minus kölens djup.
 
+## Kollision med fartyg (`src/sim/vesselHull.ts`, `systems/shipContact.ts`, `config/collision.ts`)
+
+Förut körde ett fartyg rakt igenom ubåten och slog ett fast hål på 15 cm² i manöverrummet. Nu är det en kontakt mellan skroven, från Swift-porten (milstolpe 10).
+
+- **Fartygets skrov** är ett prisma: en låda L × B från fribordet (0,8·T, minst 1,5 m) ned till djupgåendet, med en kilformad för (de främre 15 % av längden) där bredden går från B till 0. Formen är konvex, så en punkts inträngning är det minsta avståndet till ett av planen, och normalen är det planets.
+- **Kontaktkraften** är grundstötningens: ubåtens kontaktpunkter, fjäder och dämpare längs fartygsskrovets normal och utjämnad Coulombfriktion mot den relativa glidhastigheten, där fartygets hastighet i punkten räknas med. Dämpningen är nära kritisk (10⁷ N s/m per punkt, plastisk stöt). Styvhet och dämpning skalas per fartyg med m_v/(m_s + m_v): mot ett stort fartyg som mot botten, mot en segelbåt mjukare, så att fartygets explicita steg är stabilt med 1/100 s. Fartygens lägen och hastigheter fryses under ett tidssteg, som massegenskaperna (`World.obstacles`).
+- **Motkraften:** kraften på varje fartyg summeras med RK4:s vikter (1, 2, 2, 1)/6 över stegets fyra kraftberäkningar, alltså impulsen som ändrade ubåtens rörelsemängd, och läggs med motsatt tecken på fartyget (`Vessel.push`). Fartyget har massa och medsvängande massa i fart, sidled och gir: ∇ = L·B·T·C_B (C_B per fartygstyp [Barrass 2004]), −X_u̇ = 2,7·ρ·∇^(5/3)/L² [Söding 1982], Y_v̇, N_ṙ, Y_v och N_r ur Clarkes formler [Clarke 1983], I_z = m·(0,25·L)². Sidfarten och girhastigheten dör ut med dämpningen, och fartyget följer sedan sin rutt igen. Rörelsemängden (ubåten plus fartyget) bevaras under stöten inom 5 %.
+- **Skadan:** en ny stöt (ingen kontakt de senaste 2 s) har energin E = ½·m_red·v_n² längs normalen. Under 60 kJ håller skrovet ("Skrovet höll. Ingen läcka."), därefter blir hålet 15 cm² per MJ, högst 500 cm², i avdelningen där stöten tar (fören i förrummet, tornet i manöverrummet, aktern i elmotorrummet). Ett fartyg lättare än 500 t sjunker när energin per kilo av dess massa är över 3 J/kg: fiskebåten sjunker när ubåten rammar den i ~3 m/s, segelbåten redan i ~2 m/s.
+- **Fartygets besättning** backar med 0,3 m/s² tills fartyget ligger still, ligger still i 2 minuter och går sedan vidare (`Vessel.collided`).
+- **Manöverrummet** skakar efter energin, √(E / 5 MJ), från 0,08 för en lätt beröring till 1 (`collisionShake`).
+- Ett fartyg som kör över ubåten på periskopdjup trycker den nedåt och drar den med sig, och en lätt ubåt under ett fartyg som ligger still trycks in några centimeter och ligger an utan att studsa.
+
 ## Autopilot (src/control)
 
 - **Djup:** kaskad. En djup-PID ger ett börvärde för stampvinkeln (högst ±12°), och en stamp-PID styr djuprodren. Djupslingan har kp = 0,02 rad/m, ki = 0,0001 rad/(m·s) och kd = 0,3 rad/(m/s): 40 → 13 m vid 4 knop tar ~4,5 min med under 1 m överskjutning. Integralen arbetar inom 1,5 m från målet, och utanför det bara när djupet står stilla (under 0,005 m/s), annars blir en ubåt som vilar 2 m från målet kvar där. Med en zon på 8 m samlade den ett börvärde med fören uppåt under inflygningen, och en stigning från 40 m till periskopdjup vid 4 knop svängde över ~6 m och bröt ytan. Med de tidigare värdena (kp 0,012, ki 0,0004, kd 0,45, stilla under 0,02 m/s) tog de sista 5 m 2–3 minuter, och integralen, snabbare än slingan, fick ubåten att pendla ±2–3 m kring periskopdjupet efter en stigning, så att snorkeln doppades. Integralen står still medan djuprodret ligger i (nästan) fullt utslag, så att den inte vrids upp. Nedåt begränsar besättningen stampvinkeln till asin(1,0 m/s ÷ u), mellan 5° och 12° (`Conn.diveLimit`): 12 knop ger 9,3° och ~0,9 m/s, och 13 → 100 m tar ~146 s i stället för ~128 s. Full fram är undantaget (12°, ~1,9 m/s). Närmare botten än 30 m eller 30 s sjunkande, och djupare än 250 m (skrovet kollapsar på 360 m), gäller 5°, också i Full fram. Uppmätt före gränsen överskjutning 0,6–2,6 m (8–19 knop), så den är till för sjunkfarten mot botten och djupet, inte för överskjutningen.
@@ -325,4 +340,5 @@ Assistenten ändrar inget i fysiken. Den ger samma order som spelaren kan ge, oc
 - **Batteriet** har ingen inre resistans, temperatur eller spänningskurva, och laddningen följer bara en enkel acceptanskurva. Dieslarnas bränsle tar inte slut.
 - **Akustiken** är bredbandig och utan frekvenser, riktverkan, bottenstuds eller ytkanaler. Skikten ger en fast förlust i stället för strålgång.
 - **Djuproder:** bara akterdjuproder. Ubåten har inga för- eller tornroder.
+- **Kollision med fartyg:** fartygen har ingen hiv, rullning eller stamp, och skrovet är ett prisma utan rundad botten. Ubåten skadar inte fartyget utom att ett litet fartyg kan sjunka.
 - **Grundstötning:** kontaktmodellen är en straffmetod. Den är avsedd för att ubåten ska stanna och vila realistiskt, inte för att beräkna skador.

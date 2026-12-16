@@ -1,0 +1,67 @@
+/**
+ * The collision with ships (src/sim/vesselHull.ts, src/sim/systems/shipContact.ts). From the Swift port
+ * (milestone 10). Source and unit per value, APPROX where the value is not checked.
+ *
+ * Sources:
+ * - [Clarke 1983] Clarke, Gedling and Hine, "The application of manoeuvring criteria in hull design using linear
+ *   theory", Trans. RINA 125 (1983): the linear derivatives Y′_v̇, N′_ṙ, Y′_v and N′_r from L, B, T and C_B.
+ * - [Söding 1982] Söding, "Prediction of ship steering capabilities", Schiffstechnik 29 (1982):
+ *   X_u̇ ≈ −2.7·ρ·∇^(5/3)/L².
+ * - [Barrass 2004] Barrass, *Ship Design and Performance for Masters and Mates*, Elsevier 2004: block
+ *   coefficients per ship type.
+ */
+import type { VesselKind } from '../vessel';
+
+export const COLLISION = {
+  /**
+   * The block coefficient C_B = ∇/(L·B·T) per kind [–]. Freighters 0.70–0.80, ferries 0.55–0.65, trawlers
+   * 0.50–0.60 [Barrass 2004]; the sailing yacht is a keel boat with a narrow underwater body (APPROX).
+   */
+  blockCoefficient: { freighter: 0.75, ferry: 0.6, fishing: 0.55, sail: 0.38 } satisfies Record<VesselKind, number>,
+  /** The bow's length as a fraction of the ship's length: the wedge where the beam goes from B to 0 [–]. APPROX. */
+  bowFraction: 0.15,
+  /** The freeboard (waterline to deck) as a fraction of the draft [–], at least `minFreeboard`. APPROX. */
+  freeboardRatio: 0.8,
+  /** Least freeboard [m]. APPROX. */
+  minFreeboard: 1.5,
+  /** The yaw radius of gyration as a fraction of the length: I_z = m·(k·L)² [–]. 0.25 is usual for merchant ships. APPROX. */
+  yawGyration: 0.25,
+  /**
+   * Least speed [m/s] in the linear damping Y_v = Y′_v·½ρL²U and N_r = N′_r·½ρL⁴U, so that a ship lying still is
+   * damped too (in reality by the cross-flow drag). APPROX.
+   */
+  dampingSpeed: 0.5,
+  /**
+   * The damping per contact point [N s/m], before the scaling by m_v/(m_s + m_v). A collision between hulls is
+   * plastic (the plating buckles): near critical damping for a point against the submarine's mass,
+   * 2·√(k·m) ≈ 2·√(2·10⁷ · 1.5·10⁶) ≈ 1.1·10⁷, instead of the grounding's 2·10⁶. Stiffness and friction are the
+   * grounding's. APPROX.
+   */
+  damping: 1.0e7,
+  /** The submarine's contact points are tested only against ships within the half lengths plus this [m]. */
+  reach: 10,
+  /**
+   * A new contact: the ship has not touched the boat for this long [s]. A contact that lets go and catches again
+   * within the time (a sail scraping along the keel) is the same blow. APPROX.
+   */
+  episodeGap: 2,
+  /** The blow's energy along the normal, E = ½·m_red·v_n², below which the hull holds [J]: ~0.3 m/s against a big ship. APPROX. */
+  holeEnergy: 6.0e4,
+  /** The hole's area at `referenceEnergy`; it grows linearly with the energy [m²]. The earlier fixed hole. APPROX. */
+  referenceHole: 1.5e-3,
+  /** [J]: a big ship against the boat at ~1.2 m/s. APPROX. */
+  referenceEnergy: 1.0e6,
+  /** The largest hole a blow can make [m²]. APPROX. */
+  maxHole: 0.05,
+  /** A ship lighter than this can sink from a blow [kg]: fishing boats and sailing yachts. APPROX. */
+  sinkableMass: 5.0e5,
+  /**
+   * Such a ship sinks when the blow's energy per kilogram of its mass is larger than this [J/kg]. The fishing boat
+   * (~180 t) sinks from the boat at ~3 m/s, the yacht (~15 t) already at ~2 m/s. APPROX.
+   */
+  sinkEnergy: 3.0,
+  /** After a collision the ship backs with this deceleration until it lies still [m/s²]. APPROX. */
+  crashStop: 0.3,
+  /** Still for this long [s] before it goes on along its route. APPROX. */
+  standStill: 120,
+} as const;

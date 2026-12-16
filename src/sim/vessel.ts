@@ -1,9 +1,16 @@
 /**
  * Other vessels: surface ships that follow a route at constant speed with a
- * limited rate of turn. Kinematic only (no hull physics), deterministic and
- * cheap, so the world can hold many of them.
+ * limited rate of turn. Kinematic, deterministic and cheap, so the world can
+ * hold many of them.
+ *
+ * A blow from the submarine (`push`) gives the ship speed, sway and a rate of turn on top of the route
+ * following, in three degrees of freedom with the mass and damping in vesselHull.ts. After a collision it backs
+ * until it lies still, lies still for a while and then goes on (`collided`). From the Swift port (milestone 10).
  */
+import { COLLISION } from './config/collision';
+import { ENVIRONMENT } from './config/environment';
 import type { Vec3 } from './math/vec3';
+import { vesselDecay, vesselHull, vesselMass, type VesselHull, type VesselMass } from './vesselHull';
 
 /** 'sail': a sailing yacht, nearly silent. */
 export type VesselKind = 'freighter' | 'ferry' | 'fishing' | 'sail';
@@ -51,7 +58,13 @@ export interface VesselState {
   sinking: boolean;
   /** How far it has gone down 0 (afloat) … 1 (gone). */
   sunk: number;
+  /** Sway to starboard [m/s] and rate of turn [rad/s] after a blow, on top of the route. */
+  sway: number;
+  yawRate: number;
 }
+
+/** The ship's crew after a collision: backing until it lies still, then waiting this many seconds. */
+export type CollisionStop = { kind: 'stopping' } | { kind: 'waiting'; left: number };
 
 /** Acceleration [m/s²] when a vessel changes speed. */
 const ACCEL = 0.15;
@@ -78,17 +91,62 @@ export class Vessel {
    */
   goal: [number, number] | null = null;
   goalSpeed: number | null = null;
+  /** The mass, inertia and damping in three degrees of freedom. */
+  readonly physics: VesselMass;
+  /** The hull's form. */
+  readonly hull: VesselHull;
+  /** After a collision: backing or lying still, or null. */
+  stop: CollisionStop | null = null;
 
-  constructor(readonly def: VesselDef) {
+  constructor(
+    readonly def: VesselDef,
+    rho: number = ENVIRONMENT.rhoSurface,
+  ) {
+    this.physics = vesselMass(def, rho);
+    this.hull = vesselHull(def);
     const [n0, e0] = def.route[0]!;
     const [n1, e1] = def.route[1] ?? def.route[0]!;
-    this.state = { north: n0, east: e0, heading: (Math.atan2(e1 - e0, n1 - n0) + 2 * Math.PI) % (2 * Math.PI), speed: def.speed, sinking: false, sunk: 0 };
+    this.state = { north: n0, east: e0, heading: (Math.atan2(e1 - e0, n1 - n0) + 2 * Math.PI) % (2 * Math.PI), speed: def.speed, sinking: false, sunk: 0, sway: 0, yawRate: 0 };
   }
 
   /** The vessel stops and goes down over `SINK_TIME`. */
   sink(): void {
     this.state.sinking = true;
     this.goal = null;
+    this.stop = null;
+  }
+
+  /**
+   * A blow: the impulse [N s, NED; the vertical part is taken by the buoyancy] and the moment's impulse in yaw
+   * [N m s] change the speed, the sway and the rate of turn.
+   */
+  push(impulse: Vec3, moment: number): void {
+    const s = this.state;
+    const ch = Math.cos(s.heading);
+    const sh = Math.sin(s.heading);
+    s.speed += (impulse[0] * ch + impulse[1] * sh) / this.physics.surge;
+    s.sway += (-impulse[0] * sh + impulse[1] * ch) / this.physics.sway;
+    s.yawRate += moment / this.physics.yaw;
+  }
+
+  /** A collision with the boat: the crew backs until the ship lies still and then lies still for a while. */
+  collided(): void {
+    if (this.state.sinking) return;
+    this.stop = { kind: 'stopping' };
+  }
+
+  /** The sway and rate of turn after a blow: the position, heading and damping during a step. */
+  private drift(dt: number): void {
+    const s = this.state;
+    if (s.sway === 0 && s.yawRate === 0) return;
+    s.north -= s.sway * Math.sin(s.heading) * dt;
+    s.east += s.sway * Math.cos(s.heading) * dt;
+    s.heading = (s.heading + s.yawRate * dt + 2 * Math.PI) % (2 * Math.PI);
+    const k = vesselDecay(this.physics, Math.hypot(s.speed, s.sway));
+    s.sway *= Math.exp(-k.sway * dt);
+    s.yawRate *= Math.exp(-k.yaw * dt);
+    if (Math.abs(s.sway) < 1e-4) s.sway = 0;
+    if (Math.abs(s.yawRate) < 1e-6) s.yawRate = 0;
   }
 
   step(dt: number): void {
@@ -98,6 +156,22 @@ export class Vessel {
       s.sunk = Math.min(1, s.sunk + dt / SINK_TIME);
       s.north += s.speed * Math.cos(s.heading) * dt;
       s.east += s.speed * Math.sin(s.heading) * dt;
+      this.drift(dt);
+      return;
+    }
+    const st = this.stop;
+    if (st) {
+      // After a collision: astern until it lies still, then still; no steering meanwhile.
+      const a = COLLISION.crashStop * dt;
+      s.speed += Math.max(-a, Math.min(a, -s.speed));
+      if (st.kind === 'stopping') {
+        if (Math.abs(s.speed) < 0.05) this.stop = { kind: 'waiting', left: COLLISION.standStill };
+      } else {
+        this.stop = st.left - dt <= 0 ? null : { kind: 'waiting', left: st.left - dt };
+      }
+      s.north += s.speed * Math.cos(s.heading) * dt;
+      s.east += s.speed * Math.sin(s.heading) * dt;
+      this.drift(dt);
       return;
     }
     const want = this.goalSpeed ?? this.def.speed;
@@ -117,6 +191,7 @@ export class Vessel {
     }
     s.north += s.speed * Math.cos(s.heading) * dt;
     s.east += s.speed * Math.sin(s.heading) * dt;
+    this.drift(dt);
   }
 
   /** Position [north, east, 0] (on the surface). */

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { ENVIRONMENT as E } from '../src/sim/config/environment';
 import { pressureAt, waterDensity } from '../src/sim/environment';
 import { Simulation } from '../src/sim/simulation';
-import { World } from '../src/sim/world';
 
 const KN = 1852 / 3600;
 const run = (s: Simulation, seconds: number) => {
@@ -67,15 +66,6 @@ describe('flooding', () => {
     };
     expect(hit(1)).toBe(0);
     expect(hit(6)).toBeGreaterThan(0);
-  });
-
-  it('a collision with a ship holes the control room', () => {
-    const s = new Simulation({ depth: 5, designTrim: true, mainBallastFill: 1 });
-    const w = new World(s);
-    w.add([{ id: 'x', name: 'X', kind: 'freighter', length: 100, beam: 15, draft: 8, speed: 0, turnRate: 0, route: [[0, 0]], repeat: 'loop', propellerRps: 1, blades: 4 }]);
-    w.step();
-    expect(w.collision).not.toBeNull();
-    expect(s.systems.flooding.compartments.find((c) => c.id === 'control')!.holeArea).toBe(s.cfg.damage.collisionHole);
   });
 
   it('below crush depth the hull leaks; at collapse depth it fails', () => {
