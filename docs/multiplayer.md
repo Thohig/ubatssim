@@ -291,6 +291,20 @@ görs först när du sagt ja.
 - **B5. Utläggningen:** ändringarna i serverrepot, `deploy/` och jobbet i GitHub Actions, efter ditt ja för varje
   del.
 
+**Testerna i fas B.** De långa testerna (`tests/long/`, ~1050 s processortid av ~1300) prövar fysiken och besättningen
+med en ubåt, som fas B inte ändrar så länge determinismtestet står still (1,2 s). Efter varje steg körs därför:
+
+| Steg | Tester |
+|---|---|
+| Alla | lint, bygget, `npm test` och `tests/long/determinism.long.test.ts` |
+| B2 | också `tests/long/collision.long.test.ts` och de nya testerna med flera ubåtar |
+| B3 | också serverns tester |
+| B4 | också e2e (`npm run test:e2e`) |
+| B5 | publiceringen kör allt |
+| Efter B5 | `test:all`, e2e och `npm run bench`, och en genomgång av fysiken |
+
+Faller determinismtestet, har fysiken med en ubåt ändrats, och då körs `test:all` direkt.
+
 Klart när fyra spelare i olika webbläsare är i samma värld via `/ubatssim` på den gemensamma servern, hör och ser
 varandra och kan rösta om miljön, de andra spelen inte märker det, den lokala räkningen har samma
 determinismreferens och alla tester går igenom.
