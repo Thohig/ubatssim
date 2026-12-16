@@ -63,6 +63,7 @@ Fysiken räknar i NED (norr, öster, nedåt) och FRD i kroppen. Three.js har Y u
 - **Bojen** (`GameSession.waypoint`: depåfartyget) är en gul spirboj med toppmärke. Ljuset byter med klockan: `app.ts` anropar `setArea` igen med det nya ljuset (terrängen byggs inte om för samma område).
 - **Lysbojar** (`AreaInfo.buoys`) är röda och gröna pricker med lampor som blinkar var 4:e s i mörker. **Vrak** (`SHELF_TERRAIN.wrecks`) ligger på botten med slagsida, med skrov, överbyggnad och en knäckt mast, där fysiken har dem.
 - **Fartygen** (`vessels.ts`) är enkla modeller med skrov, överbyggnad och lastluckor. De följer vågytan i höjd och har lanternor i mörker och dimma: topplanterna, babord rött, styrbord grönt och akterlanterna.
+- **Andra ubåtar** (`otherSubs.ts`, `RenderState.others`, i en gemensam värld): samma modell som den egna ubåten, med bara det yttre skrovet, rodren, propellern och masterna synliga. En modell per ubåt byggs när den kommer och frigörs med `disposeTree` när den går. Diset och ljuset döljer dem som fartygen. Spelet ger inga ännu (B4).
 
 ## Livet i havet och på land (`life.ts`, `seaLife.ts`)
 

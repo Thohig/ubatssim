@@ -11,6 +11,7 @@ import type { AreaId } from '../sim/config/areas';
 import type { WaveComponent } from '../sim/waves';
 import type { VesselDef, VesselState } from '../sim/vessel';
 import { VesselView } from './vessels';
+import { OtherSubsView, type OtherSubState } from './otherSubs';
 import { buildSubmarineModel, updateSubmarineModel, type SubmarineModel } from './submarineModel';
 import { createEffects, type EffectsInput } from './effects';
 import { createCutaway, type CutawayState, type CutPlan } from './cutaway';
@@ -36,6 +37,8 @@ export interface RenderState {
   vessels: readonly VesselState[];
   /** Whales and fish schools, in the order given to `setLife`. */
   creatures?: readonly CreatureState[];
+  /** The other submarines in a shared world (otherSubs.ts); none alone. */
+  others?: readonly OtherSubState[];
   /** What the cutaway view shows (only in that view). */
   cutaway?: CutawayState;
   /** What the control room shows (only in that view). */
@@ -154,6 +157,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
   let insets = { left: 0, top: 0, right: 0, bottom: 0 };
   const env = createEnvironment(scene, hemi, sun);
   const vesselView = new VesselView(scene);
+  const otherSubs = new OtherSubsView(scene, cfg);
   const lifeView = new LifeView(scene, glowTexture());
   let vesselDefs: readonly VesselDef[] = [];
   let lampsLit = false;
@@ -351,6 +355,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       model.root.position.copy(subPos);
       rotationToThree(state.rotation, model.root.quaternion);
       updateSubmarineModel(model, state.rudder, state.sternPlanes, state.propellerAngle, state.periscope, cfg.periscope.extension, state.snorkel ?? 0, cfg.snorkel.extension, state.radar ?? 0, cfg.radar.extension);
+      otherSubs.update(state.others ?? []);
       boatDepth = state.position[2];
       if (view.mode === 'control') {
         if (cutawayOn) {

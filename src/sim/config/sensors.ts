@@ -17,11 +17,18 @@ export const SENSORS = {
     range: 12000,
     /** Target strength by vessel kind [dB]. APPROX [U83]. */
     targetStrength: { freighter: 25, ferry: 25, fishing: 10, sail: 5 } as Record<string, number>,
+    /** Target strength of another submarine [dB]: 10–25 dB from bow to beam aspect, the middle taken. APPROX [U83]. */
+    submarineStrength: 15,
     /** Target strength of a wreck on the bottom [dB]. APPROX. */
     wreckStrength: 20,
     /** Range error (fraction) and bearing error [rad] of an echo. APPROX. */
     rangeError: 0.004,
     bearingError: 1 * DEG,
+  },
+  /** Another submarine as the operator hears it. */
+  submarine: {
+    /** Propeller blades: a skewed seven-bladed screw, usual on modern boats. APPROX. */
+    blades: 7,
   },
   radar: {
     /** Seconds per sweep, and the most it shows [m]. */
@@ -32,6 +39,8 @@ export const SENSORS = {
     /** In a sea with waves higher than this [m], small boats hide in the clutter within `clutterRange`. */
     clutterWave: 1.5,
     clutterRange: 2500,
+    /** A submarine's sail and masts are a small target: none smaller than this above the water [m]. APPROX. */
+    submarineMinHeight: 0.5,
     /** Range error (fraction) and bearing error [rad] of an echo. APPROX. */
     rangeError: 0.003,
     bearingError: 0.5 * DEG,

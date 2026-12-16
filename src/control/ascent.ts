@@ -222,14 +222,16 @@ export class Ascent {
     }
   }
 
-  /** The ships heard close by (not whales or fish). */
+  /** The ships and other boats heard close by (not whales or fish). */
   private near(): SonarContact[] {
     const c = this.ctrl;
     const [n, e] = [c.sim.y[0]!, c.sim.y[1]!];
     return c.sonar.contacts.filter((x) => {
       if (x.bio || x.excess <= ASCENT.closeExcess) return false;
       const v = c.world.vessels.find((w) => w.def.id === x.vesselId);
-      return v !== undefined && !v.state.sinking && Math.hypot(v.state.north - n, v.state.east - e) < ASCENT.closeRange;
+      if (v) return !v.state.sinking && Math.hypot(v.state.north - n, v.state.east - e) < ASCENT.closeRange;
+      const sub = c.world.subContacts(c.sim).find((w) => w.id === x.vesselId);
+      return sub !== undefined && sub.range < ASCENT.closeRange;
     });
   }
 

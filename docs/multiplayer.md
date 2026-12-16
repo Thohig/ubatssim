@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet var inventeringen före bygget och följer det nu. B1 är klart (flera ubåtar i en värld, lokalt); nätverket är inte byggt ännu. Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1 och B2 är klara (flera ubåtar i en värld som hör, ser och kan kollidera med varandra, och omröstningen, lokalt); nätverket är inte byggt ännu. Stegen B1–B5 står sist.
 
 ## Besluten (december 2026)
 
@@ -281,9 +281,11 @@ görs först när du sagt ja.
 - **B1 (klart). En ubåt blir flera, lokalt:** `World.subs`, `Controller.beforeStep`/`afterStep`, `SharedWorld` med
   `join`/`leave`, startpunkten nära en annan ubåt, händelser per ubåt och klockan i världen. Determinismreferensen
   ändras inte.
-- **B2. Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar med läckor, de
+- **B2 (klart). Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar med läckor, de
   andra ubåtarna i grafiken, omröstningen och bytet av miljö. Tester med två och fyra ubåtar och en
   determinismkörning med fyra.
+  Kvar från B2: varningen när en annan ubåt kommer nära (`watchCollision`) och skyddsnätets blick på dem; de andra
+  ubåtarna i spelets vy kommer med anslutningen i B4.
 - **B3. Servern:** `server/`, världen, protokollet, de gemensamma reglerna, slumpade namn, återanslutning inom en
   minut, tester med fyra påhittade klienter i samma process och en femte som får `full`.
 - **B4. Klienten:** `BoatView`, anslutningen, menyn med omröstningen, interpoleringen, skärmen `lost` och att gå med

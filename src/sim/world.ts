@@ -12,7 +12,11 @@
  */
 import { COLLISION } from './config/collision';
 import { SNAG } from './config/hazards';
+import { mat3MulVec } from './math/mat';
+import { quatToMat3 } from './math/quat';
+import { getNu, getPos, getQuat } from './rigidBody';
 import type { ShipContactResult, ShipObstacle } from './systems/shipContact';
+import type { SubContactResult, SubObstacle } from './systems/subContact';
 import { Creature, type CreatureDef } from './life';
 import type { GroundDepth } from './contact';
 import type { Simulation } from './simulation';
@@ -27,11 +31,22 @@ export type WorldEvent =
    * A new blow between the boat and a ship: its energy along the normal [J], the hole [m²] (0: the hull held) and the
    * compartment, and whether the ship sinks.
    */
-  | { kind: 'collision'; vesselId: string; vessel: string; energy: number; hole: number; compartment: string | null; sinks: boolean };
+  | { kind: 'collision'; vesselId: string; vessel: string; energy: number; hole: number; compartment: string | null; sinks: boolean }
+  /** A new blow between this boat and another: the other's id and name, the energy [J], and this boat's hole [m²] and compartment. */
+  | { kind: 'subCollision'; subId: string; name: string; energy: number; hole: number; compartment: string | null };
 
 /** Range and bearing to a creature (as `Contact` for a vessel). */
 export interface BioContact {
   creature: Creature;
+  range: number;
+  bearing: number;
+}
+
+/** Range and bearing from one submarine to another. */
+export interface SubContactInfo {
+  id: string;
+  name: string;
+  sim: Simulation;
   range: number;
   bearing: number;
 }
@@ -46,6 +61,9 @@ export interface Contact {
 /** What the world keeps for each submarine in it. */
 interface SubSlot {
   readonly sim: Simulation;
+  /** Its id in the world ("sub-1" …) and its name ("U Sälen"). */
+  readonly id: string;
+  readonly name: string;
   /** What happened to it, and in the world, since its last `drainEvents`. */
   events: WorldEvent[];
   /** The vessel it is touching, if any (from the last step). */
@@ -54,8 +72,10 @@ interface SubSlot {
   heldBy: string | null;
   /** Until when a vessel's trawl cannot catch it again [s], by vessel id. */
   trawlClear: Record<string, number>;
-  /** When it last touched each ship [s], by vessel id. */
+  /** When it last touched each ship or other boat [s], by vessel or boat id. */
   lastTouch: Map<string, number>;
+  /** The other boat it is touching, if any (from the last step). */
+  touchingSub: string | null;
 }
 
 export class World {
@@ -73,6 +93,7 @@ export class World {
   readonly acousticGround: GroundDepth;
   private readonly slots: SubSlot[] = [];
   private sunkReported = new Set<string>();
+  private nextSub = 1;
 
   /**
    * A world with its first submarine, at that boat's time and in its area. Without one (a shared world before
@@ -106,12 +127,22 @@ export class World {
     return this.slot(sim).collision;
   }
 
-  /** A submarine comes into the world, at the world's time; stepped after those already in it. */
-  addSub(sim: Simulation): void {
+  /** A submarine comes into the world, at the world's time; stepped after those already in it. Its name is for the others' log. */
+  addSub(sim: Simulation, name = 'ubåten'): void {
     if (this.slots.some((x) => x.sim === sim)) return;
     if (sim.acousticGround !== this.acousticGround) throw new Error('World.addSub: a submarine from another area');
     sim.t = this.t;
-    this.slots.push({ sim, events: [], collision: null, heldBy: null, trawlClear: {}, lastTouch: new Map() });
+    this.slots.push({ sim, id: `sub-${this.nextSub++}`, name, events: [], collision: null, heldBy: null, trawlClear: {}, lastTouch: new Map(), touchingSub: null });
+  }
+
+  /** A submarine's id in the world ("sub-1" …). */
+  subId(sim: Simulation): string {
+    return this.slot(sim).id;
+  }
+
+  /** The other boat a submarine is touching, by id, if any (from the last step). */
+  touchingSub(sim: Simulation): string | null {
+    return this.slot(sim).touchingSub;
   }
 
   /** A submarine leaves the world; a trawl that held it lets go. */
@@ -156,10 +187,16 @@ export class World {
   step(dt = DT): void {
     const slots = this.slots;
     for (const s of slots) s.sim.systems.shipContact.obstacles = this.obstacles(s.sim);
+    // The other boats as they are now, frozen for the step; none in a world with one boat.
+    if (slots.length > 1) {
+      const frozen = slots.map((s) => this.frozenSub(s));
+      slots.forEach((s, i) => (s.sim.systems.subContact.obstacles = frozen.filter((_, j) => j !== i)));
+    } else if (slots.length === 1 && slots[0]!.sim.systems.subContact.obstacles.length) slots[0]!.sim.systems.subContact.obstacles = [];
     for (const s of slots) s.sim.step(dt);
     // As `Simulation.step` counts it, so that the world's time stays the boats' time to the last bit.
     this.t += dt;
     const touched = slots.map((s) => this.applyContact(s));
+    for (const s of slots) this.applySubContact(s);
     for (const v of this.vessels) v.step(dt);
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
     for (const s of slots) this.checkTrawls(s);
@@ -245,6 +282,19 @@ export class World {
       .sort((a, b) => a.range - b.range);
   }
 
+  /** Range and bearing from a submarine to every other submarine in the world, nearest first. */
+  subContacts(from: Simulation): SubContactInfo[] {
+    const [n, e] = [from.y[0]!, from.y[1]!];
+    return this.slots
+      .filter((s) => s.sim !== from)
+      .map((s) => {
+        const dn = s.sim.y[0]! - n;
+        const de = s.sim.y[1]! - e;
+        return { id: s.id, name: s.name, sim: s.sim, range: Math.hypot(dn, de), bearing: (Math.atan2(de, dn) + 2 * Math.PI) % (2 * Math.PI) };
+      })
+      .sort((a, b) => a.range - b.range);
+  }
+
   /** Range and bearing from a submarine to every vessel still afloat, nearest first. */
   contacts(from: Simulation): Contact[] {
     const [n, e] = [from.y[0]!, from.y[1]!];
@@ -291,6 +341,43 @@ export class World {
     return touched;
   }
 
+  /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */
+  private frozenSub(s: SubSlot): SubObstacle {
+    const y = s.sim.y;
+    const R = quatToMat3(getQuat(y));
+    const nu = getNu(y);
+    const mass = s.sim.massProperties.mass;
+    return { id: s.id, pos: getPos(y), R, velocity: mat3MulVec(R, [nu[0]!, nu[1]!, nu[2]!]), omega: mat3MulVec(R, [nu[3]!, nu[4]!, nu[5]!]), mass, scale: 0.5 };
+  }
+
+  /** After a boat's step: a new blow against another boat makes a hole in this one (the other makes its own). */
+  private applySubContact(s: SubSlot): void {
+    const sc = s.sim.systems.subContact;
+    s.touchingSub = null;
+    sc.obstacles.forEach((o, k) => {
+      const r: SubContactResult | undefined = sc.touches[k];
+      if (!r || r.points === 0) return;
+      s.touchingSub ??= o.id;
+      const last = s.lastTouch.get(o.id);
+      const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
+      s.lastTouch.set(o.id, s.sim.t);
+      if (!fresh) return;
+      const ms = s.sim.massProperties.mass;
+      const energy = 0.5 * ((ms * o.mass) / (ms + o.mass)) * r.closing * r.closing;
+      const hole = collisionHole(energy);
+      const comp = this.compartmentAt(s.sim, r.x);
+      if (hole > 0) s.sim.systems.flooding.damage(comp.id, hole, 'collision');
+      const other = this.slots.find((x) => x.id === o.id);
+      s.events.push({ kind: 'subCollision', subId: o.id, name: other?.name ?? 'ubåten', energy, hole, compartment: hole > 0 ? comp.id : null });
+    });
+  }
+
+  /** The compartment at a place along a boat [m, body x]: the end one beyond the ends. */
+  private compartmentAt(sub: Simulation, x: number) {
+    const comps = sub.cfg.compartments;
+    return comps.find((c) => x >= c.xRange[0] && x <= c.xRange[1]) ?? (x > 0 ? comps[0]! : comps[comps.length - 1]!);
+  }
+
   /** A new blow: a hole in the compartment where it struck, with the area from the energy, and the ship's crew. */
   private impact(s: SubSlot, v: Vessel, r: ShipContactResult): void {
     const sub = s.sim;
@@ -298,8 +385,7 @@ export class World {
     const mv = v.physics.surge;
     const energy = 0.5 * ((ms * mv) / (ms + mv)) * r.closing * r.closing;
     const hole = collisionHole(energy);
-    const comps = sub.cfg.compartments;
-    const comp = comps.find((c) => r.x >= c.xRange[0] && r.x <= c.xRange[1]) ?? (r.x > 0 ? comps[0]! : comps[comps.length - 1]!);
+    const comp = this.compartmentAt(sub, r.x);
     if (hole > 0) sub.systems.flooding.damage(comp.id, hole, 'collision');
     const sinks = !v.state.sinking && v.physics.mass < COLLISION.sinkableMass && energy / v.physics.mass > COLLISION.sinkEnergy;
     if (sinks) v.sink();

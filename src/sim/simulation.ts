@@ -88,6 +88,7 @@ import { Compressor } from './systems/compressor';
 import { Flooding, type CompartmentFlood } from './systems/flooding';
 import { Snag } from './systems/snag';
 import { ShipContact } from './systems/shipContact';
+import { SubContact } from './systems/subContact';
 import type { ForceContext, Subsystem } from './systems/types';
 
 export const DT = 0.01;
@@ -311,6 +312,8 @@ export class Simulation {
     snag: Snag;
     /** The contact with the ships' hulls (systems/shipContact.ts). */
     shipContact: ShipContact;
+    /** The contact with the other boats' hulls in a shared world (systems/subContact.ts). */
+    subContact: SubContact;
   };
   /** Run once per step, in this order, before the integration. */
   private readonly updateOrder: Subsystem[];
@@ -340,6 +343,7 @@ export class Simulation {
     powerLimit: number;
     snag: string | null;
     ships: number;
+    subs: number;
     ext: ReturnType<Simulation['externalForces']>;
   } | null = null;
 
@@ -357,10 +361,11 @@ export class Simulation {
       radarMast: new Mast(this, 'radar'),
       snag: new Snag(this),
       shipContact: new ShipContact(this),
+      subContact: new SubContact(this),
     };
     // Flooding and the compressors before the electrics: the drain pump and the compressors are part of the load.
     this.updateOrder = [this.systems.actuators, this.systems.mainBallast, this.systems.pumps, this.systems.flooding, this.systems.compressor, this.systems.electrics, this.systems.snag];
-    this.forceOrder = [this.systems.periscopeMast, this.systems.snorkelMast, this.systems.radarMast, this.systems.snag, this.systems.shipContact];
+    this.forceOrder = [this.systems.periscopeMast, this.systems.snorkelMast, this.systems.radarMast, this.systems.snag, this.systems.shipContact, this.systems.subContact];
     for (const [id, area] of Object.entries(init.leaks ?? {})) this.systems.flooding.damage(id, area, undefined);
     this.areaId = init.area ?? 'westCoast';
     this.water = AREAS[this.areaId].water;
@@ -519,6 +524,7 @@ export class Simulation {
     for (const sys of this.updateOrder) sys.update!(dt);
     this.refreshMass();
     this.systems.shipContact.beginStep(dt);
+    this.systems.subContact.beginStep();
     const f = (_t: number, y: Float64Array) => this.derivative(y);
     this.y = rk4Step(f, this.t, this.y, dt);
     normalizeQuatInState(this.y);
@@ -651,6 +657,7 @@ export class Simulation {
     const ext = this.externalForces(y);
     this.groundContacts = ext.contact.points;
     this.systems.shipContact.accumulate();
+    this.systems.subContact.accumulate();
     this.body.derivative(y, ext.tau, out);
     out[IDX_SHAFT] = (ext.motorTorque - ext.propTorque) / (2 * Math.PI * this.cfg.propulsion.shaftInertia);
     return out;
@@ -755,6 +762,7 @@ export class Simulation {
       c.powerLimit !== this.systems.electrics.powerLimit ||
       c.snag !== this.systems.snag.holder ||
       c.ships !== this.systems.shipContact.version ||
+      c.subs !== this.systems.subContact.version ||
       c.rps !== this.commands.rps
     ) {
       c = {
@@ -770,6 +778,7 @@ export class Simulation {
         powerLimit: this.systems.electrics.powerLimit,
         snag: this.systems.snag.holder,
         ships: this.systems.shipContact.version,
+        subs: this.systems.subContact.version,
         ext: this.externalForces(this.y),
       };
       this.telemetryForces = c;

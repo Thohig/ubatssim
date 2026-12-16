@@ -256,6 +256,7 @@ TL = 20·log₁₀ r + α·r + 20 dB per skikt mellan källa och mottagare      
 
 - **Pingen:** ekot från ett fartyg hörs om SE = 215 − 2·TL + TS − NL + 18 − 10 > 0, med TL mellan ubåtens djup och fartygets halva djupgående och NL ubåtens eget brus. Målstyrkan TS är 25 dB för lastfartyg och färjor, 10 för fiskebåtar och 5 för segelbåtar (APPROX [U83]). Ekon kommer från högst 12 km. Avståndet har felet 0,4 % och bäringen 1° (fasta funktioner av tiden). Mellan två pingar går minst 10 s.
 - **Radarhorisonten:** d = 4,12·(√h₁ + √h₂) km för antennhöjderna i meter (standardrefraktion, k = 4/3). Antennen sitter på radarmasten (`config/submarine.ts`, `radar`, 7,0 m utskjutning), och dess höjd över den lokala vågytan är `−Simulation.bodyPointDepth(radarHead())`. Fartygens masthöjd är 25 m (lastfartyg), 28 m (färja), 6 m (fiskebåt) och 14 m (segelbåt). Radarn visar högst 24 km. I sjö med Hs > 1,5 m döljer sjöklottret fiskebåtar inom 2,5 km. Ett svep var 3:e s ger avstånd (0,3 %) och bäring (0,5°).
+- **Andra ubåtar** (i en gemensam värld): den passiva sonaren hör dem med `subSourceLevel` (fart, djup, dieslar) och klassar dem som ubåt med 7 propellerblad (APPROX) och axelns varvtal. Pingen ger eko med målstyrkan 15 dB (10–25 dB från för till tvärs, APPROX [U83]), med bottenekots maskning. Radarn ser tornet i ytläge och masterna som är uppe (lägst 0,5 m över vattnet), och sjöklottret döljer dem nära som små båtar. En stigning från djupet håller för en ubåt nära som för ett fartyg.
 - **Radarmasten** ger motstånd i vattnet som periskopet och snorkeln (`systems/masts.ts`): en cylinder med diametern 0,4 m och Cd = 1,0.
 
 ## Skott och världen till sjöss
@@ -287,6 +288,16 @@ Förut körde ett fartyg rakt igenom ubåten och slog ett fast hål på 15 cm² 
 - **Fartygets besättning** backar med 0,3 m/s² tills fartyget ligger still, ligger still i 2 minuter och går sedan vidare (`Vessel.collided`).
 - **Manöverrummet** skakar efter energin, √(E / 5 MJ), från 0,08 för en lätt beröring till 1 (`collisionShake`).
 - Ett fartyg som kör över ubåten på periskopdjup trycker den nedåt och drar den med sig, och en lätt ubåt under ett fartyg som ligger still trycks in några centimeter och ligger an utan att studsa.
+
+## Kollision mellan ubåtar (`systems/subContact.ts`, `src/sim/world.ts`)
+
+I en gemensam värld (`SharedWorld`, se `docs/multiplayer.md`) kan ubåtarna stöta i varandra.
+
+- **Den andra ubåtens skrov** är rotationskroppen ur `hullRadius` (det yttre skrovet) och tornet som en låda. Normalen lutar med radiens lutning r′(x), så att en stöt mot fören eller aktern trycker längs ubåten också; inträngningen är (r − d)/√(1 + r′²). Tornets fot ligger inne i skrovet och har ingen yta.
+- **Kontaktkraften** är fartygskontaktens (fjäder, nära kritisk dämpare och friktion), med den andra ubåtens hastighet i punkten. Båda ubåtarna har samma massa, så styvhet och dämpning skalas med ½.
+- **Ingen impuls lämnas över:** den andra ubåten är en hel simulering, inte ett kinematiskt fartyg. Varje ubåt ser de andra frusna som de var före tidssteget (`World.frozenSub`) och känner sin egen kontaktkraft. Krafterna är lika och motriktade så när som på formerna (punkter mot en rotationskropp), alltså Newtons tredje lag tillräckligt nära för en stöt, och RK4 och determinismen håller.
+- **Skadan** räknas för varje ubåt för sig, som mot ett fartyg: E = ½·m_red·v_n² med m_red = m₁m₂/(m₁ + m₂), hålet ur `collisionHole` i avdelningen där stöten tar, och en ny stöt efter 2 s utan kontakt. En ubåt som rammar en annan i 6 knop ger 3,4–3,7 MJ och ett hål i var och en, och knuffar den ~10 m.
+- **Med en ubåt** sätts ingen kontakt alls (`subContact.obstacles` är tom och `version` står still), så räkningen är exakt som förut.
 
 ## Autopilot (src/control)
 
@@ -339,5 +350,6 @@ Assistenten ändrar inget i fysiken. Den ger samma order som spelaren kan ge, oc
 - **Batteriet** har ingen inre resistans, temperatur eller spänningskurva, och laddningen följer bara en enkel acceptanskurva. Dieslarnas bränsle tar inte slut.
 - **Akustiken** är bredbandig och utan frekvenser, riktverkan, bottenstuds eller ytkanaler. Skikten ger en fast förlust i stället för strålgång.
 - **Djuproder:** bara akterdjuproder. Ubåten har inga för- eller tornroder.
+- **Kollision mellan ubåtar:** ingen impuls lämnas över mellan ubåtarna (var och en känner sin egen kraft mot den andra frusen), och tornet är en låda utan rundning.
 - **Kollision med fartyg:** fartygen har ingen hiv, rullning eller stamp, och skrovet är ett prisma utan rundad botten. Ubåten skadar inte fartyget utom att ett litet fartyg kan sjunka.
 - **Grundstötning:** kontaktmodellen är en straffmetod. Den är avsedd för att ubåten ska stanna och vila realistiskt, inte för att beräkna skador.

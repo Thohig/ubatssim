@@ -462,6 +462,10 @@ export class Controller {
         const name = `${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)}`;
         if (e.sinks) this.addLog(`${name} tar in vatten och sjunker.`, 'info');
         else if (v?.stop) this.addLog(`${name} backar och stannar.`, 'info');
+      } else if (e.kind === 'subCollision') {
+        this.collidedWith ??= e.name;
+        this.addLog(`Kollision med ${e.name}!`, 'error', undefined, e.energy);
+        if (e.hole === 0) this.addLog('Skrovet höll. Ingen läcka.', 'info');
       } else if (e.kind === 'freed') {
         this.addLog('Trålen har släppt. Vi är loss.', 'info');
         if (this.speedBeforeSnag !== null && this.ap.speed && this.setpoints.speed === -3) this.submit({ kind: 'setSpeed', knots: Math.max(0, this.speedBeforeSnag) }, 'assist');

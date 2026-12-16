@@ -9,12 +9,17 @@
  * A new boat starts on the surface near one already there, abeam of it on
  * the same heading, in deep enough water and clear of the ships; the first
  * one at the area's first start.
+ *
+ * The players vote on the environment (area, light, sea state): a proposal
+ * stands for `VOTE.time` s, and when more than half say yes the world is
+ * built again for everyone `VOTE.delay` s later, the boats in new starts near
+ * each other, each with its crew and its settings.
  */
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import { Simulation, areaAcousticGround, areaGround, type InitialConditions } from '../sim/simulation';
 import { World } from '../sim/world';
-import { AREA_INFO, type ConditionsId } from './areas';
+import { AREA_INFO, CONDITIONS, SEA_CHOICES, type ConditionsId } from './areas';
 import { Controller } from './controller';
 import { Patrol, patrolShips } from './patrol';
 
@@ -31,6 +36,15 @@ export const SHARED = {
   subClear: 200,
 };
 
+export const VOTE = {
+  /** A proposal stands this long [s]. */
+  time: 60,
+  /** The change comes this long after the vote decided it [s], so that nobody is cut off mid-manoeuvre. */
+  delay: 10,
+  /** A player may propose again only this long after the last proposal [s]. */
+  cooldown: 300,
+};
+
 /** The sea everyone shares: the area, the sea state and the light the clock starts from. */
 export interface Environment {
   area: AreaId;
@@ -43,8 +57,32 @@ export interface Player {
   readonly id: string;
   /** The boat's name, drawn by the server ("U Sälen"). */
   readonly name: string;
-  readonly sim: Simulation;
-  readonly ctrl: Controller;
+  /** The boat and its crew: new ones when the environment changes (`SharedWorld.generation`). */
+  sim: Simulation;
+  ctrl: Controller;
+  /** When the player last proposed a change [s, world time], or −∞. */
+  proposedAt: number;
+}
+
+/** A proposal to change the environment, and the votes so far. */
+export interface Vote {
+  /** The player who proposed it. */
+  by: string;
+  env: Environment;
+  /** The players who said yes (the proposer among them) and no. */
+  yes: string[];
+  no: string[];
+  /** When it goes out without a majority [s, world time]. */
+  endsAt: number;
+  /** When the change comes, once decided [s, world time]; null while undecided. */
+  changeAt: number | null;
+}
+
+/** "Fjorden, natt, grov sjö". */
+export function environmentText(e: Environment): string {
+  const light = CONDITIONS.find((c) => c.id === e.conditions)?.title ?? e.conditions;
+  const sea = SEA_CHOICES.find((c) => c.id === e.sea)?.title ?? e.sea;
+  return `${AREA_INFO[e.area].title}, ${light.toLowerCase()}, ${sea.toLowerCase()}`;
 }
 
 /** Where a new boat starts, and the line that says so. */
@@ -54,20 +92,46 @@ export interface StartPoint {
 }
 
 export class SharedWorld {
-  readonly world: World;
-  /** The clock, the light, the new traffic and the depot ship. */
-  readonly patrol: Patrol;
+  private _world!: World;
+  private _patrol!: Patrol;
+  private _env: Environment;
   readonly players: Player[] = [];
+  /** The proposal standing, if any. */
+  vote: Vote | null = null;
+  /** Counts the changes of environment: the boats, the crews and the world are new after each. */
+  generation = 0;
 
-  constructor(readonly env: Environment) {
+  constructor(env: Environment) {
+    this._env = env;
+    this.build(env, 0);
+  }
+
+  /** The ships, the animals and the boats. */
+  get world(): World {
+    return this._world;
+  }
+
+  /** The clock, the light, the new traffic and the depot ship. */
+  get patrol(): Patrol {
+    return this._patrol;
+  }
+
+  /** The environment everyone is in. */
+  get env(): Environment {
+    return this._env;
+  }
+
+  /** A new world for an environment, at a time [s]: the area's traffic and life and the depot ship. */
+  private build(env: Environment, t: number): void {
     const { area } = env;
-    this.world = new World({ acousticGround: areaAcousticGround(area), t: 0 });
-    this.world.night = env.conditions === 'night' || env.conditions === 'dusk';
+    const world = new World({ acousticGround: areaAcousticGround(area), t });
+    world.night = env.conditions === 'night' || env.conditions === 'dusk';
     const info = AREA_INFO[area];
-    this.world.add(info.traffic);
-    this.world.add(patrolShips(area));
-    this.world.addLife(info.life ?? []);
-    this.patrol = new Patrol(this.world, (text) => this.logAll(text), area, env.conditions);
+    world.add(info.traffic);
+    world.add(patrolShips(area));
+    world.addLife(info.life ?? []);
+    this._world = world;
+    this._patrol = new Patrol(world, (text) => this.logAll(text), area, env.conditions);
   }
 
   get full(): boolean {
@@ -94,26 +158,117 @@ export class SharedWorld {
    */
   join(id: string, name: string): Player | null {
     if (this.full || this.player(id)) return null;
-    const start = this.startPoint();
-    const sim = new Simulation({ ...start.initial, area: this.env.area, sea: this.env.sea });
-    // At the world's time before the crew is made, so that its timers count from now.
-    sim.t = this.world.t;
-    const ctrl = new Controller(sim, this.world);
-    ctrl.crewTakesAll();
-    ctrl.addLog(start.text, 'info');
-    const p: Player = { id, name, sim, ctrl };
+    const { sim, ctrl } = this.boat(name, false);
+    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity };
     for (const other of this.players) other.ctrl.addLog(`${name} har kommit in i området.`, 'info');
     this.players.push(p);
     return p;
   }
 
-  /** A player leaves, and the boat with it. */
+  /** A new boat at the next start point, in the world, the crew handling everything (and expert mode as given). */
+  private boat(name: string, expert: boolean): { sim: Simulation; ctrl: Controller } {
+    const start = this.startPoint();
+    const sim = new Simulation({ ...start.initial, area: this.env.area, sea: this.env.sea });
+    // At the world's time before the crew is made, so that its timers count from now.
+    sim.t = this.world.t;
+    this.world.addSub(sim, name);
+    const ctrl = new Controller(sim, this.world);
+    ctrl.options.expert = expert;
+    ctrl.crewTakesAll();
+    ctrl.addLog(start.text, 'info');
+    return { sim, ctrl };
+  }
+
+  /** A player leaves, and the boat with it; the vote counts without them. */
   leave(id: string): void {
     const i = this.players.findIndex((p) => p.id === id);
     if (i < 0) return;
     const [p] = this.players.splice(i, 1);
     this.world.removeSub(p!.sim);
     for (const other of this.players) other.ctrl.addLog(`${p!.name} har lämnat området.`, 'info');
+    const v = this.vote;
+    if (!v) return;
+    if (this.players.length === 0) {
+      this.vote = null;
+      return;
+    }
+    v.yes = v.yes.filter((x) => x !== id);
+    v.no = v.no.filter((x) => x !== id);
+    this.count();
+  }
+
+  /**
+   * A player proposes a change of environment. Returns why not, or null: a proposal already stands, the
+   * environment is the same, or the player proposed less than `VOTE.cooldown` s ago.
+   */
+  propose(id: string, env: Environment): string | null {
+    const p = this.player(id);
+    if (!p) return 'Du är inte med i världen.';
+    if (this.vote) return 'Det finns redan ett förslag att rösta om.';
+    const e = this.env;
+    if (env.area === e.area && env.sea === e.sea && env.conditions === this.conditions) return 'Det är redan så.';
+    if (this.t - p.proposedAt < VOTE.cooldown) return `Du kan föreslå igen om ${Math.ceil((VOTE.cooldown - (this.t - p.proposedAt)) / 60)} min.`;
+    p.proposedAt = this.t;
+    this.vote = { by: id, env, yes: [id], no: [], endsAt: this.t + VOTE.time, changeAt: null };
+    this.logAll(`${p.name} föreslår ${environmentText(env)}. Rösta i menyn inom ${VOTE.time} s.`);
+    this.count();
+    return null;
+  }
+
+  /** A player's yes or no to the proposal standing (a new answer replaces the old). */
+  answer(id: string, yes: boolean): void {
+    const v = this.vote;
+    if (!v || v.changeAt !== null || !this.player(id)) return;
+    v.yes = v.yes.filter((x) => x !== id);
+    v.no = v.no.filter((x) => x !== id);
+    (yes ? v.yes : v.no).push(id);
+    this.count();
+  }
+
+  /** Decides the vote when more than half say yes, or when a majority can no longer be had. */
+  private count(): void {
+    const v = this.vote;
+    if (!v || v.changeAt !== null) return;
+    const n = this.players.length;
+    if (v.yes.length * 2 > n) {
+      v.changeAt = this.t + VOTE.delay;
+      this.logAll(`Förslaget gick igenom. Om ${VOTE.delay} s: ${environmentText(v.env)}.`);
+    } else if ((n - v.no.length) * 2 <= n) {
+      this.vote = null;
+      this.logAll('Förslaget röstades ned.');
+    }
+  }
+
+  /** The vote's time: a proposal goes out, or a decided change comes. */
+  private watchVote(): void {
+    const v = this.vote;
+    if (!v) return;
+    if (v.changeAt === null && this.t >= v.endsAt) {
+      this.vote = null;
+      this.logAll('Förslaget fick ingen majoritet.');
+    } else if (v.changeAt !== null && this.t >= v.changeAt) {
+      this.vote = null;
+      this.change(v.env);
+    }
+  }
+
+  /**
+   * Builds the world again for everyone: the new area, sea and light, the boats in new starts near each other in
+   * the order the players came, each with a fresh crew and the player's expert mode.
+   */
+  private change(env: Environment): void {
+    const t = this.t;
+    this._env = env;
+    this.build(env, t);
+    this.generation++;
+    const players = this.players.splice(0);
+    for (const p of players) {
+      const { sim, ctrl } = this.boat(p.name, p.ctrl.options.expert);
+      ctrl.addLog(`Ny miljö: ${environmentText(env)}.`, 'info');
+      p.sim = sim;
+      p.ctrl = ctrl;
+      this.players.push(p);
+    }
   }
 
   /** One time step of the whole world. Nothing moves while nobody plays. */
@@ -123,6 +278,7 @@ export class SharedWorld {
     this.world.step();
     for (const p of this.players) p.ctrl.afterStep();
     this.patrol.update();
+    this.watchVote();
   }
 
   /** Where the next boat starts: near the newest boat that has room around it, else at the area's first start. */

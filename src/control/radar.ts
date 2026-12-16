@@ -83,6 +83,22 @@ export class Radar {
       const bearing = k.bearing + R.bearingError * noise(now, key + 3);
       echoes.push({ vesselId: v.def.id, bearing: ((bearing / DEG) % 360 + 360) % 360, range });
     }
+    // The other boats in a shared world: the sail on the surface, or a mast, above the water.
+    for (const k of c.world.subContacts(c.sim)) {
+      const o = k.sim;
+      const s = o.cfg.hull.sail;
+      let top = -o.bodyPointDepth([s.position[0], 0, s.position[2] - s.height / 2]);
+      if (o.actuators.periscope > 0.5) top = Math.max(top, -o.bodyPointDepth(o.periscopeHead()));
+      if (o.actuators.snorkel > 0.5) top = Math.max(top, -o.bodyPointDepth(o.snorkelHead()));
+      if (o.actuators.radar > 0.5) top = Math.max(top, -o.bodyPointDepth(o.radarHead()));
+      if (top < R.submarineMinHeight || k.range > Math.min(R.maxRange, radarHorizon(h, top))) continue;
+      // Small in the clutter, like a fishing boat.
+      if (hs > R.clutterWave && k.range < R.clutterRange) continue;
+      const key = k.id.length * 7 + k.id.charCodeAt(k.id.length - 1);
+      const range = k.range * (1 + R.rangeError * noise(now, key));
+      const bearing = k.bearing + R.bearingError * noise(now, key + 3);
+      echoes.push({ vesselId: k.id, bearing: ((bearing / DEG) % 360 + 360) % 360, range });
+    }
     this.echoes = echoes;
     if (!this.announced) {
       this.announced = true;

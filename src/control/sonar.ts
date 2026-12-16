@@ -19,6 +19,8 @@ import { AREAS } from '../sim/config/areas';
 import { SENSORS } from '../sim/config/sensors';
 import type { WreckDef } from '../sim/config/terrain';
 import type { Creature } from '../sim/life';
+import { IDX_SHAFT } from '../sim/simulation';
+import type { SubContactInfo } from '../sim/world';
 import { bottomMask, bottomType, type BottomType } from '../sim/seabed';
 import { DT } from '../sim/simulation';
 import type { VesselKind } from '../sim/vessel';
@@ -148,6 +150,8 @@ export class Sonar {
       marks.push({ relative: wrap180(bearing - heading), excess });
     }
 
+    // The other boats in a shared world (none in a world with one boat).
+    for (const k of c.world.subContacts(c.sim)) this.hearSub(k, here, heading, marks);
     for (const k of c.world.bioContacts(c.sim)) this.hearCreature(k.creature, k.range, k.bearing, here, heading, marks);
 
     const gone = (x: SonarContact) => now - x.lastHeard > (x.bio ? BIO_LOSE_AFTER : LOSE_AFTER);
@@ -192,6 +196,19 @@ export class Sonar {
       const bearing = k.bearing + P.bearingError * Math.cos(now * 0.53 + key);
       const label = this.contacts.find((x) => x.vesselId === v.def.id)?.label ?? null;
       echoes.push({ vesselId: v.def.id, label, bearing: (((bearing * 180) / Math.PI) % 360 + 360) % 360, range });
+    }
+    for (const k of c.world.subContacts(c.sim)) {
+      if (k.range > P.range) continue;
+      const depth = Math.max(1, k.sim.y[2]!);
+      let tl = transmissionLoss(k.range, Math.max(0, k0.depth), depth, sim.water);
+      if (this.shadowed(here, [k.sim.y[0]!, k.sim.y[1]!, depth])) tl += ACOUSTICS.terrainShadowLoss;
+      const excess = P.level - 2 * tl + P.submarineStrength - noise + ACOUSTICS.subArrayGain - P.threshold - this.reverbMask(k.sim.y[0]!, k.sim.y[1]!, depth);
+      if (excess <= 0) continue;
+      const key = hash(k.id);
+      const range = k.range * (1 + P.rangeError * Math.sin(now * 0.91 + key));
+      const bearing = k.bearing + P.bearingError * Math.cos(now * 0.53 + key);
+      const label = this.contacts.find((x) => x.vesselId === k.id)?.label ?? null;
+      echoes.push({ vesselId: k.id, label, bearing: (((bearing * 180) / Math.PI) % 360 + 360) % 360, range });
     }
     // Whales and schools, and wrecks on the bottom: echoes too, which the operator has to tell from ships.
     const echoOf = (n: number, e: number, depth: number, ts: number, range: number, key: number): { range: number; bearing: number } | null => {
@@ -250,6 +267,33 @@ export class Sonar {
     this.contacts.push(contact);
     this.ctrl.addLog(again ? `Sonar: ${contact.label} hörs igen, bäring ${deg3(bearing)}.` : `Sonar: ny kontakt ${contact.label}, bäring ${deg3(bearing)}.`, 'info');
     return contact;
+  }
+
+  /** Another submarine heard (or not) by the bow array: quiet when slow and dived, loud on the diesels. */
+  private hearSub(k: SubContactInfo, here: [number, number, number], heading: number, marks: SonarSample['marks']): void {
+    const c = this.ctrl;
+    const now = c.sim.t;
+    const o = k.sim.telemetry();
+    const level = subSourceLevel({ speed: o.u, depth: o.depth, dieselRunning: o.dieselRunning });
+    const depth = Math.max(1, o.depth);
+    let tl = transmissionLoss(k.range, here[2], depth, c.sim.water);
+    if (this.shadowed(here, [k.sim.y[0]!, k.sim.y[1]!, depth])) tl += ACOUSTICS.terrainShadowLoss;
+    const excess = subSignalExcess(level, tl, this.ownNoise);
+    if (excess <= 0) return;
+    const spread = 4 / (1 + excess / 4);
+    const bearing = ((((k.bearing * 180) / Math.PI + spread * Math.sin(now * 0.37 + hash(k.id))) % 360) + 360) % 360;
+    const rpm = Math.round(Math.abs(k.sim.y[IDX_SHAFT]!) * 60);
+    const contact = this.contacts.find((x) => x.vesselId === k.id) ?? this.newContact(k.id, false, bearing, excess, now, SENSORS.submarine.blades, rpm);
+    contact.bearing = bearing;
+    contact.excess = excess;
+    contact.lastHeard = now;
+    contact.rpm = rpm;
+    if (!contact.classified && now - contact.firstHeard >= CLASSIFY_AFTER) {
+      contact.classified = 'ubåt';
+      const propeller = rpm ? `${contact.blades} blad, ${rpm} rpm` : o.dieselRunning ? 'dieslar, propellern står still' : 'svagt maskinljud';
+      c.addLog(`Sonar: ${contact.label} är troligen en ubåt (${propeller}).`, 'info');
+    }
+    marks.push({ relative: wrap180(bearing - heading), excess });
   }
 
   /** One creature heard (or not) by the bow array: a contact like a ship's, classified as biological. */
