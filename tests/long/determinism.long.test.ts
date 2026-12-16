@@ -1,8 +1,8 @@
 /**
  * The simulation is deterministic: the same start and the same orders give
- * exactly the same result (CLAUDE.md). This runs "Jagad" — a corvette that
- * hunts with active sonar and depth charges, leaks, the crew and the trim
- * assistant — with a fixed program of orders, and hashes the state.
+ * exactly the same result (CLAUDE.md). This runs "Läckan" with a freighter
+ * crossing and the Atlantic's whales — a leak, the crew, the trim assistant,
+ * the sonar and a ping — with a fixed program of orders, and hashes the state.
  *
  * - Two runs must give the same hashes. That catches Math.random(), the wall
  *   clock and anything that depends on the order of a Map or a Set filled
@@ -21,8 +21,9 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { AREA_INFO, freighter } from '../../src/control/areas';
 import type { Order } from '../../src/control/orders';
-import { SCENARIOS, ScenarioSession } from '../scenarios';
+import { SCENARIOS, ScenarioSession, type Scenario } from '../scenarios';
 
 /** FNV-1a over the bytes of the numbers and the characters of the strings. */
 function hash(values: readonly (number | string)[]): string {
@@ -51,8 +52,10 @@ function snapshot(s: ScenarioSession): string {
   const c = s.ctrl;
   const values: (number | string)[] = [s.sim.t, ...s.sim.y];
   for (const v of c.world.vessels) values.push(v.def.id, v.state.north, v.state.east, v.state.heading, v.state.speed);
-  for (const t of c.world.torpedoes) values.push(t.state.north, t.state.east, t.state.depth, t.state.phase);
-  values.push(c.sim.systems.flooding.water, c.hunter.pings);
+  for (const a of c.world.creatures) values.push(a.def.id, a.state.north, a.state.east, a.state.depth);
+  for (const k of c.sonar.contacts) values.push(k.label, k.bearing, k.excess);
+  for (const e of c.sonar.echoes) values.push(e.bearing, e.range);
+  values.push(c.sim.systems.flooding.water);
   for (const e of c.log) values.push(e.t, e.kind, e.text);
   values.push(s.runner.status, s.runner.progress.index);
   return hash(values);
@@ -60,21 +63,27 @@ function snapshot(s: ScenarioSession): string {
 
 /** Orders at fixed times [s]. */
 const PROGRAM: [number, Order][] = [
-  [1, { kind: 'setDepth', depth: 200 }],
+  [1, { kind: 'setDepth', depth: 40 }],
   [1, { kind: 'setSpeed', knots: 8 }],
   [40, { kind: 'setHeading', heading: 250 }],
   [70, { kind: 'crew', system: 'heading', crew: false }],
   [71, { kind: 'rudder', angle: 10 }],
   [90, { kind: 'setSpeed', knots: 4 }],
   [100, { kind: 'crew', system: 'heading', crew: true }],
+  [110, { kind: 'ping' }],
   [120, { kind: 'setHeading', heading: 120 }],
-  [150, { kind: 'setDepth', depth: 160 }],
+  [150, { kind: 'setDepth', depth: 80 }],
 ];
 // (in time order)
 const CHECKPOINTS = [60, 120, 180, 240];
 
 function run(): string[] {
-  const sc = SCENARIOS.find((s) => s.id === 'hunted')!;
+  const leak = SCENARIOS.find((s) => s.id === 'leak')!;
+  const sc: Scenario = {
+    ...leak,
+    traffic: [{ ...freighter('korsaren', 'M/S Korsaren', [[2500, -5000], [2500, 6000]]), speed: 7 * (1852 / 3600) }],
+    life: AREA_INFO.atlantic.life ?? [],
+  };
   const s = new ScenarioSession(sc);
   const out: string[] = [];
   let next = 0;
@@ -90,7 +99,7 @@ function run(): string[] {
 
 /** Update deliberately (see the comment at the top), per platform: `linux-x64` is what CI runs. */
 const REFERENCE: Record<string, string[]> = {
-  'darwin-arm64': ['be7b8247', '4d337eaa', '87e727f8', '3109ca19'],
+  'darwin-arm64': ['fcd2c81b', 'c8ec978b', '2eda6f40', '6f427dde'],
   'linux-x64': ['be7b8247', '4d337eaa', '87e727f8', 'b5e542d4'],
 };
 const PLATFORM = `${process.platform}-${process.arch}`;

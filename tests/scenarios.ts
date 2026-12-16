@@ -8,16 +8,12 @@
 import { ENVIRONMENT } from '../src/sim/config/environment';
 import { AREAS } from '../src/sim/config/areas';
 import { canyonAt } from '../src/sim/terrain';
-import { WEAPONS } from '../src/sim/config/weapons';
 import { Simulation, type InitialConditions, type Telemetry } from '../src/sim/simulation';
 import { Controller } from '../src/control/controller';
-import { twoLegs } from '../src/control/fireControl';
 import { CREW_NAME, CREW_SYSTEMS, type CrewLocks } from '../src/control/crew';
-import { AREA_INFO, corvette, freighter, type ConditionsId } from '../src/control/areas';
+import { AREA_INFO, freighter, type ConditionsId } from '../src/control/areas';
 import type { VesselDef } from '../src/sim/vessel';
-import type { AircraftDef } from '../src/sim/aircraft';
 import type { CreatureDef } from '../src/sim/life';
-import type { RadarStation } from '../src/control/lookouts';
 
 const G = ENVIRONMENT.g;
 const KN = 1852 / 3600;
@@ -54,12 +50,7 @@ export interface Scenario {
   traffic?: VesselDef[];
   /** Whales and fish schools (default: none). */
   life?: CreatureDef[];
-  /** Patrol aircraft and coastal radar stations (default: none). */
-  aircraft?: AircraftDef[];
-  stations?: RadarStation[];
-  /** The scenario fails when a patrol vessel finds the boat (sonar.ts). */
-  failWhenDetected?: boolean;
-  /** Called once after the traffic is added (e.g. a corvette already hunting). */
+  /** Called once after the traffic is added. */
   setup?: (c: Controller) => void;
 }
 
@@ -98,64 +89,15 @@ const ASTERN_START: [number, number] = [0, -3000];
 const ASTERN_BUOY: [number, number] = [-450, -3000];
 /** Most the heading may differ from north in "Back" [deg]. */
 const ASTERN_MAX_YAW = 45;
-/** "Övningsskott": a slow target ship crossing 3 km ahead, east-bound. */
-const PRACTICE_TARGET: VesselDef = { ...freighter('ovning', 'målfartyget Övning', [[3000, -4000], [3000, 7000]]), speed: 6 * KN };
-/** "Nattanfall": a freighter 6 km off, west-bound across the bow. */
-const NIGHT_TARGET: VesselDef = { ...freighter('nordstjarnan', 'M/S Nordstjärnan', [[6000, 5000], [6000, -9000]]), speed: 9 * KN };
-/** "Jagad": a corvette already hunting, 1.5 km north. */
-const HUNTER = corvette('jagaren', 'korvetten Jägaren', [[1500, 0], [1500, 4000]]);
-/** "Konvojen": a freighter with a corvette escorting on its seaward side, both west-bound. */
-const CONVOY_SHIP: VesselDef = { ...freighter('lastaren', 'M/S Lastaren', [[4000, 4000], [4000, -12000]]), speed: 8 * KN };
-const ESCORT = corvette('eskorten', 'korvetten Eskort', [[4800, 4000], [4800, -12000]], 8);
-/** A corvette is shaken off when it is back on patrol and has lost the boat, or has no depth charges left, or is sunk. */
-const shaken = (c: Controller, id: string) =>
-  sunk(c, id) || (c.hunter.state(id) === 'patrol' && ((c.sonar.awareness[id] ?? 0) < 0.5 || c.hunter.spent(id)));
-const sunk = (c: Controller, id: string): boolean => c.world.vessels.find((v) => v.def.id === id)?.state.sinking === true;
-const lookoutUp = (t: Telemetry) => t.periscope > 0.99 && t.periscopeHeadDepth < 0;
-
-/** "Smyg förbi": the corvette shuttles east–west across the way to the buoy. */
 /** "Sväva": most speed through the water [m/s] (1 knot). */
 const HOVER_FAIL_SPEED = 1 * KN;
-const STEALTH_BUOY: [number, number] = [2500, 0];
-const STEALTH_CORVETTE = corvette('vaktaren', 'korvetten Väktaren', [[1300, -3000], [1300, 3000]]);
 /** The freighter in "Fartyget": northbound west of the boat. */
 const RECCE_SHIP = freighter('skagerack', 'M/S Skagerack', [[-2500, -1500], [6000, -1500]]);
-/** "Radar i dimman": a freighter 6 km north going west, and a corvette patrolling 9 km to the east. */
-const FOG_SHIP: VesselDef = { ...freighter('dimman', 'M/S Dimman', [[6000, 3000], [6000, -12000]]), speed: 8 * KN };
-const FOG_CORVETTE = corvette('lyssnaren', 'korvetten Lyssnaren', [[0, 9000], [8000, 9000]]);
-/** "Ekot": a freighter 4,5 km off to the north-west going east, and a corvette 11 km south that hears pings. */
-const ECHO_SHIP: VesselDef = { ...freighter('ekot', 'M/S Ekot', [[3500, -3000], [3500, 9000]]), speed: 7 * KN };
-const ECHO_CORVETTE = corvette('hornet', 'korvetten Hornet', [[-11000, -3000], [-11000, 3000]]);
-/** "Klart för eld": two target ships in line, 3,5 km north, east-bound. */
-const FIRE_SHIP_A: VesselDef = { ...freighter('mal-a', 'målfartyget Alfa', [[3500, -3000], [3500, 9000]]), speed: 5 * KN };
-const FIRE_SHIP_B: VesselDef = { ...freighter('mal-b', 'målfartyget Bravo', [[3500, -4500], [3500, 9000]]), speed: 5 * KN };
-/** "Två jägare": one corvette already hunting 1,5 km north, its partner patrolling 5 km east; they hunt together. */
-const PAIR_A: VesselDef = { ...corvette('falken', 'korvetten Falken', [[1500, 0], [1500, 4000]]), group: 'paret' };
-const PAIR_B: VesselDef = { ...corvette('hoken', 'korvetten Höken', [[0, 5000], [4000, 5000]]), group: 'paret' };
-/** "Stora konvojen": three freighters west-bound in line abreast, with an escort; hit one and the others zigzag. */
-const BIG_CONVOY: VesselDef[] = [
-  { ...freighter('ettan', 'M/S Ettan', [[3500, 3000], [3500, -14000]]), speed: 7 * KN, group: 'konvojen' },
-  { ...freighter('tvaan', 'M/S Tvåan', [[4300, 3200], [4300, -14000]]), speed: 7 * KN, group: 'konvojen' },
-  { ...freighter('trean', 'M/S Trean', [[5100, 3000], [5100, -14000]]), speed: 7 * KN, group: 'konvojen' },
-];
-const BIG_ESCORT: VesselDef = { ...corvette('vakten', 'korvetten Vakten', [[5900, 3400], [5900, -14000]], 7), group: 'konvojen' };
-/** "Lockmålet": a corvette already hunting, 1,2 km north. */
-const DECOY_HUNTER = corvette('spejaren', 'korvetten Spejaren', [[1200, 0], [1200, 4000]]);
-const ready = (c: Controller) => c.fire.tubes.filter((x) => x.loaded && x.flooded && x.open && x.plan.length === 0).length;
-const good = (c: Controller, id: string) => {
-  const t = c.fire.targets.find((x) => x.vesselId === id);
-  return t?.solution?.quality === 'bra';
-};
-
 /** "Kanjonen": the canyon's centre where the boat starts and where the buoy is (sim/terrain.ts). */
 const CANYON_START = 800;
 const CANYON_END = 4200;
 const SHELF_TERRAIN = AREAS.shelf.terrain;
 const canyonCentre = (east: number): [number, number] => [canyonAt(east, SHELF_TERRAIN.params)!.centre, east];
-/** Two corvettes pinging as they patrol the shelf on either side of the canyon (a sonar barrier). */
-const EGG_A: VesselDef = { ...corvette('eggen', 'korvetten Eggen', [[-650, 1400], [-650, 4600]], 6), group: 'sockeln', activeSonar: true };
-const EGG_B: VesselDef = { ...corvette('banken', 'korvetten Banken', [[750, 4600], [750, 1400]], 6), group: 'sockeln', activeSonar: true };
-
 export const SCENARIOS: Scenario[] = [
   {
     id: 'first-dive',
@@ -446,280 +388,6 @@ export const SCENARIOS: Scenario[] = [
     timeLimit: 2400,
   },
   {
-    id: 'stealth',
-    title: 'Smyg förbi',
-    description: 'En korvett patrullerar fram och tillbaka mellan dig och bojen 2,5 km norrut. Lyssna efter den på sonaren, gå under språngskiktet och smyg fram till bojen utan att bli upptäckt.',
-    initial: { area: 'atlantic', depth: 40, speed: 4 * KN, neutral: true, heading: 0 },
-    waypoint: STEALTH_BUOY,
-    traffic: [STEALTH_CORVETTE],
-    failWhenDetected: true,
-    objectives: [
-      {
-        text: 'Hör korvetten på sonaren',
-        check: (_t, c) => c.sonar.contacts.some((x) => x.vesselId === STEALTH_CORVETTE.id && x.classified !== null),
-      },
-      {
-        text: 'Gå djupare än 150 m, under språngskiktet',
-        check: (t) => t.depth > 150,
-      },
-      {
-        text: 'Nå bojen 2,5 km norrut utan att bli upptäckt',
-        check: (t) => waypointInfo(t, STEALTH_BUOY).distance < 120,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : null),
-    timeLimit: 2700,
-  },
-  {
-    id: 'practice-shot',
-    title: 'Övningsskott',
-    description: 'Ett målfartyg går österut 3 km norr om dig i 6 knop. Hissa periskopet, markera målet, mät avståndet och skjut. Följ torpeden på sjökortet.',
-    initial: { area: 'atlantic', depth: 13, speed: 3 * KN, neutral: true, heading: 0 },
-    traffic: [PRACTICE_TARGET],
-    objectives: [
-      {
-        text: 'Hissa periskopet',
-        check: (t) => lookoutUp(t),
-      },
-      {
-        text: 'Markera målfartyget',
-        check: (_t, c) => c.fire.target?.vesselId === PRACTICE_TARGET.id,
-      },
-      {
-        text: 'Få en lösning som är ok eller bra',
-        check: (_t, c) => c.fire.target?.solution?.quality === 'ok' || c.fire.target?.solution?.quality === 'bra',
-      },
-      {
-        text: 'Skjut och träffa',
-        check: (_t, c) => sunk(c, PRACTICE_TARGET.id),
-      },
-    ],
-    timeLimit: 1500,
-  },
-  {
-    id: 'night-attack',
-    title: 'Nattanfall',
-    description: 'Natt. Ett lastfartyg går västerut 6 km norr om dig, och periskopet ser inget i mörkret. Gör sonarkontakten till mål, byt kurs så att eldledningen får avstånd ur bäringarna, och skjut.',
-    conditions: 'night',
-    initial: { area: 'atlantic', depth: 40, speed: 5 * KN, neutral: true, heading: 0 },
-    traffic: [NIGHT_TARGET],
-    objectives: [
-      {
-        text: 'Gör sonarkontakten till mål',
-        check: (_t, c) => c.fire.target?.vesselId === NIGHT_TARGET.id,
-      },
-      {
-        text: 'Få en lösning ur två ben',
-        // Bearings alone over one change of course give the range only roughly ("ok" was an artefact of a fit
-        // that put the target on the boat's own track); two legs are the analysis done.
-        check: (_t, c) => {
-          const t = c.fire.target;
-          return !!t?.solution && (t.solution.quality !== 'dålig' || twoLegs(t.obs));
-        },
-      },
-      {
-        text: 'Skjut och träffa',
-        check: (_t, c) => sunk(c, NIGHT_TARGET.id),
-      },
-    ],
-    failure: (t) => (t.depth < 8 ? 'Ubåten bröt ytan och syntes i fartygets lanternor.' : null),
-    timeLimit: 2700,
-  },
-  {
-    id: 'hunted',
-    title: 'Jagad',
-    description: 'En korvett har hittat dig och går in för anfall. Gå djupt, under språngskiktet, sakta och tyst, och byt kurs. Klara dig tills den tappar dig eller har slut på sjunkbomber. Sjunkbomberna ger läckor.',
-    initial: { area: 'atlantic', depth: 60, speed: 4 * KN, neutral: true, heading: 180 * DEG },
-    traffic: [HUNTER],
-    setup: (c) => {
-      c.sonar.alert(HUNTER.id, 0.9);
-    },
-    objectives: [
-      {
-        text: 'Gå djupare än 150 m',
-        check: (t) => t.depth > 150,
-      },
-      {
-        text: 'Skaka av dig korvetten',
-        check: (_t, c) => shaken(c, HUNTER.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : null),
-    timeLimit: 1500,
-  },
-  {
-    id: 'convoy',
-    title: 'Konvojen',
-    description: 'Ett lastfartyg går västerut med en korvett som eskort på havssidan. Sänk lastfartyget och ta dig undan eskorten.',
-    initial: { area: 'atlantic', depth: 13, speed: 3 * KN, neutral: true, heading: 0 },
-    traffic: [CONVOY_SHIP, ESCORT],
-    objectives: [
-      {
-        text: 'Sänk M/S Lastaren',
-        check: (_t, c) => sunk(c, CONVOY_SHIP.id),
-      },
-      {
-        text: 'Ta dig undan eskorten',
-        check: (_t, c) => shaken(c, ESCORT.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : t.depth < 8 ? 'Ubåten bröt ytan och upptäcktes av eskorten.' : null),
-    timeLimit: 3000,
-  },
-  {
-    id: 'decoy',
-    title: 'Lockmålet',
-    description: 'En korvett jagar dig på nära håll. Skjut ut ett lockmål som låter som ubåten, smyg åt ett annat håll och låt korvetten jaga lockmålet tills den tappar bort dig.',
-    initial: { area: 'atlantic', depth: 60, speed: 4 * KN, neutral: true, heading: 180 * DEG },
-    traffic: [DECOY_HUNTER],
-    setup: (c) => {
-      c.sonar.alert(DECOY_HUNTER.id, 0.9);
-    },
-    objectives: [
-      {
-        text: 'Skjut ut ett lockmål',
-        check: (_t, c) => c.decoys < WEAPONS.decoy.count,
-      },
-      {
-        text: 'Skaka av dig korvetten',
-        check: (_t, c) => shaken(c, DECOY_HUNTER.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : null),
-    timeLimit: 1800,
-  },
-  {
-    id: 'hunting-pair',
-    title: 'Två jägare',
-    description: 'Två korvetter jagar tillsammans: den ena lyssnar och pingar på avstånd medan den andra går in och fäller. Gå djupt under skiktet, sakta och tyst, och skaka av dig båda.',
-    initial: { area: 'atlantic', depth: 60, speed: 4 * KN, neutral: true, heading: 180 * DEG },
-    traffic: [PAIR_A, PAIR_B],
-    setup: (c) => {
-      c.sonar.alert(PAIR_A.id, 0.9);
-    },
-    objectives: [
-      {
-        text: 'Gå djupare än 150 m',
-        check: (t) => t.depth > 150,
-      },
-      {
-        text: 'Skaka av dig båda korvetterna',
-        check: (_t, c) => shaken(c, PAIR_A.id) && shaken(c, PAIR_B.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : null),
-    timeLimit: 2400,
-  },
-  {
-    id: 'big-convoy',
-    title: 'Stora konvojen',
-    description: 'Tre lastfartyg går västerut med en korvett som eskort. Sänk ett av dem. Då ökar de andra farten och sicksackar, och eskorten söker efter dig. Ta dig undan.',
-    initial: { area: 'atlantic', depth: 13, speed: 3 * KN, neutral: true, heading: 0 },
-    traffic: [...BIG_CONVOY, BIG_ESCORT],
-    objectives: [
-      {
-        text: 'Sänk ett lastfartyg',
-        check: (_t, c) => BIG_CONVOY.some((v) => sunk(c, v.id)),
-      },
-      {
-        text: 'Ta dig undan eskorten',
-        check: (_t, c) => shaken(c, BIG_ESCORT.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : t.depth < 8 ? 'Ubåten bröt ytan och upptäcktes av eskorten.' : null),
-    timeLimit: 3000,
-  },
-  {
-    id: 'radar-fog',
-    title: 'Radar i dimman',
-    description: 'Tät dimma på periskopdjup. Ett lastfartyg hörs norrut, men periskopet ser inget. Hissa radarmasten, ta en bra lösning med några svep och gå tyst igen. En korvett patrullerar i öster, och dess radarvarnare hör din radar långt bort.',
-    conditions: 'fog',
-    initial: { area: 'atlantic', depth: 13, speed: 4 * KN, neutral: true, heading: 0 },
-    traffic: [FOG_SHIP, FOG_CORVETTE],
-    failWhenDetected: true,
-    objectives: [
-      {
-        text: 'Gör lastfartyget till mål',
-        check: (_t, c) => c.fire.target?.vesselId === FOG_SHIP.id,
-      },
-      {
-        text: 'Hissa radarmasten',
-        check: (t) => t.radar > 0.99 && t.radarHeadDepth < 0,
-      },
-      {
-        text: 'Få en bra lösning med radarn',
-        check: (_t, c) => good(c, FOG_SHIP.id),
-      },
-      {
-        text: 'Radarn tyst och masten nere',
-        check: (t, c) => !c.radar.transmitting && t.radar < 0.01,
-        holdSeconds: 5,
-      },
-    ],
-    timeLimit: 900,
-  },
-  {
-    id: 'echo',
-    title: 'Ekot',
-    description: 'Ett lastfartyg går österut några kilometer norr om dig. Sonaren ger bara bäringen. En enda ping ger avståndet direkt, men hörs långt: en korvett i söder kommer. Sänk fartyget och ta dig undan.',
-    initial: { area: 'atlantic', depth: 40, speed: 4 * KN, neutral: true, heading: 0 },
-    traffic: [ECHO_SHIP, ECHO_CORVETTE],
-    objectives: [
-      {
-        text: 'Gör sonarkontakten till mål',
-        check: (_t, c) => c.fire.target?.vesselId === ECHO_SHIP.id,
-      },
-      {
-        text: 'Pinga och få en bra lösning',
-        // Sunk from bearings alone (or with a ping on the way) is past this too: it stayed here for good.
-        check: (_t, c) => (c.sonar.pings > 0 && good(c, ECHO_SHIP.id)) || sunk(c, ECHO_SHIP.id),
-      },
-      {
-        text: 'Skjut och träffa',
-        check: (_t, c) => sunk(c, ECHO_SHIP.id),
-      },
-      {
-        text: 'Ta dig undan korvetten',
-        check: (_t, c) => shaken(c, ECHO_CORVETTE.id),
-        holdSeconds: 30,
-      },
-    ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : null),
-    timeLimit: 3000,
-  },
-  {
-    id: 'tubes',
-    title: 'Klart för eld',
-    description: 'Två målfartyg går österut 3,5 km norr om dig. Här sköter du torpedrummet själv: gör tuberna klara, sänk båda fartygen och ladda om.',
-    initial: { area: 'atlantic', depth: 13, speed: 3 * KN, neutral: true, heading: 0 },
-    traffic: [FIRE_SHIP_A, FIRE_SHIP_B],
-    locks: { torpedoRoom: false },
-    objectives: [
-      {
-        text: 'Gör två tuber klara',
-        check: (_t, c) => ready(c) >= 2,
-      },
-      {
-        text: 'Sänk målfartyget Alfa',
-        check: (_t, c) => sunk(c, FIRE_SHIP_A.id),
-      },
-      {
-        text: 'Sänk målfartyget Bravo',
-        check: (_t, c) => sunk(c, FIRE_SHIP_B.id),
-      },
-      {
-        text: 'Ladda om två tuber',
-        check: (_t, c) => c.fire.tubes.every((x) => x.loaded),
-      },
-    ],
-    timeLimit: 1800,
-  },
-  {
     id: 'leak',
     title: 'Läckan',
     description: 'En rörgenomföring i maskinrummet har sprungit läck på 120 m. Gå upp så att länspumpen hinner med, medan besättningen tätar läckan, och länsa maskinrummet. Krossdjupet är 300 m.',
@@ -741,18 +409,16 @@ export const SCENARIOS: Scenario[] = [
     id: 'canyon',
     title: 'Kanjonen',
     description:
-      'Eggakanten. Två korvetter patrullerar sockeln på var sin sida om en undervattenskanjon och pingar med aktiv sonar. Ta dig genom kanjonen upp till bojen vid dess början. Nere i kanjonen skyddar väggarna dig mot pingarna; uppe på sockeln hittar de dig.',
+      'Eggakanten. Ta dig neddykt genom en undervattenskanjon upp till bojen vid dess början. Väggarna är branta och kanjonen slingrar sig: håll dig nere i den.',
     initial: { area: 'shelf', north: canyonCentre(CANYON_START)[0], east: CANYON_START, depth: 220, speed: 5 * KN, neutral: true, heading: 90 * DEG },
-    traffic: [EGG_A, EGG_B],
     waypoint: canyonCentre(CANYON_END),
-    failWhenDetected: true,
     objectives: [
       {
         text: 'Följ kanjonen till bojen',
         check: (t) => waypointInfo(t, canyonCentre(CANYON_END)).distance < 250,
       },
     ],
-    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : t.depth < 8 ? 'Ubåten bröt ytan och syntes från korvetterna.' : null),
+    failure: (t) => (t.depth > 300 ? 'Ubåten nådde krossdjupet 300 m.' : t.depth < 8 ? 'Ubåten bröt ytan.' : null),
     timeLimit: 2400,
   },
 ];
@@ -788,8 +454,6 @@ export class ScenarioRunner {
     ctrl.world.night = scenario.conditions === 'night' || scenario.conditions === 'dusk';
     ctrl.world.add(scenario.traffic ?? []);
     ctrl.world.addLife(scenario.life ?? []);
-    ctrl.world.addAircraft(scenario.aircraft ?? []);
-    ctrl.lookouts.stations = scenario.stations ?? [];
     scenario.setup?.(ctrl);
   }
 
@@ -823,7 +487,6 @@ export class ScenarioRunner {
       (c.collidedWith ? `Ubåten kolliderade med ${c.collidedWith}.` : null) ??
       (t.hullCollapsed ? 'Skrovet kollapsade under krossdjupet.' : null) ??
       (c.sim.systems.flooding.water > FLOODED ? 'Ubåten tog in för mycket vatten och sjönk.' : null) ??
-      (this.scenario.failWhenDetected && c.sonar.detectedBy ? `Ubåten upptäcktes av ${c.sonar.detectedBy}.` : null) ??
       this.scenario.failure?.(t, c) ??
       null;
     if (fail || (this.scenario.timeLimit !== undefined && t.t > this.scenario.timeLimit)) {

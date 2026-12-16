@@ -1,41 +1,23 @@
 /**
- * The passive sonar and being found. Once a second (deterministic, no
- * randomness):
- *
- *  - every vessel whose noise reaches the bow array with a signal excess
- *    above zero is a contact (S1, S2 …) with a measured true bearing; the
- *    bearing error shrinks with the excess. After `CLASSIFY_AFTER` seconds the
- *    sonar operator classifies it by its propeller (blades, rpm). A contact
- *    not heard for `LOSE_AFTER` seconds is lost.
- *  - every patrol vessel listens with its hull sonar and looks with its
- *    lookouts and radar: its awareness of the submarine grows with the
- *    signal excess and with a raised periscope or snorkel or a surfaced boat
- *    within sight, and decays slowly otherwise. At 1 the submarine is found.
- *
- *  - the boat's radar on the air adds to a corvette's awareness within reach
- *    of its radar warning receiver (radar.ts).
+ * The passive sonar. Once a second (deterministic, no randomness), every
+ * vessel whose noise reaches the bow array with a signal excess above zero
+ * is a contact (S1, S2 …) with a measured true bearing; the bearing error
+ * shrinks with the excess. After `CLASSIFY_AFTER` seconds the sonar operator
+ * classifies it by its propeller (blades, rpm). A contact not heard for
+ * `LOSE_AFTER` seconds is lost.
  *
  * The active sonar (`ping`): one ping gives an echo, a range and a bearing,
  * from every vessel whose echo excess (SL − 2·TL + TS − NL + AG − DT) is
- * above zero, and a marked target gets them as an observation. Every
- * corvette within hearing of the ping knows roughly where the boat is
- * (hunter.ts, `heard`).
+ * above zero.
  *
  * The levels come from the sonar equation in src/sim/acoustics.ts.
  */
 import { terrainBlocks } from '../sim/seabed';
-import {
-  patrolSignalExcess,
-  subReceiverNoise,
-  subSignalExcess,
-  subSourceLevel,
-  transmissionLoss,
-  vesselSourceLevel,
-} from '../sim/acoustics';
+import { subReceiverNoise, subSignalExcess, subSourceLevel, transmissionLoss, vesselSourceLevel } from '../sim/acoustics';
 import { ACOUSTICS } from '../sim/config/acoustics';
 import { AREAS } from '../sim/config/areas';
+import { SENSORS } from '../sim/config/sensors';
 import type { WreckDef } from '../sim/config/terrain';
-import { WEAPONS } from '../sim/config/weapons';
 import type { Creature } from '../sim/life';
 import { bottomMask, bottomType, type BottomType } from '../sim/seabed';
 import { DT } from '../sim/simulation';
@@ -55,22 +37,7 @@ export const BIO_LOSE_AFTER = 320;
 export const REMEMBER = 1800;
 /** Seconds of waterfall history kept. */
 export const HISTORY = 180;
-/** A patrol vessel's sonar sits this deep [m]. */
-const PATROL_SONAR_DEPTH = 5;
-/** Awareness gained per second per dB of signal excess (and at zero excess), and lost per second when nothing gives the boat away. */
-const AWARE_RATE = 0.04;
-const AWARE_DECAY = 0.005;
-/** Awareness gained per second while a mast or the hull shows within sight. */
-const SIGHT_RATE = { periscope: 0.03, snorkel: 0.06, surfaced: 0.08, bubble: 0.08 } as const;
-/**
- * A sighting is surer close by: the rate falls linearly to nothing at the sight range. A surfaced boat used to
- * be suspected in 2 s at 6 km (0,3 per second to 12 km), before a dive at the start of a game could begin.
- */
-const sighted = (rate: number, range: number, sight: number): number => rate * Math.max(0, 1 - range / sight);
-/** Air vented from the main ballast shallower than this [m] comes up as a big bubble on the surface. */
-export const BUBBLE_DEPTH = 30;
-
-export const CLASS_NAME: Record<VesselKind, string> = { freighter: 'lastfartyg', ferry: 'färja', fishing: 'fiskebåt', patrol: 'örlogsfartyg', sail: 'segelbåt' };
+export const CLASS_NAME: Record<VesselKind, string> = { freighter: 'lastfartyg', ferry: 'färja', fishing: 'fiskebåt', sail: 'segelbåt' };
 
 /** What the sonar operator calls a creature once classified. */
 export const BIO_NAME = { clicks: 'kaskelot', song: 'knölval', pulse: 'vikval', whistle: 'späckhuggare', frt: 'sillstim' } as const;
@@ -87,7 +54,7 @@ export interface SonarContact {
   label: string;
   /** The vessel's id, or a creature's (`bio`). */
   vesselId: string;
-  /** A whale or a fish school, not a ship (it cannot be a target). */
+  /** A whale or a fish school, not a ship. */
   bio?: boolean;
   /** Measured true bearing [deg, 0–360). */
   bearing: number;
@@ -132,14 +99,6 @@ export class Sonar {
   lastPing = -Infinity;
   pings = 0;
   history: SonarSample[] = [];
-  /** Each patrol vessel's awareness of the submarine 0…1, by vessel id. */
-  readonly awareness: Record<string, number> = {};
-  /** The vessel that found the submarine (name), or null. */
-  detectedBy: string | null = null;
-  /** Patrol vessels that heard or saw the boat in the last update, by id (the hunt uses it). */
-  readonly noticed: Record<string, boolean> = {};
-  /** Where each patrol vessel heard "the boat" in the last update: a decoy's position [north, east] when it was louder, else null (the boat). */
-  readonly heardFrom: Record<string, [number, number] | null> = {};
   /** The submarine's own radiated noise and the noise at its hydrophones [dB] (last update). */
   ownLevel = 0;
   ownNoise = 0;
@@ -147,14 +106,8 @@ export class Sonar {
   private nextLabel = 1;
   /** Lost contacts by vessel or creature id: label, classification and when lost. */
   private readonly lost = new Map<string, { label: string; classified: string | null; at: number }>();
-  private warned = new Set<string>();
 
   constructor(private readonly ctrl: Controller) {}
-
-  /** The highest awareness of any patrol vessel 0…1 (0 with none about). */
-  get risk(): number {
-    return Math.max(0, ...Object.values(this.awareness));
-  }
 
   /** Call once per simulation step; works once a second. */
   update(): void {
@@ -176,9 +129,6 @@ export class Sonar {
       // A ship's propeller and hull sit a few metres down.
       if (this.shadowed(here, [v.state.north, v.state.east, Math.max(1, v.def.draft / 2)])) tl += ACOUSTICS.terrainShadowLoss;
       const excess = subSignalExcess(vesselSourceLevel(v.def, v.state.speed), tl, this.ownNoise);
-
-      // The patrol vessels listen and look for the submarine.
-      if (v.def.kind === 'patrol') this.watch(v.def.id, v.def.name, k.range, t, v.state.speed, [v.state.north, v.state.east]);
 
       if (excess <= 0) continue;
       const truth = (k.bearing * 180) / Math.PI;
@@ -210,62 +160,19 @@ export class Sonar {
     if (this.history.length > HISTORY) this.history.shift();
   }
 
-  /** One patrol vessel's sonar, lookouts and radar. */
-  private watch(id: string, name: string, range: number, t: ReturnType<Controller['sim']['telemetry']>, speed: number, at: [number, number]): void {
-    const c = this.ctrl;
-    let tl = transmissionLoss(range, Math.max(0, t.depth), PATROL_SONAR_DEPTH, c.sim.water);
-    if (this.shadowed([c.sim.y[0]!, c.sim.y[1]!, Math.max(0, t.depth)], [at[0], at[1], PATROL_SONAR_DEPTH])) tl += ACOUSTICS.terrainShadowLoss;
-    let excess = patrolSignalExcess(this.ownLevel, tl, speed);
-    // A decoy heard better than the boat is taken for the boat.
-    let from: [number, number] | null = null;
-    for (const d of c.world.decoys) {
-      const r = Math.hypot(d.north - at[0], d.east - at[1]);
-      const e = patrolSignalExcess(WEAPONS.decoy.level, transmissionLoss(r, d.depth, PATROL_SONAR_DEPTH, c.sim.water), speed);
-      if (e > excess) {
-        excess = e;
-        from = [d.north, d.east];
-      }
-    }
-    this.heardFrom[id] = from;
-    let rate = excess > 0 ? AWARE_RATE * (1 + excess / 5) : 0;
-    const A = ACOUSTICS;
-    if (t.periscope > 0.99 && t.periscopeHeadDepth < 0 && range < A.sightPeriscope) rate += sighted(SIGHT_RATE.periscope, range, A.sightPeriscope);
-    if (t.snorkel > 0.99 && t.snorkelHeadDepth < 0 && range < A.sightSnorkel) rate += sighted(SIGHT_RATE.snorkel, range, A.sightSnorkel);
-    if (t.bridgeDeckDepth < 0 && range < A.sightSurfaced) rate += sighted(SIGHT_RATE.surfaced, range, A.sightSurfaced);
-    if (this.venting(t) && range < A.sightPeriscope) rate += sighted(SIGHT_RATE.bubble, range, A.sightPeriscope);
-    if (c.radar.heardAt(range)) rate += WEAPONS.radar.esmAware;
-    this.noticed[id] = rate > 0;
-    const before = this.awareness[id] ?? 0;
-    const now = Math.min(1, Math.max(0, before + (rate > 0 ? rate : -AWARE_DECAY)));
-    this.awareness[id] = now;
-    if (now >= 0.5 && !this.warned.has(id)) {
-      this.warned.add(id);
-      // Already searching for or attacking the boat: "may have heard something" came right after "går in för anfall".
-      const hunting = c.hunter.state(id) === 'search' || c.hunter.state(id) === 'attack';
-      if (!hunting) c.addLog(`Varning: ${name} kan ha hört eller sett något. Gå djupare och saktare, och sänk masterna.`, 'error');
-    } else if (now < 0.3) this.warned.delete(id);
-    if (now >= 1) this.found(name);
-  }
-
-  /** Air coming out of open vents shallow enough to show as a bubble on the surface. */
-  venting(t: ReturnType<Controller['sim']['telemetry']>): boolean {
-    return t.depth > 0 && t.depth < BUBBLE_DEPTH && t.tanks.some((x) => x.kind === 'mainBallast' && x.ventOpen && x.fill < 0.98);
-  }
-
   /** Seconds until the sonar may ping again (0 = now). */
   pingWait(): number {
-    return Math.max(0, WEAPONS.ping.interval - (this.ctrl.sim.t - this.lastPing));
+    return Math.max(0, SENSORS.ping.interval - (this.ctrl.sim.t - this.lastPing));
   }
 
   /**
-   * One active ping: echoes with range and bearing from the vessels within
-   * reach, as observations of marked targets, and a sound every corvette
-   * within hearing hears. Logs what came back.
+   * One active ping: echoes with range and bearing from the vessels, the
+   * animals and the wrecks within reach. Logs what came back.
    */
   ping(): void {
     const c = this.ctrl;
     const sim = c.sim;
-    const P = WEAPONS.ping;
+    const P = SENSORS.ping;
     const now = sim.t;
     this.lastPing = now;
     this.pings++;
@@ -285,8 +192,6 @@ export class Sonar {
       const bearing = k.bearing + P.bearingError * Math.cos(now * 0.53 + key);
       const label = this.contacts.find((x) => x.vesselId === v.def.id)?.label ?? null;
       echoes.push({ vesselId: v.def.id, label, bearing: (((bearing * 180) / Math.PI) % 360 + 360) % 360, range });
-      const t = c.fire.targets.find((x) => x.vesselId === v.def.id);
-      if (t) c.fire.observe(t, { bearing, sigma: P.bearingError, range, rangeError: P.rangeError });
     }
     // Whales and schools, and wrecks on the bottom: echoes too, which the operator has to tell from ships.
     const echoOf = (n: number, e: number, depth: number, ts: number, range: number, key: number): { range: number; bearing: number } | null => {
@@ -311,7 +216,7 @@ export class Sonar {
     for (const w of areaWrecks(c)) {
       const top = sim.acousticGround(w.at[0], w.at[1]) - w.height;
       const range = Math.hypot(w.at[0] - here[0], w.at[1] - here[1]);
-      const e = echoOf(w.at[0], w.at[1], top, WEAPONS.ping.wreckStrength, range, w.name.length * 5);
+      const e = echoOf(w.at[0], w.at[1], top, P.wreckStrength, range, w.name.length * 5);
       if (e) echoes.push({ vesselId: '', label: null, what: 'vrak?', ...e });
     }
     echoes.sort((a, b) => a.range - b.range);
@@ -323,7 +228,6 @@ export class Sonar {
     c.afterAck.push(echoes.length ? `Sonar: ${echoes.length === 1 ? 'ett eko' : `${echoes.length} ekon`}: ${text}.` : 'Sonar: inget eko.');
     const layer = this.scatteringLayer();
     if (layer !== null) c.afterAck.push(`Sonar: diffust eko från spridningsskiktet på ${Math.round(layer)} m.`);
-    c.hunter.heard(P.level, 0.6, 0.9, true);
   }
 
   /** A new contact, or a lost one heard again (its old label and classification). */
@@ -404,23 +308,6 @@ export class Sonar {
     const sim = this.ctrl.sim;
     if (sim.acousticGround(sim.y[0]!, sim.y[1]!) < ACOUSTICS.dslMinWater) return null;
     return this.ctrl.world.night ? ACOUSTICS.dslNight : ACOUSTICS.dslDay;
-  }
-
-  /** A patrol vessel has found the boat (by listening, looking or its active sonar). */
-  found(name: string): void {
-    if (this.detectedBy !== null) return;
-    this.detectedBy = name;
-    this.ctrl.addLog(`${name[0]!.toUpperCase()}${name.slice(1)} har upptäckt ubåten!`, 'error');
-  }
-
-  /** Sets a patrol vessel's awareness down to at most `value` (it has given up). */
-  calm(id: string, value: number): void {
-    this.awareness[id] = Math.min(this.awareness[id] ?? 0, value);
-  }
-
-  /** Raises a patrol vessel's awareness (e.g. it heard a torpedo launch). */
-  alert(id: string, amount: number): void {
-    this.awareness[id] = Math.min(1, (this.awareness[id] ?? 0) + amount);
   }
 }
 

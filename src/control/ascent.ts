@@ -11,7 +11,7 @@
  *            (clearing the baffles);
  *  - hold:   a strong contact (a ship close by): stay at `LEVEL_DEPTH` and
  *            say so; a new depth order goes on up;
- *  - final:  the last part at `finalSpeed` (6 knots, 4 when a corvette hunts),
+ *  - final:  the last part at `finalSpeed` (6 knots),
  *            then the player's speed again.
  *            For the surface the main ballast is blown at 15 m as before.
  *
@@ -40,7 +40,7 @@ export const ASCENT = {
   riseSpeed: 8,
   listenSpeed: 4,
   /**
-   * The last part up [knots], quiet: `listenSpeed`. At 4 knots 35 → 13 m took four minutes (0,09 m/s);
+   * The last part up [knots]. At 4 knots 35 → 13 m took four minutes (0,09 m/s);
    * 6 is the crew's limit near periscope depth anyway (`CONN.periscopeSpeed`).
    */
   finalSpeed: 6,
@@ -98,16 +98,15 @@ export class Ascent {
 
   /** The speed the crew runs at [knots] (at least the player's while rising), or null for the player's. */
   speedGoal(setpoint: number): number | null {
-    // A corvette on to the boat: the crew rises slowly and quietly (conn.ts).
-    if (this.phase === 'rise') return Math.max(setpoint, this.ctrl.conn.quiet ? ASCENT.listenSpeed : ASCENT.riseSpeed);
+    if (this.phase === 'rise') return Math.max(setpoint, ASCENT.riseSpeed);
     if (this.phase === 'final') return this.finalKnots();
     if (this.phase) return ASCENT.listenSpeed;
     return null;
   }
 
-  /** The speed of the last part up [knots]: slower with a corvette on to the boat. */
+  /** The speed of the last part up [knots]. */
   private finalKnots(): number {
-    return this.ctrl.conn.quiet ? ASCENT.listenSpeed : ASCENT.finalSpeed;
+    return ASCENT.finalSpeed;
   }
 
   /** Largest bow-up angle for the depth autopilot [rad], or null for its own. */
@@ -147,7 +146,7 @@ export class Ascent {
     if (depth <= ASCENT.startBelow) return;
     this.target = target;
     this.phase = 'rise';
-    c.afterAck.push(`Stigning i ${this.speedGoal(c.setpoints.speed)!} knop${c.conn.quiet ? ' (tyst gång)' : ''}. Besättningen planar ut på ${ASCENT.levelDepth} m och lyssnar innan den går upp.`);
+    c.afterAck.push(`Stigning i ${this.speedGoal(c.setpoints.speed)!} knop. Besättningen planar ut på ${ASCENT.levelDepth} m och lyssnar innan den går upp.`);
   }
 
   /**
@@ -216,10 +215,8 @@ export class Ascent {
       return;
     }
     if (this.phase === 'final') {
-      // Waiting at periscope depth for the hunters to leave (conn.ts) ends the ascent there.
-      const surface = this.target < 5 && !c.conn.surfaceHeld;
-      const goal = c.conn.surfaceHeld ? c.conn.depthGoal : this.target;
-      const there = surface ? k.depth < 4 && !sim.tanks.some((t) => t.blowOpen) : Math.abs(k.depth - goal) < 1;
+      const surface = this.target < 5;
+      const there = surface ? k.depth < 4 && !sim.tanks.some((t) => t.blowOpen) : Math.abs(k.depth - this.target) < 1;
       this.settled = there ? this.settled + DT : 0;
       if (this.settled >= (surface ? 5 : ASCENT.settle)) this.end(true);
     }

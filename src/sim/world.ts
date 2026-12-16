@@ -1,31 +1,19 @@
 /**
- * The world: the player's submarine, the other vessels, the torpedoes and
- * the depth charges, stepped together in a fixed order (deterministic). The
- * submarine is a full `Simulation`; the rest are kinematic. Collisions
- * between the submarine and a ship's hull, torpedo hits and depth charge
- * damage are worked out here; what happened is collected in `events` for
- * the control layer (the log, the sound, the scenarios).
+ * The world: the player's submarine, the other vessels and the animals,
+ * stepped together in a fixed order (deterministic). The submarine is a full
+ * `Simulation`; the rest are kinematic. Collisions between the submarine and
+ * a ship's hull and the trawls are worked out here; what happened is
+ * collected in `events` for the control layer (the log, the sound, the
+ * scenarios).
  */
-import { Aircraft, type AircraftDef } from './aircraft';
 import { SNAG } from './config/hazards';
-import { WEAPONS } from './config/weapons';
 import { Creature, type CreatureDef } from './life';
-import { chargeHole, DepthCharge } from './depthCharge';
-import { mat3MulVec } from './math/mat';
-import { quatToMat3 } from './math/quat';
-import { getQuat } from './rigidBody';
 import type { Simulation } from './simulation';
 import { DT } from './simulation';
-import { Torpedo, type TorpedoOrders } from './torpedo';
 import { Vessel, type VesselDef } from './vessel';
 
 export type WorldEvent =
-  | { kind: 'launch'; torpedo: number }
-  | { kind: 'hit'; torpedo: number; vesselId: string; vessel: string; at: [number, number, number] }
-  | { kind: 'miss'; torpedo: number }
   | { kind: 'sunk'; vesselId: string; vessel: string }
-  | { kind: 'drop'; by: string; count: number }
-  | { kind: 'charge'; distance: number; hole: number; compartment: string | null; at: [number, number, number] }
   | { kind: 'snagged'; vesselId: string; vessel: string }
   | { kind: 'freed'; vesselId: string; vessel: string };
 
@@ -43,40 +31,19 @@ export interface Contact {
   bearing: number;
 }
 
-/** A decoy in the water (see WEAPONS.decoy). */
-export interface Decoy {
-  id: number;
-  north: number;
-  east: number;
-  depth: number;
-  heading: number;
-  /** Seconds since launch. */
-  age: number;
-}
-
 export class World {
   readonly vessels: Vessel[] = [];
   /** Whales and fish schools (life.ts). */
   readonly creatures: Creature[] = [];
-  /** Patrol aircraft (aircraft.ts). */
-  readonly aircraft: Aircraft[] = [];
   /**
    * Night: the deep scattering layer and the schools in it are near the
    * surface, and herring tick. Set before the life is added.
    */
   night = false;
-  /** Decoys running (spent ones are removed). */
-  decoys: Decoy[] = [];
-  private nextDecoy = 1;
-  /** Torpedoes in the water (spent ones are removed). */
-  torpedoes: Torpedo[] = [];
-  /** Depth charges sinking (exploded ones are removed). */
-  charges: DepthCharge[] = [];
   /** The vessel the submarine is touching, if any (from the last step). */
   collision: Vessel | null = null;
   /** What happened since the last `drainEvents()`. */
   private events: WorldEvent[] = [];
-  private nextTorpedo = 1;
   private sunkReported = new Set<string>();
 
   constructor(readonly sub: Simulation) {}
@@ -89,10 +56,6 @@ export class World {
     for (const d of defs) this.creatures.push(new Creature(d, this.night, this.sub.acousticGround));
   }
 
-  addAircraft(defs: readonly AircraftDef[]): void {
-    for (const d of defs) this.aircraft.push(new Aircraft(d));
-  }
-
   /** Events since the last call. */
   drainEvents(): WorldEvent[] {
     const e = this.events;
@@ -100,42 +63,10 @@ export class World {
     return e;
   }
 
-  /** Launches a torpedo from the bow on the boat's heading; it turns to its gyro course. */
-  launch(orders: TorpedoOrders): Torpedo {
-    const sub = this.sub;
-    const R = quatToMat3(getQuat(sub.y));
-    const p = mat3MulVec(R, WEAPONS.torpedo.launch);
-    const k = sub.kinematics();
-    const t = new Torpedo(this.nextTorpedo++, { north: sub.y[0]! + p[0], east: sub.y[1]! + p[1], depth: Math.max(1, sub.y[2]! + p[2]), heading: k.heading }, orders);
-    this.torpedoes.push(t);
-    this.events.push({ kind: 'launch', torpedo: t.state.id });
-    return t;
-  }
-
-  /** Launches a decoy on a course [rad] at the boat's depth. */
-  launchDecoy(course: number): Decoy {
-    const sub = this.sub;
-    const d: Decoy = { id: this.nextDecoy++, north: sub.y[0]!, east: sub.y[1]!, depth: Math.max(2, sub.y[2]!), heading: course, age: 0 };
-    this.decoys.push(d);
-    return d;
-  }
-
-  /** A corvette drops a pattern of depth charges along its track, set to a depth [m]. */
-  dropCharges(by: Vessel, setDepth: number): void {
-    const D = WEAPONS.depthCharge;
-    const h = by.state.heading;
-    for (let i = 0; i < D.pattern; i++) {
-      const back = (i - (D.pattern - 1) / 2) * D.spacing;
-      this.charges.push(new DepthCharge(by.state.north - back * Math.cos(h), by.state.east - back * Math.sin(h), setDepth));
-    }
-    this.events.push({ kind: 'drop', by: by.def.name, count: D.pattern });
-  }
-
   step(dt = DT): void {
     this.sub.step(dt);
     for (const v of this.vessels) v.step(dt);
     for (const c of this.creatures) c.step(dt, this.sub.t, this.night, this.sub.acousticGround);
-    for (const a of this.aircraft) a.step(dt);
     this.checkTrawls();
     for (const v of this.vessels) {
       if (v.state.sunk >= 1 && !this.sunkReported.has(v.def.id)) {
@@ -143,59 +74,10 @@ export class World {
         this.events.push({ kind: 'sunk', vesselId: v.def.id, vessel: v.def.name });
       }
     }
-    for (const t of this.torpedoes) {
-      t.step(dt, this.vessels, this.sub.water);
-      const hit = this.vessels.find((v) => !v.state.sinking && t.hits(v));
-      if (hit) {
-        hit.sink();
-        // The rest of its convoy speeds up and zigzags (corvettes hunt instead: control/hunter.ts).
-        if (hit.def.group) for (const o of this.vessels) if (o !== hit && o.def.group === hit.def.group && o.def.kind !== 'patrol') o.alarm();
-        t.state.phase = 'done';
-        t.state.result = 'hit';
-        this.events.push({ kind: 'hit', torpedo: t.state.id, vesselId: hit.def.id, vessel: hit.def.name, at: [t.state.north, t.state.east, t.state.depth] });
-      } else if (t.state.result === 'miss') this.events.push({ kind: 'miss', torpedo: t.state.id });
-    }
-    this.torpedoes = this.torpedoes.filter((t) => t.state.phase !== 'done');
-    if (this.decoys.length) {
-      const D = WEAPONS.decoy;
-      for (const d of this.decoys) {
-        d.age += dt;
-        d.north += D.speed * Math.cos(d.heading) * dt;
-        d.east += D.speed * Math.sin(d.heading) * dt;
-        d.depth += D.sinkRate * dt;
-      }
-      this.decoys = this.decoys.filter((d) => d.age < D.life);
-    }
-    for (const c of this.charges) if (c.step(dt)) this.explode(c);
-    this.charges = this.charges.filter((c) => !c.state.exploded);
     const hit = this.vessels.find((v) => this.touches(v)) ?? null;
     // A new collision holes the hull under the sail (the control room).
     if (hit && hit !== this.collision) this.sub.systems.flooding.damage('control', this.sub.cfg.damage.collisionHole, 'collision');
     this.collision = hit;
-  }
-
-  /** A depth charge goes off: a hole in the compartment nearest it, smaller the further away. */
-  private explode(c: DepthCharge): void {
-    const sub = this.sub;
-    const R = quatToMat3(getQuat(sub.y));
-    const half = sub.cfg.hull.length / 2;
-    let best = Infinity;
-    let bestX = 0;
-    for (let x = -half; x <= half; x += 2) {
-      const p = mat3MulVec(R, [x, 0, 0]);
-      const d = Math.hypot(sub.y[0]! + p[0] - c.state.north, sub.y[1]! + p[1] - c.state.east, sub.y[2]! + p[2] - c.state.depth);
-      if (d < best) {
-        best = d;
-        bestX = x;
-      }
-    }
-    // The distance to the hull's surface, not its axis.
-    const distance = Math.max(0, best - sub.cfg.hull.radius);
-    const hole = chargeHole(distance);
-    const comps = sub.cfg.compartments;
-    const comp = comps.find((k) => bestX >= k.xRange[0] && bestX <= k.xRange[1]) ?? (bestX > 0 ? comps[0]! : comps[comps.length - 1]!);
-    if (hole > 0) sub.systems.flooding.damage(comp.id, hole, 'charge');
-    this.events.push({ kind: 'charge', distance, hole, compartment: hole > 0 ? comp.id : null, at: [c.state.north, c.state.east, c.state.depth] });
   }
 
   /**

@@ -1,5 +1,4 @@
 import type { Controller } from '../control/controller';
-import { markOrder, rangeOrder } from './firePanel';
 import { PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../control/crew';
 import { LIMITS } from '../control/parser';
 import type { OrderSource } from '../control/orders';
@@ -71,8 +70,7 @@ export function submitRpmStep(ctrl: Controller, delta: number, source: OrderSour
  *   C  cutaway on/off   + / −  cutaway zoom
  *   B  report the bearing of the cross hair / bridge look
  *   N  snorkel up/down   G  diesels start/stop
- *   L  launch a decoy astern   A  one ping with the active sonar   Y  radar mast up/down   X  radar transmit/silent (raises the mast)
- *   T  mark the vessel in the cross hair   R  range it   F  fire (periscope or bridge)
+ *   A  one ping with the active sonar   Y  radar mast up/down   X  radar transmit/silent (raises the mast)
  * In the periscope view ←/→ train the periscope and Shift+←/→ steer; in the
  * control room ←/→ go to the previous or next station and Shift+←/→ steer.
  */
@@ -144,25 +142,11 @@ export function bindKeyboard(getCtrl: () => Controller | null, views: ViewState)
       case 'd':
         submitDive(ctrl, 'keyboard');
         break;
-      case 't':
-        if (views.mode !== 'bridge' && views.mode !== 'periscope') return;
-        markOrder(ctrl, views, 'keyboard');
-        break;
-      case 'r':
-        if (views.mode !== 'bridge' && views.mode !== 'periscope') return;
-        rangeOrder(ctrl, views, 'keyboard');
-        break;
-      case 'f':
-        ctrl.submit({ kind: 'fireTorpedo' }, 'keyboard');
-        break;
       case 'n':
         ctrl.submit({ kind: 'snorkel', up: !ctrl.sim.commands.snorkelUp }, 'keyboard');
         break;
       case 'a':
         ctrl.submit({ kind: 'ping' }, 'keyboard');
-        break;
-      case 'l':
-        ctrl.submit({ kind: 'decoy' }, 'keyboard');
         break;
       case 'y':
         ctrl.submit({ kind: 'radarMast', up: !ctrl.sim.commands.radarUp }, 'keyboard');

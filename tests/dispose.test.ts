@@ -38,9 +38,9 @@ describe('VesselView', () => {
     vi.stubGlobal('document', doc);
     try {
       const { VesselView } = await import('../src/render/vessels');
-      const { corvette, freighter } = await import('../src/control/areas');
+      const { freighter } = await import('../src/control/areas');
       const view = new VesselView(new THREE.Scene());
-      view.setVessels([freighter('a', 'A', [[0, 0], [1000, 0]]), corvette('b', 'B', [[0, 0], [1000, 0]])]);
+      view.setVessels([freighter('a', 'A', [[0, 0], [1000, 0]]), freighter('b', 'B', [[0, 100], [1000, 100]])]);
       const spy = vi.spyOn(THREE.BufferGeometry.prototype, 'dispose');
       const matSpy = vi.spyOn(THREE.Material.prototype, 'dispose');
       view.setVessels([]);

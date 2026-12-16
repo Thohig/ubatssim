@@ -16,14 +16,8 @@ import { CHARGE_STOP, PlantWatch } from './plantWatch';
 import { CONN, Conn } from './conn';
 import { TrimAssist } from './trimAssist';
 import { Radar } from './radar';
-import { Lookouts } from './lookouts';
 import { Ascent } from './ascent';
-import { WireGuidance } from './wire';
 import { Sonar } from './sonar';
-import { FireControl } from './fireControl';
-import { Hunter } from './hunter';
-import { ACOUSTICS } from '../sim/config/acoustics';
-import { WEAPONS } from '../sim/config/weapons';
 import { World } from '../sim/world';
 import { LIMITS } from './parser';
 
@@ -40,8 +34,6 @@ const DIVE_TARGET_DEPTH = CONN.diveTargetDepth;
 export const STAGED_BLOW_DEPTH = 20;
 /** Closing ships (`watchCollision`): closest approach [m] beyond half the ship's length, within [s], and margin under its keel [m]. */
 const COLLISION = { cpa: 60, time: 90, clearance: 5 };
-/** A torpedo this far [m] past its intercept point without a target is said to have missed (`watchTorpedoes`). */
-const TORPEDO_PAST = 400;
 const STAGED_BLOW_DELAY = 15;
 /**
  * The delay is shorter nearer the surface [s per m of depth, at least `STAGED_BLOW_DELAY_MIN`]: there
@@ -71,8 +63,6 @@ const GROUNDING_LOG_QUIET = 20;
 const SURFACE_HOLD_DEPTH = CONN.surfaceHoldDepth;
 const KNOT = 1852 / 3600;
 /** Stopp backs full until the speed through the water is below this [m/s] (~1 knot). */
-/** A blow deeper than this [m] is heard by the corvettes (the high-pressure air roaring into the tanks). */
-const BLOW_HEARD_DEPTH = 20;
 /**
  * An emergency blow is spent when the bottles hold less than this times the sea pressure at the boat
  * (the air hardly flows into the tanks any longer) and the boat rises slower than `BLOW_SPENT_RISE` [m/s]:
@@ -124,39 +114,20 @@ export const SPEED_DUTY: [string, string] = [
   'Du sköter farten nu: du styr propellervarvet. Telegrafen lämnar farten till besättningen.',
 ];
 
-/** Awareness every corvette gains when the boat catches a trawl (the trawler radios it in). */
-const TRAWL_ALERT = 0.4;
-
 export class Controller {
   readonly queue = new OrderQueue();
   readonly autopilot = new Autopilot();
   readonly assist: TrimAssist = new TrimAssist(this);
-  /** The passive sonar, and the patrol vessels looking for the boat. */
+  /** The passive and the active sonar. */
   readonly sonar: Sonar = new Sonar(this);
-  /** Targets, target motion analysis and the torpedo tubes. */
-  readonly fire: FireControl = new FireControl(this);
-  /** The corvettes' hunt for the boat. */
-  readonly hunter: Hunter = new Hunter(this);
-  /** Wire guidance of the torpedoes in the water. */
-  readonly wire: WireGuidance = new WireGuidance(this);
-  /** The radar and the radar warning receiver on the radar mast. */
+  /** The radar on the radar mast. */
   readonly radar: Radar = new Radar(this);
   /** Coming up from the deep in steps: rise, level off and listen, go up (ascent.ts). */
   readonly ascent: Ascent = new Ascent(this);
   /** The officer of the watch: turns speed, course and depth into planes, rudder and shaft (conn.ts). */
   readonly conn: Conn = new Conn(this);
-  /** Patrol aircraft and coastal radar stations looking for the boat (lookouts.ts). */
-  readonly lookouts: Lookouts = new Lookouts(this);
   /** Logs what the plant does on its own (plantWatch.ts). */
   readonly plant: PlantWatch = new PlantWatch(this);
-  /** Torpedoes fired and hits this game (for the result). */
-  torpedoesFired = 0;
-  /** Decoys left (WEAPONS.decoy.count at the start). */
-  decoys: number = WEAPONS.decoy.count;
-  hits = 0;
-  /** Recent explosions (torpedo hits, depth charges) for the graphics and the sound, newest last. */
-  blasts: { id: number; kind: 'hit' | 'charge'; at: [number, number, number]; distance: number }[] = [];
-  private nextBlast = 1;
   /** Lines logged right after the current order's acknowledgement. */
   /** @internal For the order registry (orderRegistry.ts). */
   afterAck: string[] = [];
@@ -216,7 +187,7 @@ export class Controller {
    * starts with `crewTakesAll()`.
    */
   options: {
-    crew: { ballast: boolean; trim: boolean; charging: boolean; fireControl: boolean; torpedoRoom: boolean; safetyNet: boolean };
+    crew: { ballast: boolean; trim: boolean; charging: boolean; safetyNet: boolean };
     locks: CrewLocks;
     /**
      * Expert mode: the player may take the manoeuvre (`MANOEUVRE_SYSTEMS`: planes, rudder, shaft, ballast,
@@ -226,7 +197,7 @@ export class Controller {
      */
     expert: boolean;
   } = {
-    crew: { ballast: false, trim: false, charging: false, fireControl: false, torpedoRoom: false, safetyNet: false },
+    crew: { ballast: false, trim: false, charging: false, safetyNet: false },
     locks: {},
     expert: true,
   };
@@ -343,7 +314,6 @@ export class Controller {
     this.conn.watchSinking(tel, this.lastGroundedAt);
     this.watchAwash(tel);
     this.watchAscent(tel);
-    this.conn.watchHeld();
     const target = this.conn.drive(tel, input);
     const slew = this.autopilot.tuning.rpsSlew * DT;
     this.rpsCmd += Math.max(-slew, Math.min(slew, target - this.rpsCmd));
@@ -366,11 +336,7 @@ export class Controller {
     this.plant.update();
     this.watchWorld();
     this.sonar.update();
-    this.hunter.update();
-    this.fire.update(DT);
     this.radar.update(DT);
-    this.lookouts.update();
-    this.wire.update(DT);
 
     if (this.shutVentsWhenFull) {
       // Air can stay trapped at the top of a tank at the surface; it vents once the boat is under way down.
@@ -419,24 +385,6 @@ export class Controller {
   /** The speed target when the boat caught a trawl, to go back to once free (the crew backing out). */
   private speedBeforeSnag: number | null = null;
 
-  /** Torpedoes already said to have run past their intercept point without hearing anything. */
-  private torpedoesPast = new Set<number>();
-
-  /**
-   * A torpedo `TORPEDO_PAST` m past its intercept point (seekAfter + seekBefore) without having heard a
-   * target: said at once, instead of only "missade" when its range runs out minutes later. A silent target
-   * (a sailing boat) gives the seeker nothing to hear.
-   */
-  private watchTorpedoes(): void {
-    for (const t of this.world.torpedoes) {
-      const s = t.state;
-      if (s.phase !== 'seek' || this.torpedoesPast.has(s.id)) continue;
-      if (s.run < t.orders.seekAfter + WEAPONS.torpedo.seekBefore + TORPEDO_PAST) continue;
-      this.torpedoesPast.add(s.id);
-      this.addLog(`Torped ${s.id} har passerat träffpunkten utan att höra målet. Den söker vidare, men har troligen missat (ett tyst mål eller en dålig lösning).`, 'info');
-    }
-  }
-
   /** Vessels warned of as closing (`watchCollision`), until they are clear again. */
   private closingWarned = new Set<string>();
   private collisionCheckAt = 0;
@@ -479,25 +427,13 @@ export class Controller {
     }
   }
 
-  /** Torpedo hits, ships sinking and depth charges, for the log; a launch is heard by the corvettes. */
+  /** Ships sinking, the trawls and closing ships, for the log. */
   private watchWorld(): void {
-    this.watchTorpedoes();
     this.watchCollision();
     for (const e of this.world.drainEvents()) {
-      if (e.kind === 'launch') this.hunter.heardLaunch();
-      else if (e.kind === 'hit') {
-        this.hits++;
-        this.addBlast('hit', e.at);
-        this.hunter.heardHit();
-        this.addLog(`Träff! Torped ${e.torpedo} träffade ${e.vessel}.`, 'info');
-      } else if (e.kind === 'miss') this.addLog(`Torped ${e.torpedo} har gått ut sin räckvidd.`, 'info');
-      else if (e.kind === 'sunk') this.addLog(`${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)} har sjunkit.`, 'info');
-      else if (e.kind === 'drop') this.addLog(`Sjunkbomber i vattnet från ${e.by}!`, 'error');
+      if (e.kind === 'sunk') this.addLog(`${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)} har sjunkit.`, 'info');
       else if (e.kind === 'snagged') {
-        this.addLog(`Vi har fastnat i trålen efter ${e.vessel}! Back i 12 s för att komma loss.`, 'error');
-        // The trawler feels the pull and calls it in on the radio: every corvette about hears of it.
-        for (const v of this.world.vessels) if (v.def.kind === 'patrol' && !v.state.sinking) this.sonar.alert(v.def.id, TRAWL_ALERT);
-        // The crew backs out of it when it handles the speed.
+        this.addLog(`Vi har fastnat i trålen efter ${e.vessel}! Back i 12 s för att komma loss.`, 'error');        // The crew backs out of it when it handles the speed.
         if (this.ap.speed) {
           this.speedBeforeSnag = this.setpoints.speed;
           this.addLog('Maskin back för att komma loss.', 'info');
@@ -508,22 +444,8 @@ export class Controller {
         if (this.speedBeforeSnag !== null && this.ap.speed && this.setpoints.speed === -3) this.submit({ kind: 'setSpeed', knots: Math.max(0, this.speedBeforeSnag) }, 'assist');
         this.speedBeforeSnag = null;
       }
-      else if (this.addBlast('charge', e.at) && e.distance < 120) this.addLog(`Sjunkbomb ${Math.round(e.distance)} m från skrovet.`, e.hole > 0 ? 'error' : 'info');
     }
   }
-
-  /**
-   * Remembers an explosion (the last ten) for the graphics; returns true.
-   * Also used by the demo behind the start page, for the depth charges in its music.
-   */
-  addBlast(kind: 'hit' | 'charge', at: [number, number, number]): boolean {
-    const d = Math.hypot(at[0] - this.sim.y[0]!, at[1] - this.sim.y[1]!, at[2] - this.sim.y[2]!);
-    this.blasts.push({ id: this.nextBlast++, kind, at, distance: d });
-    if (this.blasts.length > 10) this.blasts.shift();
-    return true;
-  }
-
-
 
   /** Applies an order (already checked by `refusal`). */
   private apply(o: Order): void {
@@ -556,16 +478,11 @@ export class Controller {
   }
 
   /** True while the crew changes or holds the depth without speed, with the compensating tank (hover.ts). */
-  /** Main ballast blowing at the last step (a new blow from the deep is heard far). */
-  private wasBlowing = false;
 
-  /** A blow from the deep is heard by the corvettes; an emergency blow ends on the surface. */
+  /** An emergency blow ends on the surface. */
   private watchBlowing(): void {
     const sim = this.sim;
     const depth = sim.y[2]!;
-    const blowing = sim.tanks.some((t) => t.blowOpen);
-    if (blowing && !this.wasBlowing && depth > BLOW_HEARD_DEPTH) this.hunter.heard(ACOUSTICS.blowLevel, 0.5, 0.6, true);
-    this.wasBlowing = blowing;
     if (this.blowCommitted && depth < SURFACE_HOLD_DEPTH) this.blowCommitted = false;
     if (
       this.blowCommitted &&
@@ -659,7 +576,7 @@ export class Controller {
   private watchAscent(k: Kinematics): void {
     if (this.blowOnRise) {
       if (!this.ap.depth || this.setpoints.depth >= DIVE_TARGET_DEPTH) this.blowOnRise = false;
-      else if (k.depth <= SURFACE_BLOW_DEPTH && !this.conn.surfaceHeld) this.checkBallastForSurface();
+      else if (k.depth <= SURFACE_BLOW_DEPTH) this.checkBallastForSurface();
     }
   }
   /** Seconds the boat has hung awash although it should dive (see `AWASH_DEPTH`). */
@@ -768,11 +685,6 @@ export class Controller {
     });
     if (!flooded || sim.tanks.some((t) => t.blowOpen)) {
       this.blowOnRise = false;
-      return;
-    }
-    // A corvette is on to the boat: it waits at periscope depth and blows once nobody hunts (conn.ts).
-    if (this.conn.surfaceHeld) {
-      this.blowOnRise = true;
       return;
     }
     if (sim.kinematics().depth > SURFACE_BLOW_DEPTH) {

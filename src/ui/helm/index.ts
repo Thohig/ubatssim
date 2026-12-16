@@ -19,7 +19,7 @@
  *    the crew runs a speed of its own the readout over it says so.
  *  - The plan line over the telegraph: what the boat does now ("Går ned
  *    till 100 m."). A tap opens the details: Manöver (why, and the planes,
- *    rudder and shaft) and the panels Ballast, Trim, Fart, El and Torped.
+ *    rudder and shaft) and the panels Ballast, Trim, Fart and El.
  *  - The view buttons (views.ts) in a column at the right edge, in
  *    `viewDock`, on computers.
  *
@@ -274,7 +274,7 @@ export function createHelm(
   const planName = h('span', { class: 'helm-plan-name' });
   const planText = h('span', { class: 'helm-plan-text' });
   const planMore = h('span', { class: 'helm-plan-more', 'aria-hidden': 'true' }, '▸');
-  const planBtn = h('button', { type: 'button', class: 'helm-plan', 'aria-expanded': 'false', title: 'Vad besättningen gör: tryck för detaljer, ballast, trim, fart, el och torped' }, planName, planText, planMore);
+  const planBtn = h('button', { type: 'button', class: 'helm-plan', 'aria-expanded': 'false', title: 'Vad besättningen gör: tryck för detaljer, ballast, trim, fart och el' }, planName, planText, planMore);
   planBtn.addEventListener('click', () => toggle(open ? null : lastPanel));
   const actions = h('div', { class: 'helm-actions' }, planBtn);
 
@@ -409,7 +409,6 @@ export function createHelm(
     const plan = c.conn.plan();
     setText(planName, MANOEUVRE_NAME[plan.mode]);
     setText(planText, plan.text);
-    planBtn.classList.toggle('quiet', plan.quiet);
     planBtn.classList.toggle('hand', plan.mode === 'hand');
 
     // Panel buttons are marked while the player handles that system.

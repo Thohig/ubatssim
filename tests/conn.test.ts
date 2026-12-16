@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { corvette } from '../src/control/areas';
 import { CONN } from '../src/control/conn';
 import { Controller } from '../src/control/controller';
 import { PERISCOPE_DEPTH } from '../src/control/crew';
@@ -125,44 +124,13 @@ describe('the conn: bow-down limit', () => {
   });
 });
 
-describe('the conn: quiet', () => {
-  const hunted = () => {
-    const c = game({ depth: 30, speed: 4 * KN });
-    const hunter = corvette('k', 'korvetten Vakten', [[9000, 0], [9000, 4000]]);
-    c.world.add([hunter]);
-    c.sonar.alert('k', 0.6);
-    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
-    run(c, 2);
-    return c;
-  };
-
-  it('asked for the surface while a corvette is on to it, the crew waits at periscope depth without blowing', () => {
-    const c = hunted();
-    expect(c.conn.quiet).toBe(true);
-    c.submit({ kind: 'setDepth', depth: 0 }, 'touch');
-    let blew = false;
-    // 30 m → 13 m at 4 knots takes ~4 min; the corvette gives up after ~4,5 min.
-    run(c, 240, () => (blew ||= c.sim.tanks.some((t) => t.blowOpen)));
-    expect(blew).toBe(false);
-    expect(c.conn.surfaceHeld).toBe(true);
-    expect(c.conn.plan().mode).toBe('waiting');
-    expect(Math.abs(c.sim.kinematics().depth - PERISCOPE_DEPTH)).toBeLessThan(2);
-    expect(c.log.some((e) => /stannar på periskopdjup/.test(e.text))).toBe(true);
-
-    // Asked again: up anyway.
-    c.submit({ kind: 'setDepth', depth: 0 }, 'touch');
-    run(c, 20, () => (blew ||= c.sim.tanks.some((t) => t.blowOpen)));
-    expect(c.conn.surfaceHeld).toBe(false);
-    expect(blew).toBe(true);
-  });
-
-  it('with nobody hunting it goes straight on up as before', () => {
+describe('the conn: surfacing', () => {
+  it('asked for the surface from 30 m it goes straight on up and blows', () => {
     const c = game({ depth: 30, speed: 4 * KN });
     c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
     c.submit({ kind: 'setDepth', depth: 0 }, 'touch');
     let blew = false;
     run(c, 150, () => (blew ||= c.sim.tanks.some((t) => t.blowOpen)));
-    expect(c.conn.surfaceHeld).toBe(false);
     expect(blew).toBe(true);
   });
 });

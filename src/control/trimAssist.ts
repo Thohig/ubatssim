@@ -18,7 +18,7 @@
  *    depth, a shallow-water limit on the depth setpoint and a keel warning.
  */
 import { ENVIRONMENT } from '../sim/config/environment';
-import { DT, type PayloadMass } from '../sim/simulation';
+import { DT } from '../sim/simulation';
 import type { Controller } from './controller';
 import { MAX_DIVE_DEPTH } from './crew';
 import { HOVER, Hover } from './hover';
@@ -281,7 +281,6 @@ export class TrimAssist {
       // off, faster than the pump could make it heavy again.
       else if (this.divingToStop()) this.netFiltered = null;
       else if (this.compensateOnTheWay()) this.netFiltered = null;
-      else if (this.compensatePayload()) this.netFiltered = null;
       else this.compensate();
       this.trim(k.u);
     } else if (this.hover.active) {
@@ -737,12 +736,12 @@ export class TrimAssist {
    * the layers passed on the way and what the planes carry), `anticipateFraction` of it. `anticipate` at
    * the order knew only the start and the target: 13 → 250 m on the Atlantic was +64 kg, under its limit,
    * and the boat came down through the thermocline 260 kg light. Returns true while it is in charge (the
-   * ordinary compensation waits for a steady boat anyway). Not with a corvette on to the boat: quiet.
+   * ordinary compensation waits for a steady boat anyway).
    */
   private compensateOnTheWay(): boolean {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
-    if (!ctrl.ap.depth || this.hover.active || ctrl.conn.quiet) return false;
+    if (!ctrl.ap.depth || this.hover.active) return false;
     const k = sim.kinematics();
     const goal = ctrl.conn.depthGoal;
     if (k.u < ASSIST.onTheWaySpeed || Math.abs(goal - k.depth) < ASSIST.onTheWayLeft || k.depth < ASSIST.minDepth || goal < ASSIST.minDepth) return false;
@@ -763,48 +762,6 @@ export class TrimAssist {
   }
 
   /**
-   * A torpedo fired, loaded or moved (`Simulation.payload`): the trimming officer knows its weight and where
-   * it was, and pumps for it at once, as compensation and a trim transfer. Left to the slow watches, the boat
-   * rose from 13 m to 8 m after a salvo at 3 knots, too slow for the planes' sampling (`k.u > 2`), with the
-   * planes hard over to hold it. False when there was nothing to do.
-   */
-  private compensatePayload(): boolean {
-    const sim = this.ctrl.sim;
-    const payload = sim.payload;
-    if (payload === this.lastPayload) return false;
-    const before = this.lastPayload;
-    this.lastPayload = payload;
-    // The start (the torpedo room setting up its tubes) is the design trim, not a change.
-    if (before === null) return false;
-    const sum = (ps: readonly PayloadMass[]) => ps.reduce((a, x) => ({ m: a.m + x.m, mx: a.mx + x.m * x.r[0] }), { m: 0, mx: 0 });
-    const a = sum(before);
-    const b = sum(payload);
-    const dm = b.m - a.m;
-    const dmx = b.mx - a.mx;
-    const t = sim.telemetry();
-    const mbtFull = t.tanks.every((x) => x.kind !== 'mainBallast' || (x.fill > 0.98 && !x.blowOpen));
-    if (t.depth < ASSIST.minDepth || !mbtFull || (Math.abs(dm) < 1 && Math.abs(dmx) < 1)) return false;
-    const rho = sim.water.rhoSurface;
-    const comp = sim.tankDefs.find((d) => d.kind === 'compensating');
-    const fwd = sim.tankDefs.find((d) => d.id === 'trim_fwd');
-    const aft = sim.tankDefs.find((d) => d.id === 'trim_aft');
-    if (!comp || !fwd || !aft) return false;
-    // Lighter by dm → as much water in; the moment that leaves goes forward or aft with the trim pump.
-    const compKg = -dm;
-    const litres = Math.round(compKg / (rho / 1000) / 10) * 10;
-    const trimLitres = Math.round(-(dmx + compKg * comp.position[0]) / (rho * (fwd.position[0] - aft.position[0])) * 1000 / 10) * 10;
-    if (litres !== 0) {
-      this.ctrl.submit({ kind: 'compensate', litres: Math.round(sim.compRemaining * 1000) + litres }, 'assist');
-      this.compIdleSince = sim.t;
-    }
-    if (trimLitres !== 0) {
-      this.ctrl.submit({ kind: 'trim', litres: Math.round(sim.trimRemaining * 1000) + trimLitres }, 'assist');
-      this.trimIdleSince = sim.t;
-    }
-    return litres !== 0 || trimLitres !== 0;
-  }
-
-  /**
    * The net buoyancy [kg, positive light] to aim for: neutral, except slowly (under `slowSpeed`) and off the
    * depth target by more than `slowBand`, where the stern planes are near their reversal speed and hardly move
    * the boat up or down (at 3 knots on periscope depth it rose 3 m with the planes hard over to dive): a little
@@ -817,9 +774,6 @@ export class TrimAssist {
     if (Math.abs(err) < ASSIST.slowBand) return 0;
     return -Math.sign(err) * Math.min(ASSIST.slowMaxKg, ASSIST.slowKgPerM * (Math.abs(err) - ASSIST.slowBand / 2));
   }
-
-  /** The payload the trim was last made for (`compensatePayload`). */
-  private lastPayload: readonly PayloadMass[] | null = null;
 
   private compensate(): void {
     const ctrl = this.ctrl;

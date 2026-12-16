@@ -6,7 +6,6 @@
 import { formatSimTime } from '../control/controller';
 import { CREW_NAME, CREW_NOUN, CREW_ROLE, CREW_SYSTEMS, MANOEUVRE_SYSTEMS, swedishList, type CrewDuties, type CrewSystem } from '../control/crew';
 import { AREA_INFO, AREA_ORDER, CONDITIONS, SEA_CHOICES, type ConditionsId } from '../control/areas';
-import { THREATS, type ThreatId } from '../control/patrol';
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
 import { html, type SafeHtml } from './dom';
@@ -24,13 +23,8 @@ export interface PauseInfo {
 
 /** The patrol's tally for the result screen. */
 export interface PatrolTally {
-  sunk: readonly { name: string; tonnage: number }[];
-  tonnage: number;
   /** Distance over the ground [m]. */
   distance: number;
-  /** Hunts, and seconds hunted. */
-  hunts: number;
-  hunted: number;
   missionsDone: number;
   missionsMissed: number;
 }
@@ -71,8 +65,7 @@ export interface MenuState {
   area: AreaId;
   conditions: ConditionsId;
   sea: SeaStateId;
-  /** The patrol: who is at sea, and whether missions come by radio. */
-  threat: ThreatId;
+  /** The patrol: whether missions come by radio. */
   missions: boolean;
 }
 
@@ -136,10 +129,6 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <fieldset><legend>Sjögång</legend>
         ${SEA_CHOICES.map((c) => html`<label class="opt" title="${c.description}"><input type="radio" name="sea" value="${c.id}" ${m.sea === c.id ? 'checked' : ''}/> ${c.title}</label>`)}
       </fieldset>
-      <fieldset><legend>Hot</legend>
-        ${THREATS.map((c) => html`<label class="opt" title="${c.description}"><input type="radio" name="threat" value="${c.id}" ${m.threat === c.id ? 'checked' : ''}/> ${c.title}</label>`)}
-        <p class="menu-note">${THREATS.find((c) => c.id === m.threat)?.description ?? ''}</p>
-      </fieldset>
       <fieldset><legend>Uppdrag</legend>
         <label class="opt" title="Order kommer över radion när en mast är över vattnet. Valfria: ett missat uppdrag går bara ut."><input type="radio" name="missions" value="on" ${m.missions ? 'checked' : ''}/> Med uppdrag</label>
         <label class="opt" title="Fritt, utan order."><input type="radio" name="missions" value="off" ${m.missions ? '' : 'checked'}/> Utan</label>
@@ -184,31 +173,27 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <h2 class="menu-title small">Hjälp</h2>
       <div class="help">
         <h3>Patrullen</h3>
-        <p>Du väljer område, ljus, sjögång, <b>hot</b> och om du vill ha <b>uppdrag</b>. Patrullen går tills du avslutar den (☰ → Avsluta patrullen) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
+        <p>Du väljer område, ljus, sjögång och om du vill ha <b>uppdrag</b>. Till sjöss finns bara civil trafik: lastfartyg, färjor, fiskebåtar med trål och segelbåtar. Patrullen går tills du avslutar den (☰ → Avsluta patrullen) eller ubåten går förlorad. Ingenting sparas mellan besök.</p>
         <ul>
-          <li><b>Fred</b>: bara civil trafik. <b>Spänt</b>: en korvett patrullerar, och flyg och kustradar spanar efter masterna. <b>Krig</b>: två korvetter jagar tillsammans, och en konvoj med eskort går förbi.</li>
-          <li><b>Förstärkning:</b> när korvetterna jagar dig anropar de förstärkning. Tio minuter senare kommer en ny korvett in från kanten och söker där de tror att du är.</li>
           <li><b>Klockan går:</b> två timmar dag, skymning, två timmar natt och gryning. Dimman står kvar. Nya lastfartyg kommer in på farlederna då och då.</li>
-          <li><b>Depåfartyget:</b> bojen visar var det ligger när inget uppdrag pågår, och <b>Mot bojen</b> styr dit. Ligg stilla i ytläge intill det i fem minuter, så lastas torpeder och lockmål över.</li>
-          <li><b>Uppdrag</b> kommer över radion när en mast är över vattnet, och står överst med bojen och tiden kvar: spana i en farled med periskopet, sänk ett fartyg i konvojen (Krig), gå till en mötespunkt utan att bli jagad, eller ladda batteriet. De är valfria: ett som går ut ger inget straff.</li>
+          <li><b>Depåfartyget</b> ligger för ankar, och bojen visar var när inget uppdrag pågår. <b>Mot bojen</b> styr dit.</li>
+          <li><b>Uppdrag</b> kommer över radion när en mast är över vattnet, och står överst med bojen och tiden kvar: spana i en farled med periskopet, gå till en mötespunkt eller ladda batteriet. De är valfria: ett som går ut ger inget straff.</li>
           <li><b>Tips:</b> första gången något händer tipsar besättningen i loggen. Under Inställningar slår du av dem eller visar dem igen.</li>
-          <li><b>Resultatet</b> visar tiden till sjöss, distansen, sänkta fartyg med tonnage, jakterna och uppdragen.</li>
+          <li><b>Resultatet</b> visar tiden till sjöss, distansen och uppdragen.</li>
         </ul>
         <h3>Besättningen och du</h3>
         <p>Du väljer fart på telegrafen, kurs på kompassen och djup: <b>Yta</b>, <b>Periskop</b> eller <b>Djup</b> (vilket djup som helst på djupskalan). Besättningen bestämmer själv hur det ska gå till: roder, djuproder, ballast, trim, fart, inbromsning och back. Planraden ovanför telegrafen säger vad den gör, och ett tryck på den visar varför.</p>
         <ul>
           <li><b>Djupbyten</b>: med fart på djuprodren, utan fart med kompenseringstanken (ubåten svävar). Går djuprodren inte att använda vid din fart, ökar maskinen till 4 knop tills djupet är nått. Före ett djupbyte pumpar trimassistenten för vattnet där nere, till exempel under ett språngskikt.</li>
-          <li><b>Från djupet</b> stiger besättningen till 35 m, lyssnar runt och går sedan upp. <b>Yta</b> blåser huvudballasten på 15 m. Misstänker eller jagar en korvett ubåten, stannar besättningen på periskopdjup i stället för att blåsa, eftersom blåsningen hörs långt. Tryck Yta igen för att gå upp ändå.</li>
+          <li><b>Från djupet</b> stiger besättningen till 35 m, lyssnar runt och går sedan upp. <b>Yta</b> blåser huvudballasten på 15 m.</li>
           <li><b>Nära periskopdjup</b> håller besättningen farten under 6 knop (inte på Full fram) och lägger högst 15° roder, så att tornet inte bryter ytan.</li>
-          <li><b>Lägre fart</b>: ubåten glider ned i fart utan att backa, vilket är tystare. Stopp, och grunt vatten förut, backar för fullt.</li>
+          <li><b>Lägre fart</b>: ubåten glider ned i fart utan att backa. Stopp, och grunt vatten förut, backar för fullt.</li>
           <li><b>Expertläge</b> (☰ → Besättning): du kan ta över djup och kurs (<b>Auto / Hand</b> vid djupskalan och kompassen), farten (propellervarvet i panelen Fart), ballasten, trimmet och skyddsnätet. Panelens övre knapp lämnar det tillbaka.</li>
-          <li><b>Eldledning</b>: eldledaren mäter avståndet till målet genom periskopet och ger råd om kursbyten. Annars mäter du själv med <b>Avst</b>. Att skjuta är alltid din order.</li>
           <li><b>Skott:</b> vid en läcka stänger besättningen de vattentäta dörrarna, så att vattnet stannar i en avdelning. I panelen El stänger och öppnar du dem och väljer vilken avdelning länspumpen tar först. Står dörrarna öppna rinner vattnet till den låga änden när ubåten lutar.</li>
-          <li><b>Torpedrum</b>: torpedrummet gör tuberna klara när ett mål är markerat, och säkrar och laddar om tomma tuber. I panelen <b>Torped</b> gör du det själv.</li>
           <li><b>Laddning</b>: maskinisten startar dieslarna när snorkeln är uppe eller ubåten ligger i ytläge. I panelen <b>El</b> startar och stoppar du dem själv. Snorkeln hissar alltid du.</li>
           <li><b>Skyddsnät</b>: nödblåsning nära krossdjupet och när ubåten tagit in mycket vatten, djupgräns över botten och varning för grunt vatten. Slås av under ☰ → Besättning.</li>
         </ul>
-        <p>Planraden öppnar detaljerna: <b>Manöver</b> (vad besättningen gör, varför, och roder, djuproder och varv) och panelerna Ballast, Trim, Fart, El och Torped. Flikarna överst byter panel. I El och Torped kan du ta över laddningen och tuberna, och i expertläge också ballasten, trimmet och farten. ☰ → Besättning visar allt på ett ställe.</p>
+        <p>Planraden öppnar detaljerna: <b>Manöver</b> (vad besättningen gör, varför, och roder, djuproder och varv) och panelerna Ballast, Trim, Fart och El. Flikarna överst byter panel. I El kan du ta över laddningen, och i expertläge också ballasten, trimmet och farten. ☰ → Besättning visar allt på ett ställe.</p>
         <h3>Kontrollerna</h3>
         <ul>
           <li><b>Djup</b> (vänster): <b>Yta</b>, <b>Periskop</b> (13 m, i ytläge dyker ubåten dit) och <b>Djup</b> (tillbaka till ditt senaste djupa djupmål, först 50 m). Djupskalan visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Tryck eller dra för att välja djup. Målet sätts när du släpper. I expertläge på Hand visar den djuprodret: tryck eller dra, eller Upp / Ned 5° och Noll.</li>
@@ -236,11 +221,9 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
           <tr><td>← / → i periskopet</td><td colspan="2">Vrid periskopet. Shift + ← / → styr.</td></tr>
           <tr><td>B</td><td colspan="2">Rapportera bäringen dit periskopet eller blicken från bryggan pekar</td></tr>
           <tr><td>Esc</td><td colspan="2">Stäng loggens historik, en öppen panel, sjökortet eller sonaren, lämna en vy, eller pausa</td></tr>
-          <tr><td>T / R / F</td><td colspan="2">Markera fartyget i hårkorset / mät avståndet / skjut (periskopet eller bryggan)</td></tr>
           <tr><td>N</td><td colspan="2">Snorkel upp / ned</td></tr>
           <tr><td>Y / X</td><td colspan="2">Radarmast upp / ned, radarn sänd / tyst</td></tr>
           <tr><td>A</td><td colspan="2">En ping med den aktiva sonaren</td></tr>
-          <tr><td>L</td><td colspan="2">Lockmål akterut</td></tr>
           <tr><td>G</td><td colspan="2">Dieslarna start / stopp (du tar över laddningen)</td></tr>
           <tr><td>K / H</td><td colspan="2">Sjökortet / sonaren</td></tr>
           <tr><td>M</td><td colspan="2">Ljud av / på</td></tr>
@@ -256,18 +239,10 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <p>En hård grundstötning, en kollision eller ett djup under krossdjupet (300 m) ger en läcka i en avdelning. Vattnet strömmar in fortare ju djupare ubåten är. Besättningen tätar hålet och länspumpen länsar, men pumpen orkar mindre på djupet. Gå alltså grundare. Statusraden och panelen El visar vattnet. På 360 m kollapsar skrovet.</p>
         <h3>Sonar och sjökort</h3>
         <p><b>Sonaren</b> (H) hör fartyg och visar deras bäring som ett vattenfall: bäringen från fören tvärs över, tiden nedåt. Efter 20 s klassar operatören kontakten efter propellern. <b>Sjökortet</b> (K) visar djupet, spåret, bojen, fyrarna och sonarens bäringar.</p>
-        <p>En <b>korvett</b> lyssnar efter ubåten och spanar efter master. Den hör dig bättre ju fortare du går (och när propellern kaviterar) och om dieslarna går, och den ser periskopet, snorkeln och tornet. Språngskiktet mellan er dämpar ljudet. Gå sakta, djupt och med masterna nere.</p>
+        <p>Sonaren hör sämre ju fortare du går, och språngskiktet mellan ubåten och fartyget dämpar ljudet. Valar och sillstim hörs också: de klassas som biologiska.</p>
         <h3>Aktiv sonar och radar</h3>
-        <p><b>Ping</b> i sonaren (A) sänder en ping med den aktiva sonaren. Ekona ger avstånd och bäring till fartygen inom räckhåll, och ett mål får dem direkt: några pingar ger en bra lösning utan kursbyten. Men pingen hörs långt, och en korvett som hör den vet ungefär var du är och kommer. Mellan två pingar går minst 10 s.</p>
-        <p><b>Radarn</b> sitter på en egen mast (radarknappen eller Y). På periskopdjup når antennen nätt och jämnt över vattnet. Hissad lyssnar <b>radarvarnaren</b>: den säger till när en korvetts radar når ubåten, med bäringen. <b>Radar</b> på sjökortet (X) sänder: varje svep (3 s) ger avstånd och bäring till fartygen innanför radarhorisonten, också i dimma och mörker, och de syns som gröna kryss på kortet. Men korvetternas radarvarnare hör radarn längre bort än radarn ser dem: sänd kort.</p>
-        <h3>Torpedrummet</h3>
-        <p>En tub skjuter bara när den är <b>klar</b>: torpeden i, tuben vattenfylld och mynningsluckan öppen (drygt 20 s). En korvett nära kan höra luckan. Efter skottet är tuben tom, full med vatten och öppen. <b>Säkra</b> stänger luckan och länsar tuben, och <b>Ladda</b> tar en torped från stället (2 min, en tub i taget på laddrälsen). I eldledningspanelen gör ett tryck på en laddad tub den klar, och på en tom tub laddar det om den. Torpederna väger: en salva gör ubåten lättare förut, och trimmet märker det.</p>
-        <h3>Anfall</h3>
-        <p>I periskopvyn finns eldledningen. Sätt hårkorset på eller nära ett fartyg (det står <i>Fartyg i hårkorset</i> under det) och tryck <b>Mål</b> (T), mät avståndet med <b>Avst</b> (R, noggrannare på 6×) och vänta tills lösningen är ok eller bra. <b>Fyr</b> (F) skjuter mot träffpunkten från de klara tuberna (gröna), och ett tryck på en klar tub skjuter från just den. Har du flera mål visar panelen dem (M1, M2 …): tryck på ett för att sikta på det. Torpeden går 40 knop och söker själv det sista stycket. En sonarkontakt blir mål med ett tryck på den i sonarlistan. Då ger bäringarna avståndet först när du bytt kurs minst 30° och hållit den några minuter. Fyra tuber och åtta torpeder i stället (se Torpedrummet).</p>
-        <p><b>Tråden:</b> torpeden är trådstyrd. I eldledningspanelen riktar <b>Styr</b> den mot målets lösning som den är nu, <b>Sök</b> väcker sökaren och <b>Kapa</b> kapar tråden. Skjut tidigt och styr när lösningen blivit bättre. Tråden går av över 8 knop eller om du svänger mer än 120°.</p>
-        <p><b>Lockmål</b> (Lock eller L) låter som ubåten i fem minuter och går akterut. En korvett som hör det bättre än dig jagar det. Fyra finns.</p>
-        <h3>Korvetter som jagar</h3>
-        <p>En korvett som hört eller sett dig saktar in och svänger mot dig. Sedan söker den med aktiv sonar (pingar som hörs i skrovet) och anfaller med sjunkbomber inställda på djupet den mätte. Avfyrningar hörs. Kom undan genom att gå djupt under skiktet, sakta, byta kurs och byta djup när den går över dig. Den ger upp efter fem minuter utan kontakt, eller när bomberna är slut. Under en jakt kan en ny korvett komma som förstärkning.</p>
+        <p><b>Ping</b> i sonaren (A) sänder en ping med den aktiva sonaren. Ekona ger avstånd och bäring till fartygen och vraken inom räckhåll och syns som ringar på sjökortet. Mellan två pingar går minst 10 s.</p>
+        <p><b>Radarn</b> sitter på en egen mast (radarknappen eller Y). På periskopdjup når antennen nätt och jämnt över vattnet. <b>Radar</b> på sjökortet (X) sänder: varje svep (3 s) ger avstånd och bäring till fartygen innanför radarhorisonten, också i dimma och mörker, och de syns som gröna kryss på kortet.</p>
         <h3>Ljud</h3>
         <p>Motorn, propellern, strömningen, ballasten och skrovet låter efter vad ubåten gör. Larm hörs vid grundstötning, grunt vatten, krossdjup och vatten över bryggan. M stänger av ljudet. Uppläsning av order slås på under Inställningar. På startsidan spelar mörk musik, som slås av eller sänks under Inställningar.</p>
         <h3>Om något går fel</h3>
@@ -302,7 +277,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <li><b>Yta</b>, <b>Periskop</b> och <b>Djup</b> till vänster, och djupskalan: tryck eller dra för att välja djup.</li>
         <li><b>Kompassen</b> till höger: tryck eller dra för att välja kurs.</li>
         <li><b>Telegrafen</b> väljer fart, från Full back till Full fram. På mobil drar du längs reglaget.</li>
-        <li><b>Planraden</b> ovanför telegrafen säger vad besättningen gör. Tryck på den för detaljer, ballast, trim, el och torpeder.</li>
+        <li><b>Planraden</b> ovanför telegrafen säger vad besättningen gör. Tryck på den för detaljer, ballast, trim och el.</li>
         <li>Vill du styra själv? Slå på <b>Expertläge</b> under ☰ → Besättning.</li>
         <li>På dator fungerar också tangenterna: ↑ / ↓ djup, ← / → kurs, Shift + ↑ / ↓ fart, D dyk och S yta.</li>
       </ul>
@@ -388,16 +363,12 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
 };
 
 const km = (m: number) => `${(m / 1852).toFixed(1).replace('.', ',')} M`;
-const tons = (t: number) => `${t.toLocaleString('sv-SE')} ton`;
 
-/** The patrol's tally: time, distance, ships sunk, hunts and missions. */
+/** The patrol's tally: time, distance and missions. */
 function tallyTable(time: number, t: PatrolTally): SafeHtml {
   return html`<table class="tally">
     <tr><td>Tid till sjöss</td><td>${formatSimTime(time)}</td></tr>
     <tr><td>Distans</td><td>${km(t.distance)}</td></tr>
-    <tr><td>Sänkt</td><td>${t.sunk.length ? `${t.sunk.length} fartyg, ${tons(t.tonnage)}` : 'inget'}</td></tr>
-    ${t.sunk.map((x) => html`<tr class="sub"><td></td><td>${x.name} (${tons(x.tonnage)})</td></tr>`)}
-    <tr><td>Jagad</td><td>${t.hunts ? `${t.hunts} ${t.hunts === 1 ? 'gång' : 'gånger'}, ${formatSimTime(t.hunted)}` : 'aldrig'}</td></tr>
     ${t.missionsDone || t.missionsMissed ? html`<tr><td>Uppdrag</td><td>${t.missionsDone} utförda, ${t.missionsMissed} missade</td></tr>` : ''}
   </table>`;
 }

@@ -48,7 +48,7 @@ export interface CompartmentFlood {
 export interface DamageEvent {
   kind: 'leak' | 'sealed' | 'pumpedOut' | 'collapse';
   compartment: string;
-  cause?: 'grounding' | 'collision' | 'depth' | 'charge';
+  cause?: 'grounding' | 'collision' | 'depth';
 }
 
 /** Water [m^3] a compartment must have held before it is reported pumped out (`DamageEvent` 'pumpedOut'). */
@@ -192,7 +192,7 @@ export class Flooding implements Subsystem {
       const w = sim.y[IDX.NU + 2]!;
       const speed = Math.hypot(u, sim.y[IDX.NU + 1]!, w);
       if (speed > dmg.groundingSpeed) {
-        const where = Math.abs(w) > Math.abs(u) ? 'living' : u > 0 ? 'torpedo' : 'motor';
+        const where = Math.abs(w) > Math.abs(u) ? 'living' : u > 0 ? 'fore' : 'motor';
         this.damage(where, dmg.groundingHole * (speed / dmg.groundingSpeed) ** 2, 'grounding');
       }
     }

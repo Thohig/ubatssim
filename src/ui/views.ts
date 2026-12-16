@@ -40,14 +40,6 @@ export const VIEW_NAME: Record<ViewMode, string> = { external: 'Yttre vy', bridg
 const CUT_YAW_LIMIT = 60 * DEG;
 const CUT_PITCH_LIMIT = 45 * DEG;
 /**
- * How far from the cross hair a ship still counts as in it [deg]: a quarter of the periscope's field of view
- * (8° at 1,5×, 2° at 6×), 5° from the bridge. A small ship 3–5 km off is a few pixels wide at 1,5×.
- */
-export function markField(views: { mode: ViewMode; zoom: number }): number {
-  return views.mode === 'periscope' ? PERISCOPE_ZOOM[views.zoom]!.fov / 4 : 5;
-}
-
-/**
  * Held-key training starts slow and speeds up: a tap turns the periscope about half a degree (at 40°/s from the
  * start, the shortest tap turned it 4°, more than a ship 3 km off is wide), held a second it turns at full rate.
  */
@@ -370,7 +362,7 @@ export function bindViewButtons(
     <button type="button" data-v="view" class="icon" title="Byt vy (V)" aria-label="Byt vy">${icon('view')}</button>
     <button type="button" data-v="periscope" class="icon" title="Periskop upp/ned (P)" aria-label="Periskop upp eller ned">${icon('periscope')}</button>
     <button type="button" data-v="snorkel" class="icon" title="Snorkel upp/ned (N)" aria-label="Snorkel upp eller ned">${icon('snorkel')}</button>
-    <button type="button" data-v="radar" class="icon" title="Radarmast upp/ned (Y): radarvarnaren lyssnar när den är uppe" aria-label="Radarmast upp eller ned">${icon('radar')}</button>
+    <button type="button" data-v="radar" class="icon" title="Radarmast upp/ned (Y)" aria-label="Radarmast upp eller ned">${icon('radar')}</button>
     <button type="button" data-v="zoom" title="Förstoring (Z)" aria-label="Förstoring">Zoom</button>
     <button type="button" data-v="bearing" title="Rapportera bäringen (B)" aria-label="Rapportera bäringen">Brg</button>
     <button type="button" data-v="plan" title="Snittet från sidan eller ovanifrån (Z)" aria-label="Snittet från sidan eller ovanifrån">Ovan</button>

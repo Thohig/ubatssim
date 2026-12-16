@@ -13,7 +13,7 @@
  */
 export const ACOUSTICS = {
   /** Radiated noise of other vessels at their reference speed [dB]. APPROX [R04]. */
-  vesselLevel: { freighter: 172, ferry: 168, fishing: 150, patrol: 158, sail: 118 } as Record<string, number>,
+  vesselLevel: { freighter: 172, ferry: 168, fishing: 150, sail: 118 } as Record<string, number>,
   /** A vessel's level rises with 50 log10(speed / reference speed). APPROX [R04]. */
   vesselSpeedExponent: 50,
   vesselReferenceSpeed: 6, // m/s (~12 knots)
@@ -41,17 +41,6 @@ export const ACOUSTICS = {
   /** The submarine's bow array: array gain and detection threshold [dB]. APPROX. */
   subArrayGain: 18,
   subThreshold: 6,
-
-  /** A patrol vessel's hull sonar: own noise up to 10 knots, rising 60 log10(speed / 10 knots) above it (flow noise over the dome), array gain, threshold [dB]. APPROX. */
-  patrolNoise: 66,
-  patrolQuietSpeed: 5.1,
-  patrolNoiseExponent: 60,
-  patrolArrayGain: 15,
-  patrolThreshold: 5,
-  /** Ranges at which a patrol vessel's lookouts and radar find a raised periscope, a snorkel and a surfaced boat [m]. APPROX. */
-  sightPeriscope: 3500,
-  sightSnorkel: 6000,
-  sightSurfaced: 12000,
 
   /**
    * Sound in the terrain's shadow: the sea bed or land between source and
@@ -91,7 +80,4 @@ export const ACOUSTICS = {
   dslHalf: 35,
   dslMask: 14,
   dslMinWater: 300,
-
-  /** High-pressure air blown into the main ballast at depth: a roar heard far [dB]. APPROX. */
-  blowLevel: 165,
 } as const;

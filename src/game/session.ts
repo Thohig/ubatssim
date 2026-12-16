@@ -7,7 +7,7 @@ import { AREA_INFO, type ConditionsId } from '../control/areas';
 import { Controller } from '../control/controller';
 import { MANOEUVRE_SYSTEMS } from '../control/crew';
 import { Missions } from '../control/missions';
-import { Patrol, patrolShips, type ThreatId } from '../control/patrol';
+import { Patrol, patrolShips } from '../control/patrol';
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import { DT, IDX_SHAFT, Simulation, type InitialConditions } from '../sim/simulation';
@@ -22,11 +22,9 @@ export interface SessionSpec {
   conditions: ConditionsId;
   /** Log line on where the controls are. */
   helpHint: string;
-  /** Who is at sea (control/patrol.ts); default tension. */
-  threat?: ThreatId;
   /** Optional missions by radio (control/missions.ts). */
   missions?: boolean;
-  /** The demo behind the start page: no new ships or reinforcements. */
+  /** The demo behind the start page: no new ships, no missions. */
   demo?: boolean;
   /** A buoy to steer for [north, east] [m] (on the compass, the chart and in the view); default the depot ship. */
   waypoint?: [number, number];
@@ -47,17 +45,13 @@ export class GameSession {
     this.ctrl.crewTakesAll();
     if (spec.intro) this.ctrl.addLog(spec.intro, 'info');
     if (spec.helpHint) this.ctrl.addLog(spec.helpHint, 'info');
-    // The area's traffic, life, aircraft and coastal radar, and the patrol's ships by the threat.
-    const threat = spec.threat ?? 'tension';
+    // The area's traffic and life, and the depot ship.
     const area = AREA_INFO[this.sim.areaId];
-    this.ctrl.world.add(threat === 'peace' ? area.traffic.filter((v) => v.kind !== 'patrol') : area.traffic);
-    this.ctrl.world.add(patrolShips(this.sim.areaId, threat));
+    this.ctrl.world.add(area.traffic);
+    this.ctrl.world.add(patrolShips(this.sim.areaId));
     this.ctrl.world.addLife(area.life ?? []);
-    this.ctrl.world.addAircraft(area.aircraft ?? []);
-    this.ctrl.lookouts.stations = area.stations ?? [];
-    this.ctrl.lookouts.watching = threat !== 'peace';
-    this.patrol = new Patrol(this.ctrl, this.sim.areaId, threat, spec.conditions, !spec.demo);
-    this.missions = new Missions(this.ctrl, this.sim.areaId, threat, spec.missions === true && !spec.demo);
+    this.patrol = new Patrol(this.ctrl, this.sim.areaId, spec.conditions, !spec.demo);
+    this.missions = new Missions(this.ctrl, this.sim.areaId, spec.missions === true && !spec.demo);
   }
 
   get waypoint(): [number, number] | null {
@@ -94,19 +88,18 @@ export class GameSession {
   }
 }
 
-/** A patrol: an area's start position with light, visibility, sea state, threat and whether missions come by radio. */
+/** A patrol: an area's start position with light, visibility, sea state and whether missions come by radio. */
 export function freePlaySpec(
   area: AreaId,
   startId: string,
   conditions: ConditionsId,
   sea: SeaStateId,
   helpHint: string,
-  threat: ThreatId = 'tension',
   missions = false,
 ): SessionSpec | null {
   const f = AREA_INFO[area].starts.find((s) => s.id === startId);
   if (!f) return null;
-  return { initial: { ...f.initial, sea }, intro: f.text, conditions, helpHint, threat, missions };
+  return { initial: { ...f.initial, sea }, intro: f.text, conditions, helpHint, missions };
 }
 
 /** Depth of the demo behind the start page [m]: shallow enough for the daylight's rays to show around it. */
@@ -114,7 +107,7 @@ export const DEMO_DEPTH = 16;
 
 /**
  * The session behind the main menu: dived off the archipelago in daylight,
- * cruising slowly north on autopilot, with the area's peaceful traffic. The
+ * cruising slowly north on autopilot, with the area's traffic. The
  * camera stands still in the water and the boat glides past (`flyby` in scene.ts).
  */
 export function demoSession(): GameSession {
@@ -123,10 +116,8 @@ export function demoSession(): GameSession {
     intro: '',
     conditions: 'day',
     helpHint: '',
-    threat: 'peace',
     demo: true,
   });
-  s.ctrl.hunter.enabled = false;
   s.ctrl.submit({ kind: 'setHeading', heading: 0 }, 'console');
   s.ctrl.submit({ kind: 'setDepth', depth: DEMO_DEPTH }, 'console');
   s.ctrl.submit({ kind: 'setSpeed', knots: 4 }, 'console');

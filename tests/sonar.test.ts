@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { corvette, freighter } from '../src/control/areas';
+import { freighter } from '../src/control/areas';
 import { Controller } from '../src/control/controller';
 import { BIO_LOSE_AFTER, CLASSIFY_AFTER, LOSE_AFTER } from '../src/control/sonar';
 import { cavitationSpeed, subSourceLevel, transmissionLoss } from '../src/sim/acoustics';
 import { ACOUSTICS } from '../src/sim/config/acoustics';
-import { WEAPONS } from '../src/sim/config/weapons';
 import { WATERS } from '../src/sim/config/waters';
 import { Simulation, type InitialConditions } from '../src/sim/simulation';
 import type { VesselDef } from '../src/sim/vessel';
@@ -95,56 +94,31 @@ describe('passive sonar', () => {
   });
 });
 
-describe('being found', () => {
-  const patrol = () => corvette('k', 'korvetten K', [[800, -3000], [800, 3000]]);
-
-  it('a fast, cavitating boat near the surface is heard by a corvette', () => {
-    const c = game({ depth: 20, designTrim: true, speed: 12 * KN }, [patrol()]);
-    c.submit({ kind: 'setSpeed', knots: 12 }, 'keyboard');
-    run(c, 120);
-    expect(c.sonar.detectedBy).toBe('korvetten K');
-    expect(c.log.some((e) => e.text === 'Korvetten K har upptäckt ubåten!')).toBe(true);
+describe('active sonar and radar', () => {
+  /** Distance [m] to the one ship (lying still at the start of its route). */
+  const range = (c: Controller) => {
+    const v = c.world.vessels[0]!.state;
+    return Math.hypot(v.north - c.sim.y[0]!, v.east - c.sim.y[1]!);
+  };
+  it('a ping gives the range to a ship within reach', () => {
+    const ship: VesselDef = { ...freighter('f', 'M/S F', [[4000, -3000], [4000, 3000]]), speed: 0 };
+    const c = game({ depth: 40, designTrim: true, speed: 4 * KN }, [ship]);
+    run(c, 3);
+    c.submit({ kind: 'ping' }, 'keyboard');
+    run(c, 6);
+    const truth = range(c);
+    const echo = c.sonar.echoes.find((e) => Math.abs(e.range - truth) < 200);
+    expect(echo).toBeDefined();
   });
 
-  it('a slow boat under the layer is not', () => {
-    const c = game({ depth: 200, designTrim: true, speed: 4 * KN }, [patrol()]);
-    c.submit({ kind: 'setSpeed', knots: 4 }, 'keyboard');
-    run(c, 120);
-    expect(c.sonar.detectedBy).toBeNull();
-    expect(c.sonar.risk).toBeLessThan(0.5);
-  });
-
-  it('a spent corvette is not put back into the attack by its partner\'s echoes', () => {
-    // At war a spent corvette went "in to attack", "no depth charges left" and "back to patrol" every ping, for an hour.
-    const a = { ...corvette('a', 'korvetten A', [[800, -3000], [800, 3000]]), group: 'paret' };
-    const b = { ...corvette('b', 'korvetten B', [[1200, 3000], [1200, -3000]]), group: 'paret' };
-    const c = game({ depth: 20, designTrim: true, speed: 4 * KN }, [a, b]);
-    const hunts = (c.hunter as unknown as { hunt(id: string): { charges: number } });
-    hunts.hunt('b').charges = 0;
-    c.hunter.cue(c.world.vessels[0]!, [c.sim.y[0]!, c.sim.y[1]!]);
-    run(c, 120);
-    expect(c.hunter.state('a')).toBe('attack');
-    expect(c.hunter.state('b')).toBe('patrol');
-    expect(c.log.some((e) => e.text === 'Sonar: korvetten B går in för anfall!')).toBe(false);
-  });
-
-  it('a corvette drops its pattern over where it believes the boat is, not 150 m short', () => {
-    // Dropping as soon as it was within 150 m put the pattern ~140 m short: 24 charges at a boat lying still, none closer than 68 m.
-    const c = game({ depth: 60, designTrim: true }, [corvette('k', 'korvetten K', [[3000, 0], [3000, 1]])]);
-    c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
-    c.hunter.cue(c.world.vessels[0]!, [c.sim.y[0]!, c.sim.y[1]!]);
-    for (let i = 0; i < 600 && c.world.charges.length === 0; i++) run(c, 1);
-    expect(c.world.charges.length).toBeGreaterThan(0);
-    const nearest = Math.min(...c.world.charges.map((ch) => Math.hypot(ch.state.north - c.sim.y[0]!, ch.state.east - c.sim.y[1]!)));
-    expect(nearest).toBeLessThan(WEAPONS.depthCharge.damage);
-  });
-
-  it('a raised snorkel within sight gives the boat away, slowly', () => {
-    const c = game({ depth: 13, neutral: true, speed: 3 * KN }, [patrol()]);
-    c.submit({ kind: 'snorkel', up: true }, 'keyboard');
-    run(c, 30);
-    const r = c.sonar.risk;
-    expect(r).toBeGreaterThan(0.5);
-    expect(c.log.some((e) => e.text.startsWith('Varning: korvetten K kan ha hört eller sett något.'))).toBe(true);
+  it('the radar on the surface sees a ship inside the radar horizon', () => {
+    const ship: VesselDef = { ...freighter('f', 'M/S F', [[6000, -3000], [6000, 3000]]), speed: 0 };
+    const c = game({}, [ship]);
+    c.submit({ kind: 'radarMast', up: true }, 'keyboard');
+    c.submit({ kind: 'radar', on: true }, 'keyboard');
+    run(c, 20);
+    expect(c.radar.active).toBe(true);
+    const truth = range(c);
+    expect(c.radar.echoes.some((e) => Math.abs(e.range - truth) < 200)).toBe(true);
   });
 });

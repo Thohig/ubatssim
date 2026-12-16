@@ -49,36 +49,13 @@ export type Order =
   | { kind: 'bridge'; manned: boolean }
   /** Report a true bearing [deg] to something seen through the periscope or from the bridge. */
   | { kind: 'reportBearing'; bearing: number }
-  /**
-   * Mark a target: a vessel at a true bearing [deg] seen through the
-   * periscope or from the bridge, a sonar contact ("S1"), or an existing
-   * target ("M2") to aim at. `field` [deg]: a ship this far from the cross hair still counts as in it
-   * (the screen sends a quarter of the periscope's field of view).
-   */
-  | { kind: 'markTarget'; bearing?: number; label?: string; field?: number }
-  /**
-   * Range the current target: with the stadimeter at the periscope's
-   * bearing [deg] and magnification (index, null = by eye from the bridge),
-   * or a range [m] typed in.
-   */
-  | { kind: 'rangeTarget'; bearing?: number; magnification?: number | null; range?: number; field?: number }
-  /** Fire at the current target from a tube (1–4; default the first loaded), as a salvo of `spread`. */
-  | { kind: 'fireTorpedo'; tube?: number }
-  /** Torpedoes per salvo, 1–3. */
-  | { kind: 'setSpread'; count: number }
-  /** A tube (1–4): make it ready (flood, open the door), secure it (shut, drain) or load it from the racks. */
-  | { kind: 'tube'; tube: number; action: 'ready' | 'secure' | 'load' }
   /** One ping with the active sonar. */
   | { kind: 'ping' }
-  /** A wire-guided torpedo: aim it again at its target, wake its seeker, give it a course [deg] or cut the wire. */
-  | { kind: 'wire'; torpedo: number; action: 'update' | 'seek' | 'course' | 'cut'; course?: number }
   /** Shut or open the watertight doors between the compartments. */
   | { kind: 'doors'; shut: boolean }
   /** The compartment the drain pump takes first (null: the wettest). */
   | { kind: 'drain'; compartment: string | null }
-  /** Launch a decoy on a true course [deg] (default: straight astern). */
-  | { kind: 'decoy'; course?: number }
-  /** Raise or lower the radar mast (the radar warning receiver listens whenever it is up). */
+  /** Raise or lower the radar mast. */
   | { kind: 'radarMast'; up: boolean }
   /** Transmit with the radar, or go silent. */
   | { kind: 'radar'; on: boolean }
@@ -159,26 +136,12 @@ export function acknowledgement(o: Order): string {
       return `Bäring ${String(Math.round(o.bearing) % 360).padStart(3, '0')}, ja`;
     case 'crew':
       return CREW_ACK[o.system][o.crew ? 0 : 1];
-    case 'markTarget':
-      return o.label ? `Mål ${o.label.toUpperCase()}, ja` : `Mål i bäring ${String(Math.round(o.bearing ?? 0) % 360).padStart(3, '0')}, ja`;
-    case 'rangeTarget':
-      return o.range !== undefined ? `Avstånd ${fmt(o.range)} meter, ja` : 'Avståndsmätning, ja';
-    case 'fireTorpedo':
-      return o.tube ? `Fyr tub ${o.tube}, ja` : 'Fyr, ja';
-    case 'setSpread':
-      return o.count === 1 ? 'En torped per salva, ja' : `Spridning ${o.count} torpeder, ja`;
-    case 'tube':
-      return `${o.action === 'ready' ? 'Klart' : o.action === 'secure' ? 'Säkra' : 'Ladda'} tub ${o.tube}, ja`;
     case 'ping':
       return 'Ping, ja';
-    case 'wire':
-      return o.action === 'update' ? `Torped ${o.torpedo} mot målet, ja` : o.action === 'seek' ? `Torped ${o.torpedo} sök, ja` : o.action === 'cut' ? `Kapa tråden till torped ${o.torpedo}, ja` : `Torped ${o.torpedo} kurs ${String(Math.round(o.course ?? 0) % 360).padStart(3, '0')}, ja`;
     case 'doors':
       return o.shut ? 'Stäng vattentäta dörrar, ja' : 'Öppna vattentäta dörrar, ja';
     case 'drain':
       return o.compartment ? `Länsa ${(SUBMARINE.compartments.find((x) => x.id === o.compartment)?.name ?? o.compartment).toLowerCase()} först, ja` : 'Länsa det blötaste först, ja';
-    case 'decoy':
-      return o.course === undefined ? 'Lockmål akterut, ja' : `Lockmål på kurs ${String(Math.round(o.course) % 360).padStart(3, '0')}, ja`;
     case 'radarMast':
       return `Radarmast ${o.up ? 'upp' : 'ned'}, ja`;
     case 'radar':
@@ -194,8 +157,6 @@ const CREW_ACK: Record<CrewSystem | 'all', [string, string]> = {
   ballast: ['Besättningen sköter ballasten, ja', 'Du sköter ballasten, ja'],
   trim: ['Trimassistenten tar trimmet, ja', 'Trimassistenten avlöst, ja'],
   charging: ['Maskinisten sköter laddningen, ja', 'Du sköter laddningen, ja'],
-  fireControl: ['Eldledaren mäter avstånd, ja', 'Du mäter avstånd själv, ja'],
-  torpedoRoom: ['Torpedrummet sköter tuberna, ja', 'Du sköter tuberna, ja'],
   safetyNet: ['Skyddsnät på, ja', 'Skyddsnät av, ja'],
   all: ['Besättningen sköter allt, ja', 'Du sköter allt, ja'],
 };

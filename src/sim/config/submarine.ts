@@ -126,8 +126,7 @@ export const SUBMARINE = {
 
   /**
    * Radar mast in the sail, between the periscope and the snorkel: a
-   * surface-search radar (X band) with a radar warning receiver (ESM) on the
-   * same head. Raised, the antenna is about as high as the periscope head.
+   * surface-search radar (X band). Raised, the antenna is about as high as the periscope head.
    * APPROX (typical of this class).
    */
   radar: {
@@ -283,7 +282,7 @@ export const SUBMARINE = {
    * under the floors. Layout typical of a 60 m diesel-electric boat. APPROX.
    */
   compartments: [
-    { id: 'torpedo', name: 'Torpedrum', xRange: [13, 21], decks: [{ name: 'Torpeddäck', floor: 1.2 }] },
+    { id: 'fore', name: 'Förrum', xRange: [13, 21], decks: [{ name: 'Förrumsdäck', floor: 1.2 }] },
     {
       id: 'control', name: 'Manöverrum', xRange: [3, 13],
       decks: [{ name: 'Övre däck: manövercentral, sonar och radio', floor: -0.3 }, { name: 'Nedre däck: pumprum och HP-luft', floor: 1.7 }],

@@ -4,8 +4,7 @@
  * interior.ts, water in the tanks (a level surface, see tankLevel.ts),
  * bubbles in the main ballast, pump flows and the HP air bottles; water
  * in leaking compartments (level as in the tanks), the battery cells lit
- * after their charge, the diesels running, and the torpedo tubes' breech
- * doors and the reserve torpedoes after the fire control. No people.
+ * after their charge, the diesels running. No people.
  *
  * Built on first use. Clipping planes (renderer.localClippingEnabled) cut
  * the hulls and everything inside; the cut objects are double-sided, so a
@@ -17,7 +16,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { SubmarineConfig, TankDef } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { bodyToLocal } from './coords';
-import { interiorItems, RACKS, TUBE_Y, TUBE_Z, type Item, type Material } from './interior';
+import { interiorItems, type Item, type Material } from './interior';
 import type { SubmarineModel } from './submarineModel';
 import { tankSamples, waterLevel } from './tankLevel';
 
@@ -44,9 +43,6 @@ export interface CutawayState {
   battery?: number;
   charging?: boolean;
   dieselRunning?: boolean;
-  /** Torpedo tubes (loaded, or seconds of loading left) and the torpedoes left in the racks. */
-  tubes?: readonly { loaded: boolean; loading: number; ready?: boolean; busy?: boolean }[];
-  reserve?: number;
   /** Time [s], for the animations. */
   t: number;
 }
@@ -60,7 +56,6 @@ const COLORS: Record<Material, number> = {
   furniture: 0xa98a63,
   console: 0x50606c,
   screen: 0x3fa7c9,
-  torpedo: 0x5d7a4a,
   battery: 0x2f3a40,
   engine: 0x7a4a3a,
   electric: 0x5b6f8f,
@@ -105,8 +100,6 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
   let engineMesh: THREE.Mesh | null = null;
   let engineMat: THREE.MeshStandardMaterial | null = null;
   const compWater = new Map<string, { mesh: THREE.Mesh; plane: THREE.Plane; samples: Vec3[]; key: string }>();
-  const doors: THREE.MeshStandardMaterial[] = [];
-  const reserves: THREE.Mesh[] = [];
   const trimArrow = arrow(0x5fd3ff);
   const compArrow = arrow(0x5fd3ff);
   const highlight = new Map<string, THREE.Mesh>();
@@ -221,24 +214,6 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
         initialFill: 0,
       };
       compWater.set(c.id, { mesh: m, plane, samples: tankSamples(shell, 10), key: '' });
-    }
-
-    // Torpedo room: the tubes' breech doors (lit after their state) and the reserve torpedoes.
-    const tor = cfg.compartments.find((c) => c.id === 'torpedo');
-    if (tor) {
-      const [tx0, tx1] = tor.xRange;
-      for (const y of TUBE_Y)
-        for (const z of TUBE_Z) {
-          const dm = mat(0x5a4a3a, { emissive: 0x000000 });
-          doors.push(dm);
-          group.add(new THREE.Mesh(geometry({ space: 'torpedo', at: [tx1 - 6.15, y, z], shape: { type: 'cylinder', radius: 0.38, length: 0.12, axis: 'x' }, material: 'pipe' }), dm));
-        }
-      const tm = mat(COLORS.torpedo);
-      for (const r of RACKS) {
-        const t = new THREE.Mesh(geometry({ space: 'torpedo', at: [tx0 + 3.6, r[0], r[1]], shape: { type: 'cylinder', radius: 0.267, length: 5.8, axis: 'x' }, material: 'torpedo' }), tm);
-        reserves.push(t);
-        group.add(t);
-      }
     }
 
     // Compartment highlight: a faint lit volume.
@@ -404,15 +379,6 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
       engineMat.emissive.setHex(0xff7a3a);
       engineMat.emissiveIntensity = on ? 0.18 + 0.06 * Math.sin(s.t * 9) : 0;
     }
-    // Torpedo tubes: green ready to fire, blue loaded, amber at work (flooding, opening, loading …), dark empty; the racks show the reserve left.
-    (s.tubes ?? []).forEach((tb, i) => {
-      const dm = doors[i];
-      if (!dm) return;
-      const busy = tb.busy ?? tb.loading > 0;
-      dm.emissive.setHex(tb.ready ? 0x3ad17a : busy ? 0xffb347 : tb.loaded ? 0x3a8fd1 : 0x000000);
-      dm.emissiveIntensity = tb.ready ? 0.6 : busy ? 0.35 + 0.25 * Math.sin(s.t * 3) : tb.loaded ? 0.4 : 0;
-    });
-    if (s.reserve !== undefined) reserves.forEach((m, i) => (m.visible = i < (s.reserve ?? 0)));
   }
 
   function animateBubbles(b: THREE.Points, on: boolean, t: number): void {

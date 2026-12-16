@@ -63,7 +63,7 @@ describe('flooding', () => {
       const s = new Simulation({ depth: 17, designTrim: true, heading: Math.PI / 2, speed: kn * KN, ground });
       s.commands.rps = s.rpsForSpeed(kn * KN);
       run(s, 20);
-      return s.systems.flooding.compartments.find((c) => c.id === 'torpedo')!.holeArea;
+      return s.systems.flooding.compartments.find((c) => c.id === 'fore')!.holeArea;
     };
     expect(hit(1)).toBe(0);
     expect(hit(6)).toBeGreaterThan(0);

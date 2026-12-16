@@ -11,7 +11,7 @@
  *
  * No lights: the materials are unlit with the shading baked into vertex
  * colours from a lamp in the deckhead, and the light's colour (white, or
- * red at night, in quiet running and with the periscope up) is the
+ * red at night and with the periscope up) is the
  * materials' colour. Built on first use. Only reads from the simulation.
  */
 import * as THREE from 'three';
@@ -31,7 +31,7 @@ export interface ControlRoomFrame {
   lighting: ControlLighting;
   /** The alarm lamp turning. */
   alarm: boolean;
-  /** How hard the room shakes now (depth charges, grounding), 0…1. */
+  /** How hard the room shakes now (grounding, collision), 0…1. */
   shake: number;
   /** Water in the control room, fraction of its whole volume (0…1). */
   water: number;
@@ -47,7 +47,6 @@ const BASE: Record<Material, number> = {
   furniture: 0xa98a63,
   console: 0x4f5f6b,
   screen: 0x1d2a31,
-  torpedo: 0x5d7a4a,
   battery: 0x2f3a40,
   engine: 0x7a4a3a,
   electric: 0x5b6f8f,
@@ -238,7 +237,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     for (const m of screenMats) m.color.setScalar(f.lighting === 'red' ? 0.7 : 1);
     if (beaconMat) beaconMat.color.setRGB(0.25 + 0.75 * pulse, 0.05 + 0.1 * pulse, 0.05);
     if (beacon) beacon.rotation.y = f.alarm ? t * 6 : 0;
-    // Doors: forward is the first bulkhead (between the torpedo room and this), aft the second.
+    // Doors: forward is the first bulkhead (between the fore room and this), aft the second.
     const fwd = f.doors[0] ?? 1;
     const aft = f.doors[1] ?? 1;
     if (doorMeshes[0]) doorMeshes[0].visible = fwd > 0.5;

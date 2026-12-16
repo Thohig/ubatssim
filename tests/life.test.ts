@@ -12,7 +12,7 @@ import type { VesselDef } from '../src/sim/vessel';
 const KN = 1852 / 3600;
 const DEG = Math.PI / 180;
 
-const still = (id: string, at: [number, number], kind: VesselDef['kind'] = 'patrol'): VesselDef => ({
+const still = (id: string, at: [number, number], kind: VesselDef['kind'] = 'fishing'): VesselDef => ({
   id, name: `fartyget ${id}`, kind, length: 72, beam: 10, draft: 3.5, speed: 0, turnRate: 0.04, route: [at], repeat: 'loop', propellerRps: 4, blades: 5,
 });
 
@@ -123,7 +123,7 @@ describe('life in the sea', () => {
     expect(new Creature(school, false, () => 150).state.depth).toBeLessThan(120);
   });
 
-  it('the sonar hears a whale, classifies it as biological, and it cannot be made a target', () => {
+  it('the sonar hears a whale and classifies it as biological', () => {
     const c = new Controller(new Simulation({ area: 'atlantic', depth: 100, speed: 4 * KN, neutral: true }));
     c.setpoints.depth = 100;
     c.world.addLife([{ ...whale, route: [[3000, 0], [3000, 2000]], phase: 200 }]);
@@ -132,10 +132,6 @@ describe('life in the sea', () => {
     expect(k).toBeDefined();
     expect(k!.bio).toBe(true);
     expect(k!.classified).toBe('kaskelot');
-    c.submit({ kind: 'markTarget', label: k!.label }, 'console');
-    run(c, 1);
-    expect(c.fire.targets.length).toBe(0);
-    expect(c.log.some((e) => e.text.includes('biologisk'))).toBe(true);
   });
 
   it('a ping gets echoes from a school and from a wreck', () => {
@@ -192,40 +188,6 @@ describe('fishing gear', () => {
   });
 });
 
-describe('patrol aircraft and coastal radar', () => {
-  it('an aircraft sees a surfaced boat, reports it and the corvettes search there', () => {
-    const c = new Controller(new Simulation({ area: 'atlantic' }));
-    c.world.add([still('vakt', [0, 15000])]);
-    c.world.addAircraft([{ id: 'plan', name: 'spaningsplanet Ørnen', altitude: 300, speed: 80, turnRate: 0.05, route: [[-20000, 0], [20000, 0]] }]);
-    run(c, 10);
-    expect(c.sonar.awareness.plan ?? 0).toBeGreaterThan(0.5);
-    expect(c.hunter.state('vakt')).toBe('search');
-    run(c, 10);
-    expect(c.sonar.detectedBy).toBe('spaningsplanet Ørnen');
-  });
-
-  it('an aircraft does not see a boat deep down with its masts lowered', () => {
-    const c = new Controller(new Simulation({ area: 'atlantic', depth: 60, neutral: true }));
-    c.setpoints.depth = 60;
-    c.world.addAircraft([{ id: 'plan', name: 'planet', altitude: 300, speed: 80, turnRate: 0.05, route: [[-20000, 0], [20000, 0]] }]);
-    run(c, 30);
-    expect(c.sonar.awareness.plan ?? 0).toBe(0);
-  });
-
-  it('a coastal radar sees a surfaced boat within its horizon, not one hidden behind an island', () => {
-    const st = AREA_INFO.shelf.stations![0]!;
-    const seen = (north: number, east: number) => {
-      const c = new Controller(new Simulation({ area: 'shelf', north, east }));
-      c.lookouts.stations = [st];
-      // Some sweeps to plot and judge it (stationRate), more the further off.
-      run(c, 30);
-      return c.sonar.awareness[st.id] ?? 0;
-    };
-    expect(seen(st.position[0], 3000)).toBeGreaterThan(0.5);
-    expect(seen(st.position[0], -60000)).toBe(0);
-  });
-});
-
 describe('the areas’ life and traffic', () => {
   const along = (route: [number, number][], h: (n: number, e: number) => number) => {
     let m = Infinity;
@@ -239,13 +201,12 @@ describe('the areas’ life and traffic', () => {
     return m;
   };
 
-  it('ships and animals keep to the water, stations stand on land, buoys float', () => {
+  it('ships and animals keep to the water, buoys float', () => {
     for (const a of AREA_ORDER) {
       const h = heightFunction(AREAS[a].terrain);
       const info = AREA_INFO[a];
       for (const v of info.traffic) expect(along(v.route, h), `${a}/${v.id}`).toBeGreaterThan(v.draft + 3);
       for (const x of info.life ?? []) expect(along(x.route, h), `${a}/${x.id}`).toBeGreaterThan(20);
-      for (const s of info.stations ?? []) expect(h(s.position[0], s.position[1]), `${a}/${s.id}`).toBeGreaterThan(3);
       for (const b of info.buoys ?? []) expect(-h(b.position[0], b.position[1]), `${a} buoy`).toBeGreaterThan(4);
     }
   });

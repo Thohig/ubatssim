@@ -82,11 +82,9 @@ describe('control room stations', () => {
 });
 
 describe('the room and the log', () => {
-  it('a depth charge shakes after its distance, a grounding hard; other lines not', () => {
-    expect(shakeFor('Sjunkbomb 15 m från skrovet!')).toBe(1);
-    expect(shakeFor('Sjunkbomb 60 m från skrovet.')).toBeCloseTo(0.5);
-    expect(shakeFor('Sjunkbomb 900 m från skrovet.')).toBeCloseTo(0.08);
+  it('a grounding or a collision shakes hard; other lines not', () => {
     expect(shakeFor('Grundstötning!')).toBeGreaterThan(0.5);
+    expect(shakeFor('Kollision med M/S X!')).toBeGreaterThan(0.5);
     expect(shakeFor('Fart 4 knop, ja')).toBe(0);
   });
 
@@ -135,7 +133,7 @@ describe('what the room shows of a game', () => {
     expect(f.frame(night.sim.t).lighting).toBe('red');
   });
 
-  it('a depth charge shakes the room and dies away; an alarm line turns the lamp for a while; the screens once per sample', () => {
+  it('a grounding shakes the room and it dies away; an alarm line turns the lamp for a while; the screens once per sample', () => {
     const s = free();
     const f = new ControlRoomFeed();
     f.sample(s, true);
@@ -144,8 +142,8 @@ describe('what the room shows of a game', () => {
     expect(first.screens?.ballast.tanks.length).toBe(cfg.tanks.length);
     expect(f.frame(10).screens).toBeNull();
     expect(first.shake).toBe(0);
-    f.onLog('Sjunkbomb 30 m från skrovet!', 10);
-    expect(f.frame(10).shake).toBeCloseTo(1);
+    f.onLog('Grundstötning!', 10);
+    expect(f.frame(10).shake).toBeCloseTo(shakeFor('Grundstötning!'));
     expect(f.frame(12).shake).toBeLessThan(0.1);
     f.onLog('Läckage i Manöverrum.', 10);
     expect(f.frame(10 + ALARM_TIME - 1).alarm).toBe(true);

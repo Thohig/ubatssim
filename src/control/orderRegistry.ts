@@ -4,11 +4,8 @@
  * marked @internal are there for this file.
  */
 import type { Simulation } from '../sim/simulation';
-import { WEAPONS } from '../sim/config/weapons';
 import { STAGED_BLOW_DEPTH, type Controller } from './controller';
 import { AXES, CREW_NOUN, CREW_SYSTEMS, MAX_DIVE_DEPTH, swedishList, type CrewDuties } from './crew';
-import { onShip, type Target } from './fireControl';
-import { isReady, tubeState } from './torpedoRoom';
 import type { Order, OrderKind, OrderOf, TankGroup } from './orders';
 import { LIMITS } from './parser';
 
@@ -272,12 +269,6 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       if (o.on && c.radar.antennaHeight() <= 0) c.afterAck.push('Radarn sänder när antennen är över vattnet.');
     },
   },
-  wire: {
-    refuse: (c, o) => c.wire.refusal(o.torpedo, o.action),
-    apply: (c, o) => {
-      c.afterAck.push(c.wire.act(o.torpedo, o.action, o.course));
-    },
-  },
   doors: {
     apply: (c, o) => {
       c.sim.commands.doorsShut = o.shut;
@@ -291,139 +282,12 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       c.sim.systems.flooding.drainTarget = o.compartment;
     },
   },
-  decoy: {
-    refuse: (c) => (c.decoys <= 0 ? 'Inga lockmål kvar.' : null),
-    apply: (c, o, k) => {
-      const course = o.course === undefined ? (k.heading + Math.PI) % (2 * Math.PI) : (((o.course % 360) + 360) % 360) * DEG;
-      const d = c.world.launchDecoy(course);
-      c.decoys--;
-      const deg = String(Math.round((course / DEG + 360) % 360) % 360).padStart(3, '0');
-      c.afterAck.push(`Lockmål ${d.id} ute på kurs ${deg}°: det låter som ubåten i ${Math.round(WEAPONS.decoy.life / 60)} min. ${c.decoys} kvar.`);
-    },
-  },
   ping: {
     refuse: (c) => {
       const wait = c.sonar.pingWait();
       return wait > 0 ? `Sonaren kan pinga igen om ${Math.ceil(wait)} s.` : null;
     },
     apply: (c) => c.sonar.ping(),
-  },
-  tube: {
-    effects: () => ({ torpedoRoom: false }),
-    refuse: (c, o) => {
-      const plan = c.fire.room.planFor(o.tube - 1, o.action);
-      return typeof plan === 'string' ? plan : null;
-    },
-    apply: (c, o) => c.fire.room.order(o.tube - 1, o.action),
-  },
-  markTarget: {
-    refuse: (c, o) => {
-      if (o.label) {
-        const label = o.label.toUpperCase();
-        if (label.startsWith('M')) return c.fire.targets.some((t) => t.label === label) ? null : `Inget mål ${label}.`;
-        const k = c.sonar.contacts.find((x) => x.label === label);
-        if (!k) return `Ingen sonarkontakt ${label}.`;
-        return k.bio ? `${label} är biologisk${k.classified ? ` (${k.classified})` : ''}, inget mål.` : null;
-      }
-      // Through the periscope or from the bridge: a vessel in the cross hair.
-      const r = c.fire.findInSight(((o.bearing ?? 0) * Math.PI) / 180, ((o.field ?? 0) * Math.PI) / 180);
-      return typeof r === 'string' ? r : null;
-    },
-    apply: (c, o) => {
-      if (!o.label) {
-        const t = c.fire.markInSight(((o.bearing ?? 0) * Math.PI) / 180, ((o.field ?? 0) * Math.PI) / 180);
-        if (t) c.afterAck.push(`${t.label} är ${t.name}.`);
-        return;
-      }
-      const label = o.label.toUpperCase();
-      if (label.startsWith('M')) {
-        c.fire.current = label;
-        return;
-      }
-      const k = c.sonar.contacts.find((x) => x.label === label)!;
-      const v = c.world.vessels.find((x) => x.def.id === k.vesselId)!;
-      const t = c.fire.targetFor(v);
-      c.fire.observe(t, { bearing: (k.bearing * Math.PI) / 180, sigma: Math.PI / 180 });
-      c.afterAck.push(`${t.label} är ${k.label}. Eldledningen följer bäringarna.`);
-    },
-  },
-  rangeTarget: {
-    refuse: (c, o) => {
-      const t = c.fire.target;
-      if (!t) return 'Inget mål. Markera målet först (Mål).';
-      if (o.range !== undefined) return null;
-      const v = c.fire.vessel(t);
-      const seen = c.fire.inSight().find((x) => x.vessel === v);
-      if (!seen) return 'Målet syns inte: hissa periskopet eller bemanna bryggan.';
-      // Anywhere on the ship, or within the field the screen sends (a fixed 3° from its middle refused its bow).
-      const tolerance = Math.max((3 * Math.PI) / 180, onShip(v!.def.length, seen.range), ((o.field ?? 0) * Math.PI) / 180);
-      if (o.bearing !== undefined && Math.abs(((((o.bearing * Math.PI) / 180 - seen.bearing) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI) - Math.PI) > tolerance) {
-        return 'Målet är inte i hårkorset.';
-      }
-      return null;
-    },
-    apply: (c, o) => {
-      const t = c.fire.target!;
-      if (o.range !== undefined) {
-        const b = t.solution ? Math.atan2(t.solution.position[1] - c.sim.y[1]!, t.solution.position[0] - c.sim.y[0]!) : t.obs.at(-1)?.bearing ?? 0;
-        c.fire.observe(t, { bearing: b, sigma: (5 * Math.PI) / 180, range: o.range, rangeError: 0.08 });
-        return;
-      }
-      const v = c.fire.vessel(t)!;
-      const seen = c.fire.inSight().find((x) => x.vessel === v)!;
-      const m = c.fire.stadimeter(v, seen.range, o.magnification === undefined ? 0 : o.magnification);
-      c.fire.observe(t, { bearing: seen.bearing, sigma: (0.3 * Math.PI) / 180, range: m.range, rangeError: m.error });
-      c.afterAck.push(`${t.label}: avstånd ${Math.round(m.range / 10) * 10} m.`);
-    },
-  },
-  setSpread: {
-    refuse: (_c, o) => (o.count >= 1 && o.count <= 3 ? null : 'Spridningen är 1, 2 eller 3 torpeder.'),
-    apply: (c, o) => {
-      c.fire.spread = o.count;
-    },
-  },
-  fireTorpedo: {
-    refuse: (c, o) => {
-      const t = c.fire.target;
-      if (!t) return 'Inget mål. Markera målet först (Mål).';
-      if (!t.solution) return `Ingen lösning på ${t.label} ännu.`;
-      const tubes = c.fire.tubes;
-      if (o.tube !== undefined && !tubes[o.tube - 1]?.loaded) return `Tub ${o.tube} är inte laddad.`;
-      if (o.tube !== undefined && !isReady(tubes[o.tube - 1]!)) return `Tub ${o.tube} är inte klar: ${tubeState(tubes[o.tube - 1]!)}.`;
-      if (!tubes.some((x) => x.loaded)) return c.fire.reserve > 0 || tubes.some((x) => x.plan.includes('load')) ? 'Alla tuber är tomma. Omladdning pågår.' : 'Inga torpeder kvar.';
-      if (!tubes.some(isReady)) {
-        const busy = tubes.filter((x) => x.loaded && (x.plan[0] === 'flood' || x.plan[0] === 'open'));
-        if (busy.length) return `Tuberna görs klara (${Math.ceil(Math.min(...busy.map((x) => x.left + (x.plan.length > 1 ? WEAPONS.tubes.openTime : 0))))} s).`;
-        return 'Ingen tub är klar. Gör en tub klar: tryck på den, eller i panelen Torped.';
-      }
-      const aim = c.fire.aim();
-      if (!aim) return `Torpeden hinner inte ikapp ${t.label}.`;
-      if (aim.distance > WEAPONS.torpedo.range - 200) return `${t.label} är utom räckhåll (${(aim.distance / 1000).toFixed(1).replace('.', ',')} km).`;
-      return null;
-    },
-    apply: (c, o) => {
-      const fire = c.fire;
-      const t = fire.target as Target;
-      const aim = fire.aim()!;
-      const tubes = fire.tubes.map((x, i) => ({ x, i })).filter(({ x }) => isReady(x));
-      const first = o.tube !== undefined ? tubes.findIndex(({ i }) => i === o.tube! - 1) : 0;
-      const salvo = [...tubes.slice(first), ...tubes.slice(0, first)].slice(0, fire.spread);
-      const spread = (WEAPONS.spreadAngle * Math.PI) / 180;
-      salvo.forEach(({ i }, k) => {
-        fire.room.fired(i);
-        const offset = (k - (salvo.length - 1) / 2) * spread;
-        const torpedo = c.world.launch({
-          course: (aim.course + offset + 2 * Math.PI) % (2 * Math.PI),
-          depth: aim.depth,
-          seekAfter: Math.max(WEAPONS.torpedo.arming, aim.distance - WEAPONS.torpedo.seekBefore),
-        });
-        c.torpedoesFired++;
-        c.wire.launched(torpedo, t.label);
-        const deg = String(Math.round(((aim.course + offset) * 180) / Math.PI + 360) % 360).padStart(3, '0');
-        const run = Math.round(aim.time);
-        c.afterAck.push(`Torped ${torpedo.state.id} gick från tub ${i + 1} mot ${t.label}: kurs ${deg}°, gångtid ${Math.floor(run / 60)} min ${run % 60} s.`);
-      });
-    },
   },
   diesel: {
     effects: () => ({ charging: false }),

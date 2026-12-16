@@ -7,9 +7,7 @@
  * surface hold) wrote the commands itself, and they fought each other.
  *
  * Every step the conn decides, in this order:
- *  - the depth goal: the player's target, the ascent's levelling depth, or
- *    periscope depth when a corvette is on to the boat and the surface was
- *    asked for (`surfaceHeld`);
+ *  - the depth goal: the player's target or the ascent's levelling depth;
  *  - whether the planes rest (surfaced and floating, or hovering);
  *  - the course goal and the largest rudder (gentler at periscope depth, so
  *    the sail does not break the surface in a turn);
@@ -29,7 +27,6 @@ import type { Controller } from './controller';
 import { PERISCOPE_DEPTH, TELEGRAPH } from './crew';
 import { HOVER } from './hover';
 import { ASSIST } from './trimAssist';
-import { HUNT_NAME, type HuntState } from './hunter';
 import type { Kinematics } from './orderRegistry';
 
 const DEG = Math.PI / 180;
@@ -73,8 +70,7 @@ export const CONN = {
   sinkNeutral: 200,
   /**
    * A depth change of more than `bigChange` m ordered submerged with the crew's speed between hovering and
-   * `changeSpeed` knots: the crew runs `changeSpeed` until the depth is reached (not when a corvette is on to
-   * the boat). At 4 knots the boat went down only 0,18 m/s at 11° bow down: 13 → 250 m took over 20 minutes.
+   * `changeSpeed` knots: the crew runs `changeSpeed` until the depth is reached. At 4 knots the boat went down only 0,18 m/s at 11° bow down: 13 → 250 m took over 20 minutes.
    */
   bigChange: 30,
   changeSpeed: 8,
@@ -131,7 +127,6 @@ export type Manoeuvre =
   | 'diving'
   | 'surfacing'
   | 'emergency'
-  | 'waiting'
   | 'ascent'
   | 'hovering'
   | 'stopping'
@@ -148,7 +143,6 @@ export const MANOEUVRE_NAME: Record<Manoeuvre, string> = {
   diving: 'Dykning',
   surfacing: 'Upp till ytan',
   emergency: 'Nödblåsning',
-  waiting: 'Väntar',
   ascent: 'Stigning',
   hovering: 'Svävar',
   stopping: 'Stopp',
@@ -166,8 +160,6 @@ export interface Plan {
   text: string;
   /** Why, and what comes next (the expanded helm). */
   details: string[];
-  /** A corvette is on to the boat: the crew chooses quietly. */
-  quiet: boolean;
 }
 
 const kn = (v: number): string => (Math.round(v * 10) / 10).toString().replace('.', ',');
@@ -186,12 +178,6 @@ export class Conn {
   coasting = false;
   /** True while ground ahead has the shaft full astern down to the shoal speed (`CONN.shoalBrakeMargin`). */
   shoalBraking = false;
-  /**
-   * The surface was asked for while a corvette is on to the boat: the crew waits at periscope depth
-   * instead of blowing (heard far) and goes on up once nobody hunts, or when the surface is asked for again.
-   */
-  surfaceHeld = false;
-
   /** The shaft stopped during an emergency blow rising fast (`CONN.blowRiseRate`). */
   blowStopped = false;
 
@@ -227,29 +213,12 @@ export class Conn {
 
   /** The depth the depth autopilot steers for now [m]. */
   get depthGoal(): number {
-    const goal = this.ctrl.ascent.depthGoal(this.ctrl.setpoints.depth);
-    return this.surfaceHeld ? Math.max(goal, PERISCOPE_DEPTH) : goal;
+    return this.ctrl.ascent.depthGoal(this.ctrl.setpoints.depth);
   }
 
   get hovering(): boolean {
     const c = this.ctrl;
     return c.assist.hover.active && c.options.crew.trim && c.ap.depth;
-  }
-
-  /** The corvette that is on to the boat (suspects, searches or attacks it), or null. */
-  hunter(): { name: string; state: HuntState } | null {
-    const c = this.ctrl;
-    for (const v of c.world.vessels) {
-      if (v.def.kind !== 'patrol' || v.state.sinking) continue;
-      const state = c.hunter.state(v.def.id);
-      if (state !== 'patrol' && !c.hunter.spent(v.def.id)) return { name: v.def.name, state };
-    }
-    return null;
-  }
-
-  /** True while a corvette is on to the boat: the crew does nothing loud of its own accord. */
-  get quiet(): boolean {
-    return this.hunter() !== null;
   }
 
   /** The speed the speed autopilot runs at [knots]: the ordered one, or the crew's own for a while. */
@@ -319,21 +288,6 @@ export class Conn {
     const c = this.ctrl;
     const target = c.setpoints.depth;
     const depth = c.sim.y[2]!;
-    if (target >= CONN.diveTargetDepth || depth < CONN.surfaceHoldDepth || !c.options.crew.ballast) {
-      this.surfaceHeld = false;
-    } else if (this.surfaceHeld) {
-      // Asked again: up anyway.
-      this.surfaceHeld = false;
-      c.afterAck.push('Upp till ytan ändå.');
-    } else {
-      const h = this.hunter();
-      if (h) {
-        this.surfaceHeld = true;
-        c.afterAck.push(
-          `${h.name[0]!.toUpperCase()}${h.name.slice(1)} ${HUNT_NAME[h.state]}: besättningen stannar på periskopdjup i stället för att blåsa, som hörs långt. Tryck Yta igen för att gå upp ändå.`,
-        );
-      }
-    }
     if (target >= CONN.diveTargetDepth && depth > 8) c.assist.anticipate(depth, target);
     this.boostForChange(depth, target);
   }
@@ -350,7 +304,7 @@ export class Conn {
   private boostForChange(depth: number, target: number): void {
     const c = this.ctrl;
     const sp = c.setpoints;
-    if (!c.ap.depth || !c.ap.speed || this.depthBoost || this.quiet) return;
+    if (!c.ap.depth || !c.ap.speed || this.depthBoost) return;
     if (sp.speed <= HOVER.maxOrderedSpeed || sp.speed >= CONN.changeSpeed) return;
     if (depth < CONN.surfaceHoldDepth || target < CONN.diveTargetDepth || Math.abs(target - depth) <= CONN.bigChange) return;
     // From the deep to near the surface the ascent has its own steps (ascent.ts).
@@ -587,22 +541,6 @@ export class Conn {
     c.addLog(`Maskinen går ${CONN.diveSpeed} knop under dykningen, så att djuprodren biter.`, 'info');
   }
 
-  /** Once per step: a held surface goes on up once nobody hunts the boat. */
-  watchHeld(): void {
-    if (!this.surfaceHeld) return;
-    const c = this.ctrl;
-    if (!c.ap.depth || c.setpoints.depth >= CONN.diveTargetDepth || !c.options.crew.ballast) {
-      this.surfaceHeld = false;
-      return;
-    }
-    // Checked once a second (the sonar's rate): the hunters change no faster.
-    if (Math.round(c.sim.t / DT) % 100 !== 0) return;
-    if (!this.quiet) {
-      this.surfaceHeld = false;
-      c.addLog('Ingen jagar oss längre. Besättningen går upp till ytan.', 'info');
-    }
-  }
-
   // ------------------------------------------------------------- the plan
 
   /** What the boat is doing now and why (the helm's plan line and its details). */
@@ -611,8 +549,6 @@ export class Conn {
     const sim = c.sim;
     const k = sim.kinematics();
     const sp = c.setpoints;
-    const h = this.hunter();
-    const quiet = h !== null;
     const details: string[] = [];
     const hand = (['depth', 'heading', 'speed'] as const).filter((a) => !c.ap[a]);
     const goal = this.depthGoal;
@@ -632,10 +568,6 @@ export class Conn {
       mode = 'emergency';
       text = this.blowStopped ? 'Nödblåsning: upp till ytan, maskinen stoppad.' : 'Nödblåsning: upp till ytan.';
       if (this.blowStopped) details.push('Luften lyfter ubåten. Med fart i den snabba stigningen går fören ned, så maskinen står still tills ubåten är uppe.');
-    } else if (this.surfaceHeld) {
-      mode = 'waiting';
-      text = `Väntar på periskopdjup: ${h ? `${h.name} ${HUNT_NAME[h.state]}` : 'korvetten'}.`;
-      details.push('Att blåsa huvudballasten hörs långt. Tryck Yta igen för att gå upp ändå.');
     } else if (blowing || c.blowingOnRise) {
       mode = 'surfacing';
       text = blowing ? 'Blåser huvudballasten för ytläge.' : `Stiger på djuprodren, blåser på ${15} m.`;
@@ -707,8 +639,7 @@ export class Conn {
     if (cs?.reason === 'grunt förut') details.push(`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
     if (cs?.reason === 'periskopdjup') details.push(`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
     if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push('Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.');
-    if (quiet && h) details.push(`Tyst gång: ${h.name} ${HUNT_NAME[h.state]}. Besättningen blåser inte och stiger långsamt.`);
     if (hand.length > 0 && hand.length < 3) details.push(`Du styr ${hand.map((a) => (a === 'depth' ? 'djuprodret' : a === 'heading' ? 'rodret' : 'varvtalet')).join(' och ')} själv.`);
-    return { mode, text, details, quiet };
+    return { mode, text, details };
   }
 }

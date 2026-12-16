@@ -54,10 +54,6 @@ Ljud utifrån går genom ett lågpassfilter (700 Hz) när kameran är under vatt
 | Vatten över bryggan | Ett plask och en larmsignal |
 | Nödblåsning | En larmsignal |
 | Läckage, skrovet kollapsar, ubåten förlorad (för mycket vatten inne) | En larmsignal |
-| Torped avfyrad (`Torped n gick från tub …`) | Tryckluft som rusar och en duns |
-| Träff | En låg, rullande smäll långt bort |
-| Sjunkbomb inom 120 m | Ett hårt knäpp, en tung smäll och skrovet som klingar |
-| Korvettens aktiva sonar | En klingande ping och dess eko genom skrovet, vid varje ping |
 | Ubåtens egen ping | En kraftig ping genom skrovet (2,4 kHz) och två svagare ekon utifrån, vid varje ping (`ownPing`) |
 | Huvudballasten full | Ett klonk när ventilerna stängs |
 | Ny fartorder (telegrafen, `fart`, `back`) | Maskintelegrafens klocka, två slag |
@@ -95,7 +91,7 @@ Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden 
 
 ## Musiken på startsidan
 
-Lugn och djup, havet snarare än kriget, i D aeolisk (naturlig moll: D E F G A B♭ C). Allt syntetiseras, och inget upprepas som en loop. `score.ts` skriver partituret, `menuMusic.ts` spelar det.
+Lugn och djup, som havet, i D aeolisk (naturlig moll: D E F G A B♭ C). Allt syntetiseras, och inget upprepas som en loop. `score.ts` skriver partituret, `menuMusic.ts` spelar det.
 
 **Delar** (glider över i varandra, ungefär 2 minuter per varv):
 

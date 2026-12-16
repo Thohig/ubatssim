@@ -13,21 +13,7 @@ import type { SubmarineConfig } from '../sim/config/submarine';
 import { hullRadius } from '../sim/hull';
 import type { Vec3 } from '../sim/math/vec3';
 
-/** The torpedo tubes' positions across the bow (body y and z [m]), and the reserve racks (y, z). Used by cutaway.ts too. */
-export const TUBE_Y = [-0.5, 0.5] as const;
-export const TUBE_Z = [-0.3, 0.5] as const;
-export const RACKS: readonly [number, number][] = [
-  [-1.75, 0.55],
-  [-1.75, -0.25],
-  [-1.2, 0.55],
-  [-1.2, -0.25],
-  [1.2, 0.55],
-  [1.2, -0.25],
-  [1.75, 0.55],
-  [1.75, -0.25],
-];
-
-export type Material = 'steel' | 'deck' | 'furniture' | 'console' | 'screen' | 'torpedo' | 'battery' | 'engine' | 'electric' | 'pipe' | 'air' | 'fabric';
+export type Material = 'steel' | 'deck' | 'furniture' | 'console' | 'screen' | 'battery' | 'engine' | 'electric' | 'pipe' | 'air' | 'fabric';
 
 export type Shape =
   | { type: 'box'; size: Vec3 }
@@ -64,8 +50,8 @@ export const OUTSIDE = {
 } as const;
 
 const COMPARTMENT_TEXT: Record<string, string> = {
-  torpedo: 'Fyra torpedtuber i två rader, åtta reservtorpeder på ställningar, laddräls och lastlucka. Trimtanken för ligger under durken.',
-  control: 'Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, vapenpulpet, sonar- och radiohytt. Nedre däck: pumprummet och HP-luftflaskorna.',
+  fore: 'Bogsonarens elektronik i skåp längs sidorna, förråd och lastlucka. Trimtanken för ligger under durken.',
+  control: 'Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, sonar- och radiohytt. Nedre däck: pumprummet och HP-luftflaskorna.',
   living: 'Övre däck: mäss, kabyss och kojer. Nedre däck: batterirummet med cellerna som driver huvudmotorn. Kompenseringstanken ligger under.',
   engine: 'Två dieselmotorer med generatorer som laddar batteriet vid snorkling.',
   motor: 'Huvudmotorn (elmotor), ställverket och axeln akterut. Trimtanken akter ligger under durken.',
@@ -121,7 +107,7 @@ export function spaceAt(cfg: SubmarineConfig, p: Vec3): string | null {
 
 /**
  * The equipment, by space. Shapes are boxes and cylinders; repeated things
- * (bunks, battery cells, torpedoes) are generated.
+ * (bunks, battery cells, cabinets) are generated.
  */
 export function interiorItems(cfg: SubmarineConfig): Item[] {
   const items: Item[] = [];
@@ -142,18 +128,14 @@ export function interiorItems(cfg: SubmarineConfig): Item[] {
     }
   }
 
-  // ---- Torpedo room.
+  // ---- Fore room: the bow sonar's electronics, stores and the loading hatch.
   {
-    const [x0, x1] = comp('torpedo');
-    const floor = deck('torpedo', 0);
-    // Four tubes in two rows; the breech doors (lit after the tube's state) and
-    // the reserve torpedoes (as many as are left) are drawn by cutaway.ts.
-    for (const y of TUBE_Y) for (const z of TUBE_Z) cyl('torpedo', [x1 - 3.1, y, z], 0.3, 6.0, 'x', 'steel');
-    // The racks for the reserve torpedoes, along both sides.
-    for (const r of RACKS) box('torpedo', [x0 + 3.6, r[0], r[1] + 0.33], [5.0, 0.5, 0.06], 'steel');
-    box('torpedo', [x0 + 4, 0, -2.25], [7.0, 0.14, 0.14], 'pipe'); // loading rail
-    cyl('torpedo', [x0 + 4, -0.9, -2.35], 0.35, 0.3, 'z', 'steel'); // loading hatch
-    box('torpedo', [x0 + 0.8, -1.4, on(floor, 1.8)], [0.6, 0.8, 1.8], 'console'); // fire control panel
+    const [x0, x1] = comp('fore');
+    const floor = deck('fore', 0);
+    // Cabinets for the bow array's electronics, along both sides.
+    for (const y of [-1.4, 1.4]) for (let x = x0 + 1.2; x < x1 - 1.5; x += 1.4) box('fore', [x, y, on(floor, 1.8)], [1.1, 0.6, 1.8], 'electric');
+    box('fore', [x0 + 0.8, -1.4, on(floor, 1.8)], [0.6, 0.8, 1.8], 'console'); // the sonar's own console
+    cyl('fore', [x0 + 4, -0.9, -2.35], 0.35, 0.3, 'z', 'steel'); // loading hatch
   }
 
   // ---- Control room.
@@ -181,7 +163,7 @@ export function interiorItems(cfg: SubmarineConfig): Item[] {
     box('control', [x0 + 0.9, -1.85, on(up, 1.1)], [1.2, 0.5, 1.1], 'console'); // sonar console
     box('control', [x0 + 0.9, -1.6, up - 1.4], [1.0, 0.06, 0.45], 'screen');
     box('control', [x0 + 0.9, -0.9, on(up, 0.45)], [0.45, 0.45, 0.45], 'fabric');
-    // Starboard: the weapons console and the radio rack (seen in the control room view and from above).
+    // Starboard: the navigation console and the radio rack (seen in the control room view and from above).
     box('control', [x1 - 3.6, 1.75, on(up, 1.3)], [1.2, 0.5, 1.3], 'console');
     box('control', [x1 - 3.6, 1.48, up - 1.05], [1.0, 0.05, 0.4], 'screen');
     box('control', [x0 + 1.6, 1.85, on(up, 1.5)], [1.0, 0.4, 1.5], 'electric');

@@ -76,7 +76,7 @@ test('desktop: the instrument panel, the log and the screen controls do not over
   errors.check();
 });
 
-test('mid-sized screen (1024×700): periscope, fire panel and chart overlap nothing', async ({ page }) => {
+test('mid-sized screen (1024×700): periscope and chart overlap nothing', async ({ page }) => {
   // The log ran under the instrument panel and the chart, and the view pill under both.
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 1024, height: 700 });
@@ -86,7 +86,7 @@ test('mid-sized screen (1024×700): periscope, fire panel and chart overlap noth
   await expect(page.locator('body')).toHaveClass(/onboard/, { timeout: 20_000 });
   await page.keyboard.press('k');
   await expect(page.locator('#nav')).toBeVisible();
-  const parts = ['#instruments', '#top-center', '#view-btns', '#helm', '#fire', '#nav', '#mode', '.helm-views'];
+  const parts = ['#instruments', '#top-center', '#view-btns', '#helm', '#nav', '#mode', '.helm-views'];
   const boxes = await Promise.all(parts.map((p) => box(page, p)));
   for (let i = 0; i < parts.length; i++) {
     for (let j = i + 1; j < parts.length; j++) {

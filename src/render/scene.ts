@@ -6,7 +6,6 @@ import type { Vec3 } from '../sim/math/vec3';
 import { bodyToLocal, nedToThree, rotationToThree } from './coords';
 import { ambientLight, createEnvironment, glowTexture, type AreaDecor, type ConditionsId } from './environment';
 import { LifeView } from './life';
-import type { AircraftDef, AircraftState } from '../sim/aircraft';
 import type { CreatureDef, CreatureState } from '../sim/life';
 import type { AreaId } from '../sim/config/areas';
 import type { WaveComponent } from '../sim/waves';
@@ -33,13 +32,10 @@ export interface RenderState {
   radar?: number;
   /** Bubbles, wake, spray and exhaust (effects.ts); none in the cutaway. */
   effects?: EffectsInput | null;
-  /** Torpedoes in the water: NED position and heading [rad]. */
-  torpedoes?: { north: number; east: number; depth: number; heading: number }[];
   /** Other vessels, in the order given to `setVessels`. */
   vessels: readonly VesselState[];
-  /** Whales and fish schools, and aircraft, in the order given to `setLife`. */
+  /** Whales and fish schools, in the order given to `setLife`. */
   creatures?: readonly CreatureState[];
-  aircraft?: readonly AircraftState[];
   /** What the cutaway view shows (only in that view). */
   cutaway?: CutawayState;
   /** What the control room shows (only in that view). */
@@ -109,8 +105,8 @@ export interface SceneView {
   setArea(area: AreaId, decor: AreaDecor, conditions: ConditionsId, waves: readonly WaveComponent[]): void;
   /** The other vessels to draw (their states come with each render). */
   setVessels(defs: readonly VesselDef[]): void;
-  /** Whales, schools and aircraft (states with each render); gulls follow the fishing boats and circle these coastal points [north, east]. */
-  setLife(creatures: readonly CreatureDef[], aircraft: readonly AircraftDef[], coast: readonly [number, number][]): void;
+  /** Whales and schools (states with each render); gulls follow the fishing boats and circle these coastal points [north, east]. */
+  setLife(creatures: readonly CreatureDef[], coast: readonly [number, number][]): void;
   /** Depth of the camera [m], negative above the water (after the last render). */
   cameraDepth(): number;
   /** Cutaway view: the body-frame point [m] under a screen point on the cut, or null. */
@@ -264,27 +260,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
 
   const effects = createEffects(scene);
   let lastEffectsT: number | null = null;
-  // Torpedoes: 533 mm × 6 m, dark; a small pool reused every frame.
-  const torpedoGeo = new THREE.CylinderGeometry(0.27, 0.27, 6, 10);
-  torpedoGeo.rotateX(Math.PI / 2); // along −Z, like the ship models' bows
-  const torpedoMat = new THREE.MeshStandardMaterial({ color: 0x23282b, roughness: 0.5 });
-  const torpedoMeshes: THREE.Mesh[] = [];
-  const placeTorpedoes = (list: NonNullable<RenderState['torpedoes']>) => {
-    while (torpedoMeshes.length < list.length) {
-      const m = new THREE.Mesh(torpedoGeo, torpedoMat);
-      scene.add(m);
-      torpedoMeshes.push(m);
-    }
-    torpedoMeshes.forEach((m, i) => {
-      const t = list[i];
-      m.visible = !!t;
-      if (!t) return;
-      nedToThree([t.north, t.east, t.depth], m.position);
-      m.rotation.y = -t.heading;
-    });
-  };
-
-  /** Inside the control room: the camera at the station's eye, shaken by depth charges; the room instead of the world. */
+  /** Inside the control room: the camera at the station's eye, shaken by a grounding; the room instead of the world. */
   const R0 = new THREE.Quaternion();
   const controlFrame: ControlRoomFrame = { lighting: 'white', alarm: false, shake: 0, water: 0, doors: [], screens: null };
   const renderControlRoom = (v: Extract<CameraView, { mode: 'control' }>, state: RenderState) => {
@@ -340,8 +316,8 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       vesselDefs = defs;
       vesselView.setVessels(defs);
     },
-    setLife(creatures, aircraft, coast) {
-      lifeView.set(creatures, aircraft, vesselDefs, coast);
+    setLife(creatures, coast) {
+      lifeView.set(creatures, vesselDefs, coast);
     },
     cameraDepth() {
       // Inside the boat: below the water as the boat is (no wind, the sea heard through the hull).
@@ -454,7 +430,6 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
         }
       }
       env.update(state.position, camera, state.t);
-      placeTorpedoes(state.torpedoes ?? []);
       // Effects run on simulation time: they stand still while the game is paused.
       effects.update(state.effects ?? null, lastEffectsT === null ? 0 : state.t - lastEffectsT, (x, z) => env.surfaceAt(x, z));
       lastEffectsT = state.t;
@@ -462,7 +437,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       // The periscope head or the bridge above the water startles the gulls.
       const showing = state.periscope > 0.9 && state.position[2] < 20 ? ([state.position[0], state.position[1]] as [number, number]) : null;
       lifeView.update(
-        { t: state.t, creatures: state.creatures ?? [], aircraft: state.aircraft ?? [], vessels: state.vessels, showing, lamps: lampsLit, night: darkness, camera: camera.position },
+        { t: state.t, creatures: state.creatures ?? [], vessels: state.vessels, showing, lamps: lampsLit, night: darkness, camera: camera.position },
         (x, z) => env.surfaceAt(x, z),
       );
       renderer.render(scene, camera);

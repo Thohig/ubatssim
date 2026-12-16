@@ -185,29 +185,6 @@ describe('the main ballast blown', () => {
     const mbt = c.sim.telemetry().tanks.filter((t) => t.kind === 'mainBallast');
     expect(Math.min(...mbt.map((t) => t.fill))).toBeGreaterThan(0.98);
   });
-
-  it('a corvette hears an emergency blow from the deep', () => {
-    const { c, send, run } = start({ depth: 150, speed: 4 * KN, neutral: true });
-    c.world.add([{ id: 'vakt', name: 'korvetten Vakt', kind: 'patrol', length: 72, beam: 10, draft: 3.5, speed: 0, turnRate: 0.04, route: [[4000, 0]], repeat: 'loop', propellerRps: 4, blades: 5 }]);
-    run(2);
-    const before = c.sonar.awareness.vakt ?? 0;
-    send({ kind: 'surface' });
-    run(2);
-    expect((c.sonar.awareness.vakt ?? 0) - before).toBeGreaterThan(0.3);
-  });
-
-  it('venting shallow shows as a bubble on the surface', () => {
-    const { c, run } = start({ depth: 20, speed: 4 * KN, neutral: true });
-    c.sim.setVents(true);
-    // Air in the tanks to vent: a little blown in first.
-    c.sim.setVents(false);
-    c.sim.setBlow(true);
-    run(3);
-    c.sim.setBlow(false);
-    c.sim.setVents(true);
-    run(1);
-    expect(c.sonar.venting(c.sim.telemetry())).toBe(true);
-  });
 });
 
 describe('no speed', () => {

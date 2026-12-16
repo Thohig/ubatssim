@@ -36,7 +36,7 @@ const state = (over: Partial<MenuState> = {}): MenuState => ({
     lost: true,
     message: 'Skrovet kollapsade under krossdjupet.',
     time: 559,
-    tally: { sunk: [{ name: 'M/S Lastaren', tonnage: 10985 }], tonnage: 10985, distance: 9260, hunts: 2, hunted: 600, missionsDone: 1, missionsMissed: 1 },
+    tally: { distance: 9260, missionsDone: 1, missionsMissed: 1 },
     selfHandled: ['trim', 'safetyNet'],
   },
   order: { text: 'Ta er obemärkt genom sundet.', no: 417 },
@@ -46,7 +46,6 @@ const state = (over: Partial<MenuState> = {}): MenuState => ({
   area: 'westCoast',
   conditions: 'day',
   sea: 'calm',
-  threat: 'tension',
   missions: true,
   ...over,
 });
@@ -72,12 +71,12 @@ describe('menu screens', () => {
     expect(div.textContent).toMatch(/Inget loggat/);
   });
 
-  it('the help no longer speaks of a console; it tells how to choose a target and a tube', () => {
+  it('the help no longer speaks of a console, nor of weapons and corvettes', () => {
     const div = document.createElement('div');
     div.innerHTML = SCREENS.help(state()).value;
     expect(div.textContent).not.toMatch(/konsol/i);
-    expect(div.textContent).toMatch(/laddad tub/);
-    expect(div.textContent).toMatch(/M1, M2/);
+    expect(div.textContent).not.toMatch(/torped|korvett|sjunkbomb|lockmål/i);
+    expect(div.textContent).toMatch(/Depåfartyget/);
   });
 
   it('the pause menu says who handles what and leads to ☰ → Besättning', () => {
@@ -135,9 +134,6 @@ describe('menu screens', () => {
     div.innerHTML = SCREENS.result(state()).value;
     const text = div.querySelector('.tally')!.textContent!;
     expect(text).toMatch(/5,0 M/);
-    expect(text).toMatch(/1 fartyg/);
-    expect(text).toMatch(/M\/S Lastaren/);
-    expect(text).toMatch(/2 gånger, 00:10:00/);
     expect(text).toMatch(/1 utförda, 1 missade/);
     const r = state().result!;
     div.innerHTML = SCREENS.result(state({ result: { ...r, lost: false, message: '' } })).value;
@@ -170,7 +166,7 @@ describe('menu screens', () => {
     const menu = new Menu(
       root,
       {
-        startFree: (area, start, cond, sea, threat, missions) => calls.push(`free ${area} ${start} ${cond} ${sea} ${threat}${missions ? ' uppdrag' : ''}`),
+        startFree: (area, start, cond, sea, missions) => calls.push(`free ${area} ${start} ${cond} ${sea}${missions ? ' uppdrag' : ''}`),
         endPatrol: () => calls.push('end'),
         resume: () => calls.push('resume'),
         restart: () => calls.push('restart'),
@@ -191,10 +187,10 @@ describe('menu screens', () => {
     fog.checked = true;
     fog.dispatchEvent(new Event('change', { bubbles: true }));
     (root.querySelector('[data-action="free"]') as HTMLElement).click();
-    // Every area has the threat and the missions to choose: at peace, without missions.
+    // Every area has the missions to choose: without them.
     menu.show('free');
     (root.querySelector('[data-arg="baltic"]') as HTMLElement).click();
-    for (const [name, value] of [['threat', 'peace'], ['missions', 'off']]) {
+    for (const [name, value] of [['missions', 'off']]) {
       const input = root.querySelector(`input[name=${name}][value=${value}]`) as HTMLInputElement;
       input.checked = true;
       input.dispatchEvent(new Event('change', { bubbles: true }));
@@ -207,7 +203,7 @@ describe('menu screens', () => {
     menu.show('crew');
     (root.querySelector('[data-arg="trim:0"]') as HTMLElement).click();
     (root.querySelector('[data-action="expert"][data-arg="0"]') as HTMLElement).click();
-    expect(calls).toEqual(['free fjord sea fog calm tension uppdrag', 'free baltic surface fog calm peace', 'end', 'crew trim false', 'expert false']);
+    expect(calls).toEqual(['free fjord sea fog calm uppdrag', 'free baltic surface fog calm', 'end', 'crew trim false', 'expert false']);
   });
 });
 

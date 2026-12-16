@@ -26,8 +26,6 @@ export interface AreaDecor {
   lighthouses: readonly LightMark[];
   /** Lit lead buoys [north, east]. */
   buoys?: readonly { position: [number, number]; color: 'red' | 'green' | 'yellow' }[];
-  /** Coastal radar stations: [north, east] on land. */
-  stations?: readonly { position: [number, number] }[];
 }
 
 export type ConditionsId = 'day' | 'dusk' | 'night' | 'fog';
@@ -92,7 +90,7 @@ export interface SeaEnvironment {
   setParticles(on: boolean): void;
   /** Light rays under the surface in daylight (a setting: they cost a little on weak phones). */
   setLightRays(on: boolean): void;
-  /** Area terrain, lighthouses, buoys and stations, light/visibility and the waves. */
+  /** Area terrain, lighthouses and buoys, light/visibility and the waves. */
   setArea(area: AreaId, decor: AreaDecor, conditions: ConditionsId, waves: readonly WaveComponent[]): void;
   /** Water surface elevation [m, up] at a Three.js (x, z) point now. */
   surfaceAt(x: number, z: number): number;
@@ -291,17 +289,15 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
   scene.add(rays);
   let raysOn = true;
 
-  // Buoys, coastal radar stations and wrecks (see buildDecor).
+  // Buoys and wrecks (see buildDecor).
   const decorGroup = new THREE.Group();
   scene.add(decorGroup);
   let buoyLamps: { glow: THREE.Sprite; lamp: THREE.Mesh; colour: number; phase: number }[] = [];
-  let antennas: THREE.Object3D[] = [];
   const BUOY_COLOURS = { red: 0xd02a20, green: 0x1f8a3a, yellow: 0xf2c21a } as const;
   const BUOY_LAMPS = { red: 0xff4030, green: 0x40ff70, yellow: 0xfff070 } as const;
   const buildDecor = (area: AreaId, decor: AreaDecor, height: HeightFn) => {
     disposeTree(decorGroup);
     buoyLamps = [];
-    antennas = [];
     (decor.buoys ?? []).forEach((b, i) => {
       const g = new THREE.Group();
       nedToThree([b.position[0], b.position[1], 0], g.position);
@@ -321,25 +317,6 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
       decorGroup.add(g);
       buoyLamps.push({ glow, lamp, colour: BUOY_LAMPS[b.color], phase: i * 0.7 });
     });
-    for (const st of decor.stations ?? []) {
-      const base = Math.max(0.5, height(st.position[0], st.position[1]));
-      const g = new THREE.Group();
-      nedToThree([st.position[0], st.position[1], -base], g.position);
-      const grey = new THREE.MeshStandardMaterial({ color: 0xb9bcb8, roughness: 0.8 });
-      const house = new THREE.Mesh(new THREE.BoxGeometry(8, 4, 6), grey);
-      house.position.y = 2;
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.6, 16, 8), grey);
-      mast.position.y = 8;
-      const dome = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 10), new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.5 }));
-      dome.position.set(5, 6, 0);
-      const ant = new THREE.Group();
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(6, 0.6, 0.4), new THREE.MeshStandardMaterial({ color: 0x3a3d40, roughness: 0.6 }));
-      ant.add(bar);
-      ant.position.y = 16.5;
-      g.add(house, mast, dome, ant);
-      decorGroup.add(g);
-      antennas.push(ant);
-    }
     // Wrecks lying on the bottom (part of the terrain in the simulation: terrain.ts).
     const spec = AREAS[area].terrain;
     if (spec.kind === 'shelf') {
@@ -436,7 +413,6 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
         b.glow.visible = palette.lamps && on && camera.position.y > -0.5;
         (b.lamp.material as THREE.MeshBasicMaterial).color.setHex(on ? b.colour : 0x333333);
       }
-      for (const a of antennas) a.rotation.y = t * 2.1;
       for (const l of lamps) {
         const on = t % l.mark.period < l.mark.lit;
         l.glow.visible = palette.lamps && on && camera.position.y > -0.5;

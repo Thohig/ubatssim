@@ -85,17 +85,10 @@ export function screenFaces(cfg: SubmarineConfig): ScreenFace[] {
 export const LOOK_YAW = 2.6;
 export const LOOK_PITCH = 1.0;
 
-/**
- * How hard a log line shakes the room, 0…1, or 0. A depth charge after its
- * distance ("Sjunkbomb 40 m från skrovet"), a grounding hard, a hit far away
- * a little.
- */
+/** How hard a log line shakes the room, 0…1, or 0: a grounding or a collision hard. */
 export function shakeFor(text: string): number {
-  const charge = /^Sjunkbomb (\d+) m från skrovet/.exec(text);
-  if (charge) return Math.max(0.08, Math.min(1, 30 / Math.max(1, Number(charge[1]))));
   if (/^Grundstötning/.test(text)) return 0.8;
   if (/^Kollision/.test(text)) return 0.8;
-  if (/^Träff!/.test(text)) return 0.12;
   return 0;
 }
 

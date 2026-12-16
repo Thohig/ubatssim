@@ -5,7 +5,6 @@
  */
 import { AudioDirector } from '../audio/director';
 import { AREA_INFO } from '../control/areas';
-import { isReady } from '../control/torpedoRoom';
 import { BOAT_LOST, HULL_COLLAPSED } from '../control/plantWatch';
 import { createScene } from '../render/scene';
 import type { CutawayState } from '../render/cutaway';
@@ -26,7 +25,6 @@ import { createMissionBar } from '../ui/missionBar';
 import { Tips } from './tips';
 import { createStatusBar } from '../ui/statusBar';
 import { createNavPanel } from '../ui/navPanel';
-import { createFirePanel } from '../ui/firePanel';
 import { loadSettings, saveSettings, type Settings } from '../ui/settings';
 import { isTouchDevice } from '../ui/button';
 import { createViewOverlay } from '../ui/viewOverlay';
@@ -128,11 +126,10 @@ export function startApp(): void {
     tips = new Tips(settings.tipsSeen, settings.tips && !s.spec.demo);
     view.setLife(
       ctrl.world.creatures.map((c) => c.def),
-      ctrl.world.aircraft.map((a) => a.def),
       AREA_INFO[sim.areaId].lighthouses.map((l) => l.position),
     );
     const info = AREA_INFO[sim.areaId];
-    view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys, stations: info.stations }, s.conditions, sim.waves);
+    view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, sim.waves);
     views.set('external');
     lastPeriscope = sim.actuators.periscope;
     return s;
@@ -143,8 +140,8 @@ export function startApp(): void {
   const menu = new Menu(
     el('menu'),
     {
-      startFree(area, start, conditions, sea, threat, missions) {
-        const spec = freePlaySpec(area, start, conditions, sea, HELP_HINT, threat, missions);
+      startFree(area, start, conditions, sea, missions) {
+        const spec = freePlaySpec(area, start, conditions, sea, HELP_HINT, missions);
         if (spec) startGame(new GameSession(spec));
       },
       endPatrol() {
@@ -239,11 +236,7 @@ export function startApp(): void {
   }
 
   const tally = (s: GameSession): PatrolTally => ({
-    sunk: s.patrol.sunk,
-    tonnage: s.patrol.tonnage,
     distance: s.patrol.distance,
-    hunts: s.patrol.hunts,
-    hunted: s.patrol.hunted,
     missionsDone: s.missions.done,
     missionsMissed: s.missions.missed,
   });
@@ -367,7 +360,7 @@ export function startApp(): void {
   let cutawayInfoKey = '';
   /** The information box for the selected space (10 times a second, only on change). */
   const updateCutawayInfo = (s: GameSession) => {
-    const info = views.mode === 'cutaway' && views.selected ? cutawayInfo(SUBMARINE, views.selected, s.sim.telemetry(), { bridgeManned: s.ctrl.bridgeManned, tubes: s.ctrl.fire.tubes, reserve: s.ctrl.fire.reserve }) : null;
+    const info = views.mode === 'cutaway' && views.selected ? cutawayInfo(SUBMARINE, views.selected, s.sim.telemetry(), { bridgeManned: s.ctrl.bridgeManned }) : null;
     const key = info ? `${info.title}|${info.lines.join('|')}` : views.mode === 'cutaway' ? 'hint' : '';
     if (key === cutawayInfoKey) return;
     cutawayInfoKey = key;
@@ -375,14 +368,13 @@ export function startApp(): void {
     if (info) cutawayInfoEl.replaceChildren(h('h3', null, info.title), h('p', null, info.description), h('ul', null, ...info.lines.map((l) => h('li', null, l))));
     else cutawayInfoEl.replaceChildren(h('p', null, 'Tryck på ett rum, en tank eller tornet för att se vad som finns där.'));
   };
-  const nav = createNavPanel(el('nav'), (label) => activeCtrl()?.submit({ kind: 'markTarget', label }, 'touch'), {
+  const nav = createNavPanel(el('nav'), {
     ping: () => activeCtrl()?.submit({ kind: 'ping' }, 'touch'),
     radar: () => {
       const c = activeCtrl();
       if (c) submitRadarToggle(c, 'touch');
     },
   });
-  const updateFire = createFirePanel(el('fire'), activeCtrl, views, () => nav.mode !== null);
   const navSwitch = { mode: () => nav.mode, toggle: (m: 'chart' | 'sonar') => nav.toggle(m) };
   // On computers Vy, Per, Snork, Karta and Sonar sit in the screen controls, between the telegraph and the course.
   const viewDock = h('div', { class: 'helm-views' });
@@ -493,16 +485,9 @@ export function startApp(): void {
       zoom: views.zoom,
       fov: cam.mode === 'periscope' ? cam.fov : 70,
     });
-    // The periscope's bearing band goes above the screen controls and the fire panel.
-    // (The fire panel counts where it is under the middle of the screen; beside the chart it is not.)
-    const fire = el('fire').getBoundingClientRect();
-    const mid = window.innerWidth / 2;
-    const fireTop = fire.height > 0 && fire.left < mid && fire.right > mid ? fire.top : Infinity;
-    const clearBottom = Math.min(helmEl.getBoundingClientRect().top, fireTop);
-    // Beside the eyepiece (right of the middle, at the horizon's height): the circle stays left of it.
-    const cy = window.innerHeight / 2;
-    const clearRight = fire.height > 0 && fire.left > mid && fire.top < cy && fire.bottom > cy ? fire.left : window.innerWidth;
-    return { ...state, clearBottom, clearRight };
+    // The periscope's bearing band goes above the screen controls.
+    const clearBottom = helmEl.getBoundingClientRect().top;
+    return { ...state, clearBottom, clearRight: window.innerWidth };
   }
 
   /**
@@ -524,8 +509,6 @@ export function startApp(): void {
       battery: t.battery,
       charging: t.batteryPower < -1000,
       dieselRunning: t.dieselRunning,
-      tubes: s.ctrl.fire.tubes.map((x) => ({ loaded: x.loaded, loading: x.loading, ready: isReady(x), busy: x.plan.length > 0 })),
-      reserve: s.ctrl.fire.reserve,
     };
   }
   function cutawayState(s: GameSession): CutawayState {
@@ -540,7 +523,6 @@ export function startApp(): void {
   flow.go('menu'); // shows the main menu, hides the HUD, turns the camera slowly
 
   let last = performance.now();
-  let lastPings = 0;
   let lastOwnPings = 0;
   let lastUi = 0;
 
@@ -576,10 +558,8 @@ export function startApp(): void {
       snorkel: sim.actuators.snorkel,
       radar: sim.actuators.radar,
       effects: views.mode === 'cutaway' || views.mode === 'control' ? null : effectsInput(s),
-      torpedoes: s.ctrl.world.torpedoes.map((t) => t.state),
       vessels: s.ctrl.world.vessels.map((v) => v.state),
       creatures: s.ctrl.world.creatures.map((c) => c.state),
-      aircraft: s.ctrl.world.aircraft.map((a) => a.state),
       cutaway: views.mode === 'cutaway' ? cutawayState(s) : undefined,
       control: views.mode === 'control' ? controlFeed.frame(sim.t) : undefined,
     });
@@ -592,7 +572,7 @@ export function startApp(): void {
       if (s.conditions !== shownConditions) {
         shownConditions = s.conditions;
         const info = AREA_INFO[sim.areaId];
-        view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys, stations: info.stations }, s.conditions, sim.waves);
+        view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, sim.waves);
       }
       if (s.ctrl.world.vessels.length !== shownVessels) {
         shownVessels = s.ctrl.world.vessels.length;
@@ -622,12 +602,6 @@ export function startApp(): void {
       updateViewButtons(s.ctrl);
       updateHelm(tel, { ctrl: s.ctrl, waypoint: s.waypoint });
       updateCutawayInfo(s);
-      updateFire(s.ctrl);
-      // A corvette's active sonar: one ping sound per new ping (heard only while playing).
-      if (s.ctrl.hunter.pings !== lastPings) {
-        if (flow.state === 'playing' && s.ctrl.hunter.pings > lastPings) audio.engine.cue('activePing');
-        lastPings = s.ctrl.hunter.pings;
-      }
       // The boat's own ping.
       if (s.ctrl.sonar.pings !== lastOwnPings) {
         if (flow.state === 'playing' && s.ctrl.sonar.pings > lastOwnPings) audio.engine.cue('ownPing');

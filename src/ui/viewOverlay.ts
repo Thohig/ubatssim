@@ -21,8 +21,6 @@ export interface OverlayState {
   fov: number;
   /** Top of the panels at the bottom of the screen [CSS px]: the periscope's bearing band stays above it. */
   clearBottom?: number;
-  /** What the cross hair is on (`inCross` in wiring.ts), or null. */
-  inCross?: string | null;
   /** Left edge of a panel beside the eyepiece at the horizon's height [CSS px] (the fire panel): the circle stays left of it. */
   clearRight?: number;
 }
@@ -220,14 +218,6 @@ export function createViewOverlay(canvas: HTMLCanvasElement): (s: OverlayState |
     if (s.underwater) {
       ctx.fillStyle = WARN;
       ctx.fillText('PERISKOPET ÄR UNDER VATTEN', cx, cy - r * 0.5);
-    } else if (s.inCross) {
-      // Aiming: the cross hair is on a ship (a mark would take it). Under the horizon, on a dark plate.
-      const y = cy + Math.min(r * 0.35, 60);
-      const tw = ctx.measureText(s.inCross).width + 16;
-      ctx.fillStyle = 'rgba(0, 0, 0, 0.55)';
-      ctx.fillRect(cx - tw / 2, y - 15, tw, 22);
-      ctx.fillStyle = ACCENT;
-      ctx.fillText(s.inCross, cx, y);
     }
     ctx.restore();
   };

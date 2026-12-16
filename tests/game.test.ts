@@ -9,27 +9,19 @@ const free = (area: 'westCoast' | 'atlantic' = 'westCoast', start = 'periscope')
   new GameSession(freePlaySpec(area, start, 'day', 'calm', 'Styr med kontrollerna.')!);
 
 describe('game session', () => {
-  it('a game has the area\'s traffic, life and coastal radar', () => {
+  it('a game has the area\'s traffic and life', () => {
     expect(free().ctrl.world.vessels.map((v) => v.def.id).slice(0, AREA_INFO.westCoast.traffic.length)).toEqual(AREA_INFO.westCoast.traffic.map((d) => d.id));
     const g = free();
     expect(g.ctrl.world.creatures.map((c) => c.def.id)).toEqual((AREA_INFO.westCoast.life ?? []).map((c) => c.id));
-    expect(g.ctrl.lookouts.stations).toEqual(AREA_INFO.westCoast.stations ?? []);
     // Without a mission the buoy marks the depot ship.
     expect(g.waypoint).toEqual(AREA_INFO.westCoast.patrol.depot.position);
   });
 
-  it('at peace only the civil traffic; in tension a corvette, and aircraft and coastal radar look', () => {
-    const baltic = (threat: 'peace' | 'tension') => new GameSession(freePlaySpec('baltic', 'periscope', 'day', 'calm', '', threat)!);
-    const tense = baltic('tension');
-    expect(tense.ctrl.world.vessels.filter((v) => v.def.kind === 'patrol').length).toBe(2);
-    expect(tense.ctrl.lookouts.watching).toBe(true);
-    const peaceful = baltic('peace');
-    expect(peaceful.ctrl.world.vessels.some((v) => v.def.kind === 'patrol')).toBe(false);
-    expect(peaceful.ctrl.lookouts.watching).toBe(false);
-    // The civil traffic and the depot ship.
-    expect(peaceful.ctrl.world.vessels.length).toBe(AREA_INFO.baltic.traffic.length - 1 + 1);
-    // "Starta om" keeps the choice.
-    expect(peaceful.restart().ctrl.world.vessels.some((v) => v.def.kind === 'patrol')).toBe(false);
+  it('only the civil traffic and the depot ship are at sea, also after "Starta om"', () => {
+    const g = new GameSession(freePlaySpec('baltic', 'periscope', 'day', 'calm', '')!);
+    expect(g.ctrl.world.vessels.length).toBe(AREA_INFO.baltic.traffic.length + 1);
+    expect(g.ctrl.world.vessels.some((v) => v.def.id === 'depot')).toBe(true);
+    expect(g.restart().ctrl.world.vessels.length).toBe(AREA_INFO.baltic.traffic.length + 1);
   });
 
   it('logs the start and where the controls are, in that order', () => {
@@ -147,17 +139,14 @@ describe('effects input', () => {
 });
 
 describe('the demo behind the start page', () => {
-  it('the demo behind the menu: dived at 16 m in daylight, gliding slowly north, no corvette and no charges', () => {
+  it('the demo behind the menu: dived at 16 m in daylight, gliding slowly north', () => {
     const d = demoSession();
     expect(d.conditions).toBe('day');
-    expect(d.ctrl.world.vessels.some((x) => x.def.kind === 'patrol')).toBe(false);
     for (let i = 0; i < 6000; i++) d.step();
     const k = d.sim.kinematics();
     expect(Math.abs(k.depth - DEMO_DEPTH)).toBeLessThan(2);
     expect(k.u / (1852 / 3600)).toBeGreaterThan(3);
     expect(k.u / (1852 / 3600)).toBeLessThan(5);
-    expect(d.ctrl.world.charges).toHaveLength(0);
-    expect(d.ctrl.blasts).toHaveLength(0);
   });
 });
 
@@ -180,31 +169,10 @@ describe('expert mode', () => {
   });
 });
 
-describe('the periscope cross hair', () => {
-  it('says when it is on a ship, and on which target', () => {
-    const s = new GameSession({ initial: { area: 'atlantic', depth: 13, neutral: true }, intro: '', conditions: 'day', helpHint: '', threat: 'peace' });
-    s.ctrl.world.add([{ ...freighterDef(), route: [[800, -50], [800, 6000]], speed: 3 }]);
-    s.ctrl.submit({ kind: 'periscope', up: true }, 'keyboard');
-    for (let i = 0; i < 1000; i++) s.step();
-    const v = s.ctrl.world.vessels.find((x) => x.def.id === 'x')!;
-    const rel = Math.atan2(v.state.east - s.sim.y[1]!, v.state.north - s.sim.y[0]!) - s.sim.kinematics().heading;
-    const at = (relative: number) => overlayState(s, { mode: 'periscope', relative, zoom: 0, fov: 32 }).inCross;
-    expect(at(rel)).toBe('Fartyg i hårkorset · Mål markerar det');
-    expect(at(rel + 0.5)).toBeNull();
-    s.ctrl.submit({ kind: 'markTarget', bearing: (((rel + s.sim.kinematics().heading) * 180) / Math.PI + 360) % 360 }, 'keyboard');
-    s.step();
-    expect(at(rel)).toBe('M1 i hårkorset');
-  });
-});
-
-function freighterDef() {
-  return { id: 'x', name: 'M/S X', kind: 'freighter' as const, length: 130, beam: 20, draft: 8, speed: 3, turnRate: 0.01, route: [] as [number, number][], repeat: 'shuttle' as const, propellerRps: 2, blades: 4 };
-}
-
 describe('a boat that cannot come up again', () => {
   it('more water inside than the main ballast can lift is said once: the game ends on it', async () => {
     const { BOAT_LOST } = await import('../src/control/plantWatch');
-    const s = new GameSession({ initial: { area: 'baltic', depth: 40, neutral: true, leaks: { engine: 0.4, torpedo: 0.4 } }, intro: '', conditions: 'day', helpHint: '', threat: 'peace' });
+    const s = new GameSession({ initial: { area: 'baltic', depth: 40, neutral: true, leaks: { engine: 0.4, fore: 0.4 } }, intro: '', conditions: 'day', helpHint: '' });
     for (let i = 0; i < 600 * 100 && !s.ctrl.log.some((e) => e.text === BOAT_LOST); i++) s.step();
     expect(s.sim.systems.flooding.water).toBeGreaterThan(220);
     for (let i = 0; i < 30 * 100; i++) s.step();

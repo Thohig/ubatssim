@@ -7,12 +7,11 @@
  *  Chart: depth shading sampled from the sea bed the physics uses (so what
  *  the chart shows is what the boat can hit), the track, the buoy, the
  *  lighthouses, sonar bearing lines, vessels in sight from a raised
- *  periscope or the bridge, radar echoes (green crosses), the last ping's
- *  echoes (rings) and the bearings of corvette radars the radar warning
- *  receiver hears (red). "Radar" in the head turns the radar on and off.
+ *  periscope or the bridge, radar echoes (green crosses) and the last
+ *  ping's echoes (rings). "Radar" in the head turns the radar on and off.
  *  Sonar: bearing relative to the bow across, time downwards (newest at
  *  the top), brighter for a stronger signal; the contacts and the boat's
- *  own noise and the risk of being found below. "Ping" in the head sends
+ *  own noise below. "Ping" in the head sends
  *  one ping with the active sonar.
  *
  * The pure helpers (`chartScales`, `depthColor`, `chartPoint`) are tested.
@@ -20,7 +19,6 @@
 import type { Controller } from '../control/controller';
 import type { Lighthouse } from '../control/areas';
 import { strength } from '../control/sonar';
-import { solutionAt } from '../control/fireControl';
 import { cavitationSpeed } from '../sim/acoustics';
 import { h } from './dom';
 
@@ -91,8 +89,7 @@ export interface NavActions {
 /** Seconds a ping's echoes stay on the chart. */
 const ECHO_LIFE = 60;
 
-/** `onMark` makes a sonar contact the target (a tap on its line in the sonar list). */
-export function createNavPanel(root: HTMLElement, onMark?: (label: string) => void, actions?: NavActions): NavPanel {
+export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPanel {
   let mode: NavMode | null = null;
   let zoom = 1;
   let size = { w: 0, h: 0 };
@@ -111,7 +108,7 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
   zoomOut.addEventListener('click', () => (zoom = Math.min(chartScales.length - 1, zoom + 1)));
   zoomIn.addEventListener('click', () => (zoom = Math.max(0, zoom - 1)));
   const zoomBox = h('span', { class: 'nav-zoom' }, zoomOut, zoomIn);
-  const pingBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: 'En ping med den aktiva sonaren (A). Ger avstånd, men hörs långt.' }, 'Ping');
+  const pingBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: 'En ping med den aktiva sonaren (A). Ger avståndet till kontakterna.' }, 'Ping');
   pingBtn.addEventListener('click', () => actions?.ping());
   const radarBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: 'Radarn: sänd eller tyst (X). Hissar radarmasten.' }, 'Radar');
   radarBtn.addEventListener('click', () => actions?.radar());
@@ -140,24 +137,18 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
     document.body.classList.toggle('nav-open', m !== null);
   }
 
-  /** Lines of text; a [class, text] pair is styled, a [class, text, label] triple is a button marking that sonar contact. */
-  const setInfo = (lines: (string | [string, string] | [string, string, string])[]) => {
+  /** Lines of text; a [class, text] pair is styled. */
+  const setInfo = (lines: (string | [string, string])[]) => {
     const key = JSON.stringify(lines);
     if (info.dataset.key === key) return;
     info.dataset.key = key;
     info.replaceChildren(
       ...lines.map((l) => {
         if (typeof l === 'string') return h('div', null, l);
-        if (l.length === 3) return h('button', { type: 'button', class: `nav-contact ${l[0]}`, 'data-label': l[2], title: `Gör ${l[2]} till mål` }, l[1]);
         return h('div', { class: l[0] }, l[1]);
       }),
     );
   };
-  info.addEventListener('click', (e) => {
-    const b = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-label]');
-    if (b?.dataset.label) onMark?.(b.dataset.label);
-  });
-
   function context2d(): CanvasRenderingContext2D | null {
     let g: CanvasRenderingContext2D | null;
     try {
@@ -250,70 +241,6 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
         g.fillStyle = '#ffd08a';
         g.fillText(k.label, lx + 3, placeLabel(labels, lx + 3, ly - 3, g.measureText(k.label).width));
       }
-      // Targets: the solution's position now and two minutes of its course (fire control).
-      for (const tg of c.fire.targets) {
-        if (!tg.solution) continue;
-        const now = sim.t;
-        const p = solutionAt(tg.solution, now);
-        const [x, y] = pt(p);
-        const [x2, y2] = pt([p[0] + tg.solution.velocity[0] * 120, p[1] + tg.solution.velocity[1] * 120]);
-        const col = tg.solution.quality === 'bra' ? '#6be3a1' : tg.solution.quality === 'ok' ? '#5fd3ff' : '#ffb347';
-        g.strokeStyle = col;
-        g.fillStyle = col;
-        g.lineWidth = tg.label === c.fire.current ? 2 : 1;
-        g.beginPath();
-        g.moveTo(x, y - 6);
-        g.lineTo(x + 6, y);
-        g.lineTo(x, y + 6);
-        g.lineTo(x - 6, y);
-        g.closePath();
-        g.stroke();
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x2, y2);
-        g.stroke();
-        g.fillText(tg.label, x + 8, y + 4);
-      }
-      // Our decoys: small hollow diamonds with their course.
-      g.strokeStyle = '#ffd08a';
-      for (const d of c.world.decoys) {
-        const [x, y] = pt([d.north, d.east]);
-        g.beginPath();
-        g.moveTo(x, y - 4);
-        g.lineTo(x + 4, y);
-        g.lineTo(x, y + 4);
-        g.lineTo(x - 4, y);
-        g.closePath();
-        g.moveTo(x, y);
-        g.lineTo(x + Math.sin(d.heading) * 9, y - Math.cos(d.heading) * 9);
-        g.stroke();
-      }
-      // The guidance wires: thin dashed lines from the boat to its wired torpedoes.
-      g.strokeStyle = 'rgba(255, 255, 255, 0.45)';
-      g.setLineDash([2, 3]);
-      for (const tp of c.world.torpedoes) {
-        if (!tp.state.wired) continue;
-        const [x, y] = pt([tp.state.north, tp.state.east]);
-        g.beginPath();
-        g.moveTo(bx, by);
-        g.lineTo(x, y);
-        g.stroke();
-      }
-      g.setLineDash([]);
-      // Our torpedoes, with their heading.
-      for (const tp of c.world.torpedoes) {
-        const s = tp.state;
-        const [x, y] = pt([s.north, s.east]);
-        g.fillStyle = '#ffffff';
-        g.beginPath();
-        g.arc(x, y, 2.5, 0, 2 * Math.PI);
-        g.fill();
-        g.strokeStyle = 'rgba(255,255,255,0.7)';
-        g.beginPath();
-        g.moveTo(x, y);
-        g.lineTo(x + Math.sin(s.heading) * 10, y - Math.cos(s.heading) * 10);
-        g.stroke();
-      }
       // Radar echoes: green crosses.
       g.strokeStyle = '#6be3a1';
       g.lineWidth = 2;
@@ -344,18 +271,6 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
           }
         }
       }
-      // Corvette radars heard by the radar warning receiver: short red lines towards them.
-      g.strokeStyle = '#ff6b6b';
-      g.lineWidth = 2;
-      for (const r of c.radar.esm) {
-        const a = r.bearing * DEG;
-        const len = Math.min(w, H) * 0.3;
-        g.beginPath();
-        g.moveTo(bx + Math.sin(a) * 14, by - Math.cos(a) * 14);
-        g.lineTo(bx + Math.sin(a) * len, by - Math.cos(a) * len);
-        g.stroke();
-      }
-      g.lineWidth = 1;
       // Lighthouses.
       for (const l of ctx.lighthouses) {
         const [x, y] = pt(l.position);
@@ -426,16 +341,9 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
       const de = ctx.waypoint[1] - pos[1];
       lines.push(`Bojen: ${Math.round(Math.hypot(dn, de))} m, bäring ${String(Math.round(((Math.atan2(de, dn) / DEG) + 360) % 360) % 360).padStart(3, '0')}°`);
     }
-    for (const tg of c.fire.targets) {
-      if (!tg.solution) continue;
-      const v = tg.solution.velocity;
-      lines.push(`${tg.label}${tg.label === c.fire.current ? ' (valt)' : ''}: ${tg.name}, ${Math.round(Math.hypot(v[0], v[1]) / KN)} kn, lösning ${tg.solution.quality}`);
-    }
-    if (c.world.torpedoes.length) lines.push(`${c.world.torpedoes.length} torped${c.world.torpedoes.length > 1 ? 'er' : ''} i vattnet.`);
     const mast = t.radar > 0.99 ? (t.radarHeadDepth < 0 ? 'uppe' : 'uppe, under vattnet') : t.radar > 0.01 ? 'rör sig' : 'nere';
-    lines.push(c.radar.active ? ['nav-warn', `Radarn sänder (${c.radar.echoes.length} ekon). Korvetter hör den långt.`] : `Radarn tyst, masten ${mast}.`);
-    for (const r of c.radar.esm) lines.push(['nav-alarm', `Radarvarnare: radar i bäring ${String(Math.round(r.bearing) % 360).padStart(3, '0')}°, ${r.strength}.`]);
-    lines.push('Streckat: bäringar från sonaren. Rutor: fartyg i sikte. Kryss: radarekon. Ringar: ekon från pingen. Romber: mål med lösning (färg efter kvaliteten). Rött: radar som hörs.');
+    lines.push(c.radar.active ? `Radarn sänder (${c.radar.echoes.length} ekon).` : `Radarn tyst, masten ${mast}.`);
+    lines.push('Streckat: bäringar från sonaren. Rutor: fartyg i sikte. Kryss: radarekon. Ringar: ekon från pingen.');
     setInfo(lines);
   }
 
@@ -498,26 +406,20 @@ export function createNavPanel(root: HTMLElement, onMark?: (label: string) => vo
       t.snorkel > 0.99 && t.snorkelHeadDepth < 0 ? 'snorkeln syns' : '',
       t.periscope > 0.99 && t.periscopeHeadDepth < 0 ? 'periskopet syns' : '',
     ].filter(Boolean);
-    const lines: (string | [string, string] | [string, string, string])[] = [];
+    const lines: (string | [string, string])[] = [];
     lines.push(`Egen ljudnivå: ${loud}${reasons.length ? ` (${reasons.join(', ')})` : ''}`);
-    if (Object.keys(s.awareness).length) {
-      const r = Math.round(s.risk * 100);
-      lines.push([r >= 50 ? 'nav-alarm' : r >= 20 ? 'nav-warn' : '', `Risk att bli upptäckt: ${r} %`]);
-    }
     if (s.contacts.length === 0) lines.push('Inga kontakter.');
     for (const k of s.contacts) {
-      const target = c.fire.targets.find((x) => x.vesselId === k.vesselId);
-      const text = `${k.label}${target ? ` = ${target.label}` : ''} · ${String(Math.round(k.bearing) % 360).padStart(3, '0')}° · ${strength(k.excess)}${k.classified ? (k.bio ? ` · biologisk, ${k.classified}` : k.blades ? ` · ${k.classified}, ${k.blades} blad, ${k.rpm} rpm` : ` · ${k.classified}, ingen propeller`) : ' · klassas …'}`;
-      lines.push([target && target.label === c.fire.current ? 'on' : '', text, k.label]);
+      const text = `${k.label} · ${String(Math.round(k.bearing) % 360).padStart(3, '0')}° · ${strength(k.excess)}${k.classified ? (k.bio ? ` · biologisk, ${k.classified}` : k.blades ? ` · ${k.classified}, ${k.blades} blad, ${k.rpm} rpm` : ` · ${k.classified}, ingen propeller`) : ' · klassas …'}`;
+      lines.push(text);
     }
-    if (s.contacts.some((k) => !k.bio)) lines.push('Tryck på en kontakt för att göra den till mål.');
     const age = c.sim.t - s.lastPing;
     if (age < ECHO_LIFE) {
       const echoes = s.echoes.map((e) => `${e.label ?? (e.what ? `eko (${e.what})` : 'eko')} ${String(Math.round(e.bearing) % 360).padStart(3, '0')}° ${(e.range / 1000).toFixed(1).replace('.', ',')} km`);
       lines.push(['nav-warn', `Ping för ${Math.round(age)} s sedan: ${echoes.length ? echoes.join(', ') : 'inget eko'}.`]);
     }
     const wait = s.pingWait();
-    lines.push(wait > 0 ? `Pingen är klar om ${Math.ceil(wait)} s.` : 'Ping (A) ger avstånd till kontakterna, men hörs långt.');
+    lines.push(wait > 0 ? `Pingen är klar om ${Math.ceil(wait)} s.` : 'Ping (A) ger avstånd till kontakterna.');
     setInfo(lines);
   }
 

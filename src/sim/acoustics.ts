@@ -3,7 +3,7 @@
  * vessels and of the submarine, transmission loss with spreading,
  * absorption and the layers of the water, and the noise at a receiver.
  * Pure and deterministic; the control layer (sonar.ts) uses it for the
- * passive sonar and for patrol vessels hearing the submarine.
+ * passive and the active sonar.
  */
 import { ACOUSTICS as A } from './config/acoustics';
 import type { WaterProfile } from './config/waters';
@@ -69,10 +69,3 @@ export function subSignalExcess(sourceLevel: number, tl: number, noise: number):
   return sourceLevel - tl - noise + A.subArrayGain - A.subThreshold;
 }
 
-/** Noise at a patrol vessel's hull sonar at its own speed [m/s]: fast, it is deaf [dB]. */
-export const patrolNoise = (speed: number): number => A.patrolNoise + A.patrolNoiseExponent * Math.log10(Math.max(1, speed / A.patrolQuietSpeed));
-
-/** Signal excess at a patrol vessel's sonar for the submarine [dB]; > 0 = heard. */
-export function patrolSignalExcess(subLevel: number, tl: number, patrolSpeed = 0): number {
-  return subLevel - tl - patrolNoise(patrolSpeed) + A.patrolArrayGain - A.patrolThreshold;
-}

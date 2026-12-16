@@ -26,14 +26,14 @@ describe('watertight doors and the water between the compartments', () => {
     }
   });
 
-  it('bow down, the water runs forward to the torpedo room', () => {
+  it('bow down, the water runs forward to the fore room', () => {
     const sim = new Simulation({ depth: 80, neutral: true, speed: 4 });
     comp(sim, 'control').water = 25;
     sim.commands.sternPlanes = 0.35; // dive: bow down
     sim.commands.rps = 2;
     steps(sim, 60);
     expect(sim.kinematics().pitch).toBeLessThan(-0.05);
-    expect(comp(sim, 'torpedo').water).toBeGreaterThan(comp(sim, 'living').water);
+    expect(comp(sim, 'fore').water).toBeGreaterThan(comp(sim, 'living').water);
   });
 
   it('heavy with water and the doors open, the water runs to the low end and makes it worse: all aft', () => {
@@ -70,11 +70,11 @@ describe('watertight doors and the water between the compartments', () => {
     c.sim.commands.doorsShut = true;
     for (let i = 0; i < 1100; i++) c.step();
     comp(c.sim, 'engine').water = 6;
-    comp(c.sim, 'torpedo').water = 0.5;
-    c.submit({ kind: 'drain', compartment: 'torpedo' }, 'touch');
+    comp(c.sim, 'fore').water = 0.5;
+    c.submit({ kind: 'drain', compartment: 'fore' }, 'touch');
     for (let i = 0; i < 6000; i++) c.step();
-    expect(comp(c.sim, 'torpedo').water).toBe(0);
+    expect(comp(c.sim, 'fore').water).toBe(0);
     expect(comp(c.sim, 'engine').water).toBeGreaterThan(5);
-    expect(c.log.some((e) => e.text === 'Länsa torpedrum först, ja')).toBe(true);
+    expect(c.log.some((e) => e.text === 'Länsa förrum först, ja')).toBe(true);
   });
 });

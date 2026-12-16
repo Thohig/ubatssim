@@ -114,16 +114,6 @@ export interface Commands {
   doorsShut: boolean;
 }
 
-/**
- * A point mass [kg] at a body-frame point [m], added to the boat: what has
- * moved or gone from the design loadout (torpedoes fired or moved from the
- * racks into the tubes, water in the tubes). Negative for mass gone.
- */
-export interface PayloadMass {
-  m: number;
-  r: Vec3;
-}
-
 export interface InitialConditions {
   /** CO depth [m]. Default: floating equilibrium on the surface. */
   depth?: number;
@@ -229,8 +219,6 @@ export interface Telemetry {
   /** Radar mast extension 0 … 1, and the depth of its head [m] (negative = above the water). */
   radar: number;
   radarHeadDepth: number;
-  /** Change of mass from the design loadout (torpedoes and the water in the tubes) [kg]. */
-  payload: number;
   /** Battery state of charge 0…1. */
   battery: number;
   /** Electrical load [W] and battery power [W, positive = discharge, negative = charge]. */
@@ -299,12 +287,6 @@ export class Simulation {
   tanks: TankState[];
   air: AirState;
   commands: Commands = { rudder: 0, sternPlanes: 0, rps: 0, periscopeUp: false, lpBlower: false, snorkelUp: false, diesel: false, radarUp: false, doorsShut: false };
-  /**
-   * Point masses that differ from the design loadout, written by the
-   * controller (the torpedo room). Replace the array to change it; empty =
-   * the design loadout, which the dry mass already holds.
-   */
-  payload: readonly PayloadMass[] = [];
 
   /** The boat's subsystems (see systems/types.ts). */
   readonly systems: {
@@ -481,7 +463,7 @@ export class Simulation {
 
   /**
    * How heavy [kg] the boat would be at depth `z` [m], level, fully submerged with the main ballast
-   * flooded and everything else as now (the other tanks, flooding, payload). Positive = heavy. Pure:
+   * flooded and everything else as now (the other tanks, flooding). Positive = heavy. Pure:
    * does not touch the state. The crew uses it to compensate during a dive from the surface, before the
    * boat is down where the net buoyancy can be measured (trimAssist.ts).
    */
@@ -641,7 +623,7 @@ export class Simulation {
       this.tankDefs,
       this.tanks,
       (def) => (def.kind === 'mainBallast' ? waterDensity(Math.max(0, this.tankWorldDepths(def).centre), this.water) : this.water.rhoSurface),
-      this.payload.length ? [...this.systems.flooding.masses(), ...this.payload] : this.systems.flooding.masses(),
+      this.systems.flooding.masses(),
     );
     const MRB = rigidBodyMassMatrix(this.massProps);
     this.body = new RigidBody(MRB.plus(this.MA), MRB);
@@ -791,7 +773,6 @@ export class Simulation {
       snorkelHeadDepth: this.bodyPointDepth(this.snorkelHead()),
       radar: this.actuators.radar,
       radarHeadDepth: this.bodyPointDepth(this.radarHead()),
-      payload: this.payload.reduce((s, x) => s + x.m, 0),
       battery: this.systems.electrics.soc,
       electricalLoad: this.systems.electrics.load,
       batteryPower: this.systems.electrics.batteryPower,

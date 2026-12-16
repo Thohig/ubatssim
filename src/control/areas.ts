@@ -6,10 +6,8 @@
 import type { AreaId } from '../sim/config/areas';
 import type { InitialConditions } from '../sim/simulation';
 import type { SeaStateId } from '../sim/config/seaStates';
-import type { AircraftDef } from '../sim/aircraft';
 import type { CreatureDef } from '../sim/life';
 import type { VesselDef } from '../sim/vessel';
-import type { RadarStation } from './lookouts';
 
 const KN = 1852 / 3600;
 const DEG = Math.PI / 180;
@@ -40,14 +38,10 @@ export interface AreaInfo {
   description: string;
   starts: FreeStart[];
   lighthouses: Lighthouse[];
-  /** The area's own ships (at peace without its corvettes). */
+  /** The area's own ships. */
   traffic: VesselDef[];
   /** Whales and fish schools in free play. */
   life?: CreatureDef[];
-  /** Patrol aircraft in free play. */
-  aircraft?: AircraftDef[];
-  /** Coastal radar stations. */
-  stations?: RadarStation[];
   /** Lit buoys marking the leads [north, east] [m], and their colour. Graphics only. */
   buoys?: { position: [number, number]; color: 'red' | 'green' | 'yellow' }[];
   /** Where the patrol's ships go (control/patrol.ts). */
@@ -56,13 +50,11 @@ export interface AreaInfo {
 
 /** The patrol's routes in an area, all in water deep enough for a freighter (tests/life.test.ts). */
 export interface PatrolRoutes {
-  /** The corvettes' patrol line (tension: one; war: two hunting together). */
-  line: [number, number][];
-  /** The convoy's route at war: two freighters and an escort, offset to the side of it. */
-  convoy: [number, number][];
-  /** Lanes the new traffic comes in on, from the edge of the area; reinforcements come in on the first. */
+  /** A route through open water; the transit mission's meeting point is its middle (control/missions.ts). */
+  meeting: [number, number][];
+  /** Lanes the new traffic comes in on, from the edge of the area. */
   lanes: [number, number][][];
-  /** The depot ship at anchor, where the boat takes on torpedoes and decoys. */
+  /** The depot ship at anchor, at the buoy when there is no mission. */
   depot: { name: string; position: [number, number] };
 }
 
@@ -77,11 +69,6 @@ export const freighter = (id: string, name: string, route: [number, number][], l
 const ferry = (id: string, name: string, route: [number, number][], length: number, kn: number, turnDegS = 1.5): VesselDef => ({
   id, name, kind: 'ferry', length, beam: length * 0.17, draft: Math.min(6.5, length * 0.045), speed: KNOTS(kn), turnRate: DEG_S(turnDegS),
   route, repeat: 'shuttle', propellerRps: 2.5, blades: 5,
-});
-/** A corvette on patrol: a hull sonar and lookouts (control/sonar.ts). */
-export const corvette = (id: string, name: string, route: [number, number][], kn = 10): VesselDef => ({
-  id, name, kind: 'patrol', length: 72, beam: 10, draft: 3.5, speed: KNOTS(kn), turnRate: DEG_S(2.5),
-  route, repeat: 'shuttle', propellerRps: 4, blades: 5,
 });
 const fishing = (id: string, name: string, route: [number, number][]): VesselDef => ({
   id, name, kind: 'fishing', length: 18, beam: 6, draft: 3, speed: KNOTS(5), turnRate: DEG_S(4),
@@ -161,8 +148,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      line: [[-5500, -6000], [5500, -6000]],
-      convoy: [[8000, -9000], [-8000, -9000]],
+      meeting: [[8000, -9000], [-8000, -9000]],
       lanes: [[[10000, -7000], [-10000, -7000]], [[-10000, -2500], [10000, -2500]]],
       depot: { name: 'depåfartyget Vega', position: [-3000, -800] },
     },
@@ -177,7 +163,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       sail('linnea', 'segelbåten Linnéa', [[-1200, 900], [700, 1100], [1600, 200], [-300, -300]]),
     ],
     life: [herring('sill-vast', [[-2500, -3000], [-600, -4200], [1500, -3200]], 90, 25), minke('vikval-vast', [[3000, -2000], [-3000, -2500], [-500, 200]], 100)],
-    stations: [{ id: 'kustradar-vast', name: 'kustradarn på Västra holmen', position: [650, 2450], height: 40 }],
     buoys: [
       { position: [-260, 2470], color: 'red' },
       { position: [-260, 2650], color: 'green' },
@@ -207,8 +192,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      line: [[-4000, -6000], [-4000, 0]],
-      convoy: [[6000, -8000], [6000, 0]],
+      meeting: [[6000, -8000], [6000, 0]],
       lanes: [[[5000, -9000], [5000, 1000]], [[-8000, -4000], [8000, -4000]]],
       depot: { name: 'depåfartyget Belos', position: [0, -3000] },
     },
@@ -218,11 +202,9 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
     ],
     traffic: [
       ferry('ostersjo', 'färjan Östersjö', [[3000, -6000], [3000, 1200]], 170, 17),
-      corvette('spejaren', 'korvetten Spejaren', [[-2500, -5000], [-2500, 800]]),
       sail('stina', 'segelbåten Stina', [[1500, -2000], [3500, -500], [1800, 1200], [300, -600]], 5),
     ],
     life: [herring('stromming', [[-1000, -3000], [800, -4500], [2000, -2500]], 70, 30, 80)],
-    stations: [{ id: 'kustradar-ost', name: 'kustradarn på Ytterskär', position: [100, 3040], height: 30 }],
   },
   fjord: {
     id: 'fjord',
@@ -252,8 +234,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      line: [[-4500, -2000], [-4500, 2000]],
-      convoy: [[-6000, -4000], [-6000, 4000]],
+      meeting: [[-6000, -4000], [-6000, 4000]],
       lanes: [[[-7000, -5000], [-7000, 5000]], [[-8000, 3000], [-8000, -3000]]],
       depot: { name: 'depåfartyget Fjordvakt', position: [-3500, 0] },
     },
@@ -295,8 +276,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      line: [[-5000, -6000], [5000, -6000]],
-      convoy: [[10000, -3000], [-10000, -3000]],
+      meeting: [[10000, -3000], [-10000, -3000]],
       lanes: [[[6000, -10000], [6000, 10000]], [[-10000, 4000], [10000, 4000]]],
       depot: { name: 'depåfartyget Thule', position: [0, 6000] },
     },
@@ -343,8 +323,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       },
     ],
     patrol: {
-      line: [[-8000, -6000], [8000, -6000]],
-      convoy: [[-14000, -9000], [14000, -9000]],
+      meeting: [[-14000, -9000], [14000, -9000]],
       lanes: [[[14000, -12000], [-14000, -12000]], [[-12000, -4500], [12000, -4500]]],
       depot: { name: 'depåfartyget Skarv', position: [-2000, -1500] },
     },
@@ -366,13 +345,6 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       herring('sill-kant', [[1500, -1500], [-2500, -800], [-500, -2500]], 400, 50, 70),
       minke('vikval-egga', [[5000, 5500], [-4000, 6000], [0, 4000]], 50),
     ],
-    aircraft: [
-      {
-        id: 'ornen', name: 'spaningsplanet Ørnen', altitude: 300, speed: 85, turnRate: (3 * Math.PI) / 180, arrives: 900,
-        route: [[-18000, -6000], [18000, -6000], [18000, 3000], [-18000, 3000]],
-      },
-    ],
-    stations: [{ id: 'kustradar-egga', name: 'kustradarn på Eggøy', position: [2000, 9700], height: 90 }],
   },
 };
 

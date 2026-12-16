@@ -1,7 +1,7 @@
 /**
  * The details under the plan line (index.ts): Manöver (what the crew does
  * and why, with the planes, rudder and shaft), and the panels Ballast, Trim,
- * Fart, El and Torped with each system's state. The buttons that take the
+ * Fart and El with each system's state. The buttons that take the
  * manoeuvre over by hand (rows marked `helm-hand`) show only in expert mode
  * (`Controller.options.expert`); a button gives an ordinary order, which
  * takes the system over from the crew (the order registry's `effects`), and
@@ -14,15 +14,14 @@ import { MANOEUVRE_NAME } from '../../control/conn';
 import { LIMITS } from '../../control/parser';
 import type { Telemetry } from '../../sim/simulation';
 import { h } from '../dom';
-import { isReady, tubeState } from '../../control/torpedoRoom';
 import { submitEmergencyBlow } from '../keyboard';
 import { DEG, fmt, setText } from './mappings';
 
-export type Panel = 'manoeuvre' | 'ballast' | 'trim' | 'speed' | 'power' | 'torpedo';
-export const PANELS: readonly Panel[] = ['manoeuvre', 'ballast', 'trim', 'speed', 'power', 'torpedo'];
+export type Panel = 'manoeuvre' | 'ballast' | 'trim' | 'speed' | 'power';
+export const PANELS: readonly Panel[] = ['manoeuvre', 'ballast', 'trim', 'speed', 'power'];
 /** The system a panel shows (null: the manoeuvre as a whole, which the crew handles outside expert mode). */
-export const PANEL_SYSTEM: Record<Panel, CrewSystem | null> = { manoeuvre: null, ballast: 'ballast', trim: 'trim', speed: 'speed', power: 'charging', torpedo: 'torpedoRoom' };
-export const PANEL_TITLE: Record<Panel, string> = { manoeuvre: 'Manöver', ballast: 'Ballast', trim: 'Trim', speed: 'Fart', power: 'El', torpedo: 'Torped' };
+export const PANEL_SYSTEM: Record<Panel, CrewSystem | null> = { manoeuvre: null, ballast: 'ballast', trim: 'trim', speed: 'speed', power: 'charging' };
+export const PANEL_TITLE: Record<Panel, string> = { manoeuvre: 'Manöver', ballast: 'Ballast', trim: 'Trim', speed: 'Fart', power: 'El' };
 
 /** A button that acts once on press (no repeat). */
 export type TapButton = (label: string, title: string, run: (c: Controller) => void, className?: string) => HTMLButtonElement;
@@ -34,7 +33,7 @@ export interface PanelView {
 
 /** The five panels, built with the helm's button factory. */
 export function createPanels(tapButton: TapButton): Record<Panel, PanelView> {
-  return { manoeuvre: manoeuvrePanel(), ballast: ballastPanel(tapButton), trim: trimPanel(tapButton), speed: speedPanel(tapButton), power: powerPanel(tapButton), torpedo: torpedoPanel(tapButton) };
+  return { manoeuvre: manoeuvrePanel(), ballast: ballastPanel(tapButton), trim: trimPanel(tapButton), speed: speedPanel(tapButton), power: powerPanel(tapButton) };
 }
 
 const bearing = (deg: number) => String(Math.round(((deg % 360) + 360) % 360) % 360).padStart(3, '0');
@@ -91,42 +90,6 @@ function manoeuvrePanel(): PanelView {
       setText(planes.value, angle(t.sternPlanes * DEG, 'ned', 'upp'));
       setText(rudder.value, angle(t.rudder * DEG, 'SB', 'BB'));
       setText(shaft.value, `${Math.round(t.rps * 60)} rpm · ${Math.round(t.shaftPower / 1000)} kW`);
-    },
-  };
-}
-
-/**
- * The torpedo room: each tube's state with Klar (flood, open the door),
- * Säkra (shut, drain) and Ladda (from the racks), and the racks.
- */
-function torpedoPanel(tapButton: TapButton): PanelView {
-  const rows = [0, 1, 2, 3].map((i) => {
-    const state = h('span', { class: 'helm-panel-value helm-tube-state' });
-    const ready = tapButton('Klar', `Gör tub ${i + 1} klar: vattenfyll och öppna mynningsluckan`, (c) => c.submit({ kind: 'tube', tube: i + 1, action: 'ready' }, 'touch'));
-    const secure = tapButton('Säkra', `Säkra tub ${i + 1}: stäng mynningsluckan och länsa`, (c) => c.submit({ kind: 'tube', tube: i + 1, action: 'secure' }, 'touch'));
-    const load = tapButton('Ladda', `Ladda tub ${i + 1} från stället`, (c) => c.submit({ kind: 'tube', tube: i + 1, action: 'load' }, 'touch'));
-    return { el: h('div', { class: 'helm-panel-row' }, h('span', { class: 'helm-panel-label' }, `Tub ${i + 1}`), state, ready, secure, load), state, ready, secure, load };
-  });
-  const store = h('span', { class: 'helm-panel-value' });
-  const el = h(
-    'div',
-    { class: 'helm-panel-body', hidden: true },
-    ...rows.map((r) => r.el),
-    h('div', { class: 'helm-panel-row' }, h('span', { class: 'helm-panel-label' }, 'Stället'), store),
-  );
-  return {
-    el,
-    update(_t: Telemetry, c: Controller) {
-      const room = c.fire.room;
-      room.tubes.forEach((tube, i) => {
-        const r = rows[i]!;
-        setText(r.state, tubeState(tube));
-        r.state.classList.toggle('ready', isReady(tube));
-        r.ready.disabled = !tube.loaded || isReady(tube) || tube.plan.includes('open');
-        r.secure.disabled = !tube.open && !tube.flooded;
-        r.load.disabled = tube.loaded || room.reserve === 0;
-      });
-      setText(store, `${room.reserve} ${room.reserve === 1 ? 'torped' : 'torpeder'}`);
     },
   };
 }

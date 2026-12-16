@@ -32,7 +32,7 @@ const FLOOD_WARNING = 15;
 /** Air warning below this bottle pressure [Pa], re-armed above `AIR_REARM`. */
 const AIR_LOW = 100e5;
 const AIR_REARM = 150e5;
-const LEAK_CAUSE = { grounding: 'grundstötning', collision: 'kollision', depth: 'under krossdjupet', charge: 'sjunkbomb' } as const;
+const LEAK_CAUSE = { grounding: 'grundstötning', collision: 'kollision', depth: 'under krossdjupet' } as const;
 
 export class PlantWatch {
   /** The crew shut the watertight doors at a leak (and opens them again once all is dry). */

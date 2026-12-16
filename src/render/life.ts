@@ -1,13 +1,12 @@
 /**
  * Life in the 3D views: whales (and a killer whale pod) that swim, dive and
- * blow at the surface, herring schools milling as one, patrol aircraft with
- * their lights, and gulls circling the fishing boats and the lighthouses
- * that take off when a periscope breaks the surface near them. The animals
- * and aircraft follow the simulation's state; the gulls and the fish within
+ * blow at the surface, herring schools milling as one, and gulls circling
+ * the fishing boats and the lighthouses that take off when a periscope
+ * breaks the surface near them. The animals follow the simulation's state;
+ * the gulls and the fish within
  * a school are graphics only (random numbers allowed here).
  */
 import * as THREE from 'three';
-import type { AircraftDef, AircraftState } from '../sim/aircraft';
 import type { CreatureDef, CreatureState } from '../sim/life';
 import type { VesselDef, VesselState } from '../sim/vessel';
 import { nedToThree } from './coords';
@@ -16,7 +15,6 @@ import { disposeTree } from './dispose';
 export interface LifeInput {
   t: number;
   creatures: readonly CreatureState[];
-  aircraft: readonly AircraftState[];
   vessels: readonly VesselState[];
   /** Where a periscope (or the boat) shows above the water [north, east], or null. */
   showing: [number, number] | null;
@@ -42,12 +40,6 @@ interface School {
   size: number;
 }
 
-interface Plane {
-  root: THREE.Group;
-  nav: THREE.Sprite[];
-  strobe: THREE.Sprite;
-}
-
 interface Flock {
   /** Where it circles: a vessel (by index) or a fixed point [north, east]. */
   anchor: number | [number, number];
@@ -71,7 +63,6 @@ export class LifeView {
   private readonly group = new THREE.Group();
   private whales: (WhaleModel | null)[] = [];
   private schools: (School | null)[] = [];
-  private planes: Plane[] = [];
   private flocks: Flock[] = [];
   private readonly birds: THREE.InstancedMesh;
   private readonly m4 = new THREE.Matrix4();
@@ -95,12 +86,11 @@ export class LifeView {
     scene.add(this.birds);
   }
 
-  /** The animals, aircraft and the vessels and lighthouses the gulls follow. */
-  set(creatures: readonly CreatureDef[], aircraft: readonly AircraftDef[], vessels: readonly VesselDef[], coast: readonly [number, number][]): void {
+  /** The animals, and the vessels and lighthouses the gulls follow. */
+  set(creatures: readonly CreatureDef[], vessels: readonly VesselDef[], coast: readonly [number, number][]): void {
     disposeTree(this.group);
     this.whales = creatures.map((c) => (c.kind === 'whale' ? this.whale(c) : null));
     this.schools = creatures.map((c) => (c.kind === 'school' ? this.school(c) : null));
-    this.planes = aircraft.map(() => this.plane());
     this.flocks = [];
     vessels.forEach((v, i) => {
       if (v.kind === 'fishing' && this.flocks.length < MAX_FLOCKS) this.flocks.push(this.flock(i));
@@ -115,17 +105,6 @@ export class LifeView {
       if (w) this.placeWhale(w, st, t, surfaceAt);
       const s = this.schools[i];
       if (s) this.placeSchool(s, st, t, inp.camera);
-    });
-    inp.aircraft.forEach((st, i) => {
-      const p = this.planes[i];
-      if (!p) return;
-      p.root.visible = st.present;
-      if (!st.present) return;
-      nedToThree([st.north, st.east, -st.altitude], p.root.position);
-      p.root.rotation.set(0, -st.heading, 0);
-      p.root.rotateZ(0.12 * Math.sin(t * 0.05));
-      for (const l of p.nav) l.visible = inp.lamps;
-      p.strobe.visible = t % 1.3 < 0.08;
     });
     this.placeBirds(inp, surfaceAt);
   }
@@ -225,37 +204,6 @@ export class LifeView {
       s.mesh.setMatrixAt(i, this.m4);
     }
     s.mesh.instanceMatrix.needsUpdate = true;
-  }
-
-  private plane(): Plane {
-    const root = new THREE.Group();
-    const grey = new THREE.MeshStandardMaterial({ color: 0xa9adb2, roughness: 0.6 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.1, 34, 12), grey);
-    body.rotation.x = Math.PI / 2;
-    const wing = new THREE.Mesh(new THREE.BoxGeometry(32, 0.4, 4.5), grey);
-    wing.position.set(0, 0.6, -2);
-    const tailplane = new THREE.Mesh(new THREE.BoxGeometry(12, 0.3, 3), grey);
-    tailplane.position.set(0, 0.8, 15);
-    const fin = new THREE.Mesh(new THREE.BoxGeometry(0.3, 5, 4), grey);
-    fin.position.set(0, 3, 15);
-    root.add(body, wing, tailplane, fin);
-    for (const x of [-10, -5, 5, 10]) {
-      const eng = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 0.6, 4, 8), grey);
-      eng.rotation.x = Math.PI / 2;
-      eng.position.set(x, 0.3, -3.5);
-      root.add(eng);
-    }
-    const lamp = (color: number, at: [number, number, number], size: number) => {
-      const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glow, color, blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false }));
-      sp.scale.setScalar(size);
-      sp.position.set(...at);
-      root.add(sp);
-      return sp;
-    };
-    const nav = [lamp(0xff3020, [-16, 0.6, -2], 0.012), lamp(0x30ff60, [16, 0.6, -2], 0.012)];
-    const strobe = lamp(0xffffff, [0, -1.5, 0], 0.02);
-    this.group.add(root);
-    return { root, nav, strobe };
   }
 
   private flock(anchor: number | [number, number]): Flock {

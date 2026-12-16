@@ -38,24 +38,23 @@ const follow = (c: Controller, send: (o: Order) => void, offset = 0, ahead = 160
 };
 
 describe.each(['crew', 'player'] as const)('"Kanjonen" (%s)', (who) => {
-  it('following the canyon deep and quietly reaches the buoy unseen', () => {
+  it('following the canyon deep reaches the buoy', () => {
     const { c, runner, send, run } = start(who);
     send({ kind: 'setDepth', depth: 215 });
     send({ kind: 'setSpeed', knots: 6 });
     run(2400, follow(c, send));
     expect(runner.message).toMatch(/slutfört/);
-    expect(c.sonar.detectedBy).toBeNull();
     expect(c.sim.telemetry().grounded).toBe(false);
   });
 
-  it('the short way over the shelf, the corvettes’ pings find the boat', () => {
-    const { c, runner, send, run } = start(who);
-    send({ kind: 'setDepth', depth: 110 });
-    send({ kind: 'setSpeed', knots: 6 });
-    // Up out of the canyon first, then along the shelf beside it.
-    run(600, follow(c, send), () => c.sim.y[2]! < 120);
-    run(2400, follow(c, send, 600));
-    expect(runner.status).toBe('failed');
-    expect(runner.message).toMatch(/upptäckt/);
+});
+
+/** A fix from the playtest (November 2026) that needs minutes of game time. */
+describe('playtest fixes', () => {
+  it('Kanjonen without orders: the crew no longer backs into the canyon wall it drifts away from', () => {
+    const s = start('crew');
+    s.run(700);
+    expect(s.runner.status).not.toBe('failed');
+    expect(s.c.log.some((e) => /driver mot grundet/.test(e.text))).toBe(true);
   });
 });

@@ -281,7 +281,6 @@ legend { color: var(--muted); padding: 0 4px; }
 .helm-plan-text { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .helm-plan-more { flex: none; color: var(--accent); }
 .helm-plan.open { border-color: var(--accent); background: rgba(95, 211, 255, 0.12); }
-.helm-plan.quiet .helm-plan-name { color: var(--warn); }
 .helm-plan.self, .helm-plan.hand .helm-plan-name { border-color: var(--warn); color: var(--warn); }
 .helm-plan-now { font-size: 14px; }
 .helm-plan-now .helm-plan-name { margin-right: 4px; }
@@ -290,9 +289,6 @@ legend { color: var(--muted); padding: 0 4px; }
 /* The buttons that take the manoeuvre over by hand: expert mode only. */
 .helm-panel:not(.expert) .helm-hand { display: none; }
 .helm-panel-crew[hidden] { display: none; }
-.fire-wires { display: flex; flex-direction: column; gap: 4px; }
-.fire-wires:empty { display: none; }
-.fire-wire-time { font-size: 11px; color: var(--muted); flex: 1 1 auto; white-space: nowrap; }
 .helm .touch-btn.helm-emergency { flex: 1 1 auto; color: #fff; background: rgba(255, 107, 107, 0.25); border-color: var(--error); font-weight: 700; }
 
 /* The view buttons in one column at the right edge, centred between the buttons under ☰ and the screen
@@ -357,8 +353,6 @@ legend { color: var(--muted); padding: 0 4px; }
 /* Phone-only controls, shown by the compact layout below. */
 #status, .helm .touch-btn.helm-chip, #view-btns .views-menu { display: none; }
 .helm-tabs { display: flex; gap: 4px; flex-wrap: wrap; }
-.helm-tube-state { flex: 1 1 auto; min-width: 9em; }
-.helm-tube-state.ready { color: var(--ok); }
 .helm-tab {
   font: inherit; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 6px; cursor: pointer;
   background: transparent; border: 1px solid var(--panel-border); color: var(--muted);
@@ -568,74 +562,6 @@ body.cutaway #log { display: none; }
   #nav { left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100% - 16px)); height: calc(100% - 62px); z-index: 6; }
 }
 
-/* ------------------------------------------------------------ fire control (periscope, bridge) */
-/* Beside the periscope image, at the right above the screen controls, so the cross hair and the horizon stay clear. */
-#fire {
-  right: 64px; bottom: calc(var(--helm-h, 200px) + 8px); width: 230px;
-  display: flex; flex-direction: column; gap: 6px; pointer-events: auto; z-index: 3;
-}
-#fire[hidden] { display: none; }
-/* A small window: a narrower panel leaves more of the eyepiece (periscopeLayout keeps the circle left of it). */
-@media (max-width: 1000px) and (min-width: 841px) { #fire { width: 200px; } }
-.fire-solution { font-size: 13px; font-variant-numeric: tabular-nums; }
-.fire-solution[data-quality='dålig'] { color: var(--warn); }
-.fire-solution[data-quality='bra'] { color: var(--ok); }
-.fire-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
-.fire-buttons { display: grid; grid-template-columns: 1fr 1fr; }
-.fire-row .touch-btn { height: 40px; min-width: 0; }
-.fire-row .fire-go { background: var(--error); color: #fff; border-color: var(--error); }
-.fire-row .fire-go:disabled { opacity: 0.4; }
-.fire-label { color: var(--muted); font-size: 12px; }
-.fire-tube {
-  min-width: 34px; text-align: center; padding: 2px 4px; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums;
-  border: 1px solid var(--panel-border); color: var(--muted);
-}
-.fire-tube.loaded { border-color: var(--ok); color: var(--ok); }
-.fire-tube.loading { border-color: var(--warn); color: var(--warn); }
-/* Tubes and targets are small buttons: a loaded tube fires on a tap, a target label chooses that target. */
-.fire-row .fire-tube, .fire-row .fire-target { height: 28px; background: transparent; cursor: pointer; }
-.fire-row .fire-tube:disabled { cursor: default; opacity: 1; }
-.fire-row .fire-tube.loaded:not(:disabled):hover { background: rgba(107, 227, 161, 0.15); }
-.fire-row .fire-target { min-width: 34px; padding: 0 6px; font-size: 12px; color: var(--muted); }
-.fire-row .fire-target.on { color: var(--accent); border-color: var(--accent); }
-.fire-targets[hidden] { display: none; }
-.fire-store { color: var(--muted); font-size: 12px; margin-left: auto; }
-/* Phones: one low strip above the screen controls; the solution on top, the buttons and the tubes side by side. */
-@media (max-width: 840px), (max-height: 500px) {
-  #fire {
-    width: auto; left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); padding: 5px 8px; font-size: 12px;
-    display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; align-items: center; background: rgba(4, 16, 24, 0.6);
-  }
-  .fire-solution { grid-column: 1 / -1; font-size: 12px; }
-  .fire-buttons { grid-template-columns: 1fr 1fr 1.5fr 1fr; }
-  .fire-row .touch-btn { height: 34px; font-size: 12px; padding: 0 4px; white-space: nowrap; }
-  .fire-tubes { flex-wrap: nowrap; gap: 4px; }
-  .fire-tubes .fire-label { display: none; }
-  .fire-tube { min-width: 26px; padding: 2px 2px; }
-  .fire-row .fire-tube, .fire-row .fire-target { height: 26px; }
-  .fire-targets { grid-column: 1 / -1; }
-}
-@media (max-width: 420px) {
-  .fire-store { display: none; }
-}
-/* Phones on their side: in the free corner at the right, under Vyer ▾ and beside the periscope image. */
-@media (max-height: 500px) {
-  #fire { left: auto; right: max(8px, env(safe-area-inset-right)); top: calc(max(8px, env(safe-area-inset-top)) + 84px); bottom: auto; width: 236px; grid-template-columns: 1fr; }
-  .fire-solution { font-size: 11px; }
-}
-
-.nav-contact { display: block; width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--text); background: transparent; border: 1px solid var(--panel-border); border-radius: 4px; padding: 3px 6px; margin: 2px 0; cursor: pointer; }
-.nav-contact.on { border-color: var(--accent); color: var(--accent); }
-body.nav-open #fire { z-index: 5; }
-@media (min-width: 841px) and (min-height: 501px) {
-  /* Beside the chart, under it on the right. */
-  body.nav-open #fire { left: auto; right: 64px; transform: none; width: var(--nav-w); }
-  body.nav-open .fire-buttons { grid-template-columns: repeat(4, 1fr); }
-  body.nav-open #nav { height: min(400px, calc(100% - var(--helm-h, 200px) - 190px)); }
-}
-@media (max-width: 840px), (max-height: 500px) {
-  body.nav-open #nav { height: calc(100% - var(--helm-h, 200px) - 170px - max(8px, env(safe-area-inset-top))); }
-}
 
 /* ------------------------------------------------------------ log book: top centre */
 /* The mission by radio: one line above the log. */
@@ -661,8 +587,6 @@ body.nav-open #fire { z-index: 5; }
 @media (min-width: 841px) and (max-width: 1179px) and (min-height: 501px) {
   #top-center { left: 324px; right: 64px; width: auto; min-width: 0; transform: none; }
   body.nav-open #top-center { right: calc(64px + var(--nav-w) + 12px); }
-  /* The fire panel reaches up beside the periscope image here: the box stays left of it. */
-  body.fire-open:not(.nav-open) #top-center { right: calc(64px + 230px + 12px); }
   /* The view name only: the key help would run under the instrument panel and the chart. */
   .mode small { display: none; }
 }
@@ -710,8 +634,6 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
 @media (max-height: 500px) {
   /* Sideways: between the status bar and the view menu. */
   #top-center { top: max(8px, env(safe-area-inset-top)); left: calc(max(8px, env(safe-area-inset-left)) + 310px); right: 76px; width: auto; min-width: 0; transform: none; }
-  /* The fire panel has the corner under Vyer ▾: the log ends left of it. */
-  body.fire-open:not(.nav-open) #top-center { right: calc(max(8px, env(safe-area-inset-right)) + 244px); }
 }
 /* Floating over the sky and the sea, the grey information text would be faint. */
 #log:not(.expanded) .log-entry.info { color: #dbe9f0; }

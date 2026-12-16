@@ -4,22 +4,19 @@
  * the radio when one is due and the boat has an antenna above the water
  * (the periscope, the snorkel, the radar mast, or surfaced): one at a time,
  * each with a time limit. Missions are optional: one that is not done in
- * time, or is spoilt by a hunt, only goes out with a line in the log, and
- * the next one comes a while later. The kinds follow the threat level and
- * the area's patrol routes (areas.ts):
+ * time only goes out with a line in the log, and the next one comes a while
+ * later. The kinds take turns, on the area's routes (areas.ts):
  *
  *   recce    go to a point on a shipping lane and look with the periscope
- *   attack   (war) sink a ship in the convoy
- *   transit  go to a point without a corvette hunting the boat on the way
+ *   transit  go to a meeting point
  *   charge   charge the battery
  */
 import type { AreaId } from '../sim/config/areas';
 import { DT, type Telemetry } from '../sim/simulation';
 import { AREA_INFO } from './areas';
 import type { Controller } from './controller';
-import type { ThreatId } from './patrol';
 
-export type MissionKind = 'recce' | 'attack' | 'transit' | 'charge';
+export type MissionKind = 'recce' | 'transit' | 'charge';
 
 export interface Mission {
   kind: MissionKind;
@@ -49,18 +46,9 @@ export const MISSIONS = {
   chargeTo: 0.98,
   chargeGain: 0.2,
   chargeSkip: 0.93,
-  /** Attack: the convoy's position comes by radio this often [s] (the buoy), while an antenna is up. */
-  convoyReport: 600,
 };
 
-const ORDER: Record<ThreatId, MissionKind[]> = {
-  peace: ['recce', 'transit', 'charge'],
-  tension: ['recce', 'transit', 'charge', 'recce'],
-  war: ['recce', 'attack', 'transit', 'charge'],
-};
-
-/** The ships of the convoy at war (patrol.ts). */
-const CONVOY = ['lastaren', 'balder'];
+const ORDER: MissionKind[] = ['recce', 'transit', 'charge'];
 
 const mid = (route: [number, number][]): [number, number] => {
   const a = route[0]!;
@@ -82,7 +70,6 @@ export class Missions {
   private issued = 0;
   private nextAt: number = MISSIONS.firstAt;
   private held = 0;
-  private hunted = false;
   private chargeGoal = 1;
   private waitingLogged = false;
   private steps = 0;
@@ -90,7 +77,6 @@ export class Missions {
   constructor(
     private readonly ctrl: Controller,
     readonly area: AreaId,
-    readonly threat: ThreatId,
     readonly enabled: boolean,
   ) {}
 
@@ -107,8 +93,7 @@ export class Missions {
     const t = c.sim.telemetry();
     const m = this.current;
     if (!m) {
-      // Not in the middle of a hunt: a transit came in and was called off in the same second.
-      if (now < this.nextAt || c.hunter.hunting) return;
+      if (now < this.nextAt) return;
       if (!Missions.hearsRadio(t, c)) {
         if (!this.waitingLogged) c.addLog('Radio: ett meddelande väntar. Gå upp till periskopdjup och hissa en mast för att ta emot det.', 'info');
         this.waitingLogged = true;
@@ -117,22 +102,11 @@ export class Missions {
       this.issue(now, t);
       return;
     }
-    if (c.hunter.hunting) this.hunted = true;
-    if (m.kind === 'attack' && now - this.reportedAt >= MISSIONS.convoyReport && Missions.hearsRadio(t, c)) {
-      this.reportedAt = now;
-      const at = this.convoyAt();
-      if (at) {
-        m.waypoint = at;
-        c.addLog(`Radio: konvojen är nu ${km(Math.hypot(at[0] - t.position[0], at[1] - t.position[1]))} km ${bearingName([t.position[0], t.position[1]], at)} om dig. Bojen flyttad.`, 'info');
-      }
-    }
     if (this.met(m, t)) return this.end(`Uppdrag utfört: ${m.goal}.`, true);
-    if (m.kind === 'transit' && this.hunted) return this.end('Uppdraget avbrutet: korvetterna jagar dig. Inget straff, ett nytt kommer senare.', false);
     if (now > m.deadline) this.end(`Uppdraget gick ut: ${m.goal}. Inget straff, ett nytt kommer senare.`, false);
   }
 
   private met(m: Mission, t: Telemetry): boolean {
-    const c = this.ctrl;
     const dist = m.waypoint ? Math.hypot(m.waypoint[0] - t.position[0], m.waypoint[1] - t.position[1]) : Infinity;
     switch (m.kind) {
       case 'recce': {
@@ -140,8 +114,6 @@ export class Missions {
         this.held = looking ? this.held + 1 : 0;
         return this.held >= MISSIONS.recceHold;
       }
-      case 'attack':
-        return c.world.vessels.some((v) => CONVOY.includes(v.def.id) && v.state.sinking && !this.sunkBefore.has(v.def.id));
       case 'transit':
         return dist < MISSIONS.transitRange;
       case 'charge':
@@ -149,23 +121,11 @@ export class Missions {
     }
   }
 
-  private sunkBefore = new Set<string>();
-  private reportedAt = 0;
-
-  /** Where the convoy's first ship afloat is (the radio's report), or null. */
-  private convoyAt(): [number, number] | null {
-    const v = this.ctrl.world.vessels.find((x) => CONVOY.includes(x.def.id) && !x.state.sinking);
-    return v ? [v.state.north, v.state.east] : null;
-  }
-
   private issue(now: number, t: Telemetry): void {
     const c = this.ctrl;
     const p = AREA_INFO[this.area].patrol;
     const here: [number, number] = [t.position[0], t.position[1]];
-    const order = ORDER[this.threat];
-    let kind = order[this.issued % order.length]!;
-    const convoyLeft = c.world.vessels.some((v) => CONVOY.includes(v.def.id) && !v.state.sinking);
-    if (kind === 'attack' && !convoyLeft) kind = 'recce';
+    let kind = ORDER[this.issued % ORDER.length]!;
     // With the battery nearly full there is nothing to charge (above 0,85 it came almost never: a patrol at 6 knots uses ~4 % an hour).
     if (kind === 'charge' && t.battery > MISSIONS.chargeSkip) kind = 'recce';
     const n = this.issued++;
@@ -181,19 +141,11 @@ export class Missions {
       const d = far(waypoint);
       text = `Spana efter trafik i farleden ${km(d)} km ${bearingName(here, waypoint)} om dig: gå inom ${km(MISSIONS.recceRange)} km från bojen och titta med periskopet en halv minut. Inom ${limit}.`;
       goal = 'spana i farleden (bojen)';
-    } else if (kind === 'attack') {
-      this.sunkBefore = new Set(c.world.vessels.filter((v) => v.state.sinking).map((v) => v.def.id));
-      // The buoy at the convoy's position as reported, again every `convoyReport` s while an antenna is up.
-      waypoint = this.convoyAt() ?? mid(p.convoy);
-      this.reportedAt = now;
-      const d = Math.hypot(waypoint[0] - here[0], waypoint[1] - here[1]);
-      text = `Konvojen är ${km(d)} km ${bearingName(here, waypoint)} om dig (bojen). Sänk ett av lastfartygen. Inom ${limit}.`;
-      goal = 'sänk ett fartyg i konvojen (bojen: senaste läget)';
     } else if (kind === 'transit') {
-      waypoint = mid(p.convoy);
+      waypoint = mid(p.meeting);
       const d = Math.hypot(waypoint[0] - here[0], waypoint[1] - here[1]);
-      text = `Gå till mötespunkten ${km(d)} km ${bearingName(here, waypoint)} om dig utan att bli jagad på vägen. Inom ${limit}.`;
-      goal = 'mötespunkten osedd (bojen)';
+      text = `Gå till mötespunkten ${km(d)} km ${bearingName(here, waypoint)} om dig. Inom ${limit}.`;
+      goal = 'mötespunkten (bojen)';
     } else {
       this.chargeGoal = Math.min(MISSIONS.chargeTo, t.battery + MISSIONS.chargeGain);
       text = `Ladda batteriet till ${Math.round(this.chargeGoal * 100)} % med dieslarna. Inom ${limit}.`;
@@ -201,7 +153,6 @@ export class Missions {
     }
     this.current = { kind, order: text, goal, waypoint, start: now, deadline: now + MISSIONS.limit };
     this.held = 0;
-    this.hunted = false;
     this.waitingLogged = false;
     c.addLog(`Radio: ${text}`, 'info');
   }
