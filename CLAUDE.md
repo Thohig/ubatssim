@@ -156,6 +156,6 @@ server/       Världens server i Node (ingen DOM, Three.js eller grafik; ESLint 
 - Commits görs med en noreply-adress. Kontrollera `git config user.email` innan commit.
   - Lokalt: GitHub noreply-adressen (`...@users.noreply.github.com`).
   - I Claude Code-molnsessioner: `Claude <noreply@anthropic.com>`. Sessionens kontrollskript kräver den adressen, annars visar GitHub commiten som "Unverified".
-- Ingen `Co-Authored-By`-rad i commit-meddelanden.
+- Commit-meddelanden slutar med `Co-Authored-By: Claude <modell> <noreply@anthropic.com>` när Claude har skrivit ändringen, som i de andra reposen. Ingen annan medförfattare och ingen personlig adress.
 - `.gitignore` utesluter `node_modules/`, `dist/`, `.env*` och `.claude/settings.local.json`.
 - Fråga alltid användaren innan något skapas, pushas eller ändras på GitHub.
