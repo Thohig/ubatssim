@@ -54,6 +54,8 @@ interface Visitor {
   readonly key: string;
   readonly name: string;
   send: ((msg: ServerMessage) => void) | null;
+  /** Closes the current connection (when another connection comes with the key), or null. */
+  close: (() => void) | null;
   /** When the connection dropped [ms], or null while connected. */
   droppedAt: number | null;
   player: Player | null;
@@ -65,6 +67,8 @@ interface Visitor {
   lostAt: number | null;
   /** Why the boat was lost, until the player has been told. */
   lostText: string | null;
+  /** Why the boat was lost, once told, until the player joins again (sent again if the connection it went to was stale). */
+  lostSaid: string | null;
   /** What was last sent of the vote (sent again only when it changes). */
   voteSent: string;
 }
@@ -122,25 +126,35 @@ export class WorldHost {
 
   /**
    * A new connection's `hello`: a new visitor with a name and a key, or the one the key belongs to coming back
-   * (within `reconnectMs`, its boat still in the world). Refused for another protocol version.
+   * (within `reconnectMs`, its boat still in the world). The key is secret, so it also takes over from a
+   * connection the server still holds (a page that changed network comes back before the old socket is found
+   * dead): `close` of the old one is called. Refused for another protocol version.
    */
-  hello(version: number, key: string | undefined, send: (msg: ServerMessage) => void): Hello {
+  hello(version: number, key: string | undefined, send: (msg: ServerMessage) => void, close?: () => void): Hello {
     if (version < PROTOCOL_VERSION) return { ok: false, text: OLD_PAGE };
     if (version > PROTOCOL_VERSION) return { ok: false, text: NEW_PAGE };
-    const back = key !== undefined ? [...this.visitors.values()].find((v) => v.key === key && v.send === null) : undefined;
+    const back = key !== undefined ? [...this.visitors.values()].find((v) => v.key === key) : undefined;
     if (back) {
+      const old = back.close;
+      // The connection is still held: what went to it lately may never have arrived (a dead socket not yet found).
+      const stale = back.send !== null;
       back.send = send;
+      back.close = close ?? null;
       back.droppedAt = null;
+      old?.();
       send({ type: 'welcome', version: PROTOCOL_VERSION, name: back.name, key: back.key });
       send(this.worldFor(back));
-      if (back.player) send({ type: 'joined', name: back.name });
+      // A lost boat is not given back: the player is told (if not yet) and can join again.
+      if (back.player && back.lostAt === null) send({ type: 'joined', name: back.name });
       back.voteSent = '';
       this.sendVote(back);
+      if (stale && back.lostText === null && back.lostSaid !== null && (back.lostAt !== null || !back.player)) back.lostText = back.lostSaid;
+      this.tellLost(back);
       return { ok: true, visitor: back.id };
     }
     const taken = new Set([...[...this.visitors.values()].map((v) => v.name), ...this.world.players.map((p) => p.name)]);
     const name = (this.config.newName ?? randomBoatName)(taken);
-    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, voteSent: '' };
+    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '' };
     this.visitors.set(v.id, v);
     send({ type: 'welcome', version: PROTOCOL_VERSION, name, key: v.key });
     send(this.worldFor(v));
@@ -181,11 +195,15 @@ export class WorldHost {
     }
   }
 
-  /** The connection dropped: the boat waits `reconnectMs` with the crew on it. A visitor without a boat goes at once. */
-  drop(id: string): void {
+  /**
+   * The connection dropped: the boat waits `reconnectMs` with the crew on it. A visitor without a boat goes at once.
+   * With `send`, only that connection's drop counts (a connection taken over by the key closes later).
+   */
+  drop(id: string, send?: (msg: ServerMessage) => void): void {
     const v = this.visitors.get(id);
-    if (!v) return;
+    if (!v || (send !== undefined && v.send !== send)) return;
     v.send = null;
+    v.close = null;
     if (!v.player) {
       this.visitors.delete(id);
       return;
@@ -238,7 +256,9 @@ export class WorldHost {
   }
 
   private join(v: Visitor): void {
-    if (v.player) return;
+    if (v.player && v.lostAt === null) return;
+    // A lost boat still going down gives way at once: 'Gå med igen' comes within `LOST_STAYS`.
+    if (v.player) this.leaveWorld(v);
     const p = this.world.join(v.id, v.name);
     if (!p) {
       v.send?.({ type: 'full' });
@@ -247,6 +267,7 @@ export class WorldHost {
     v.player = p;
     v.lostAt = null;
     v.lostText = null;
+    v.lostSaid = null;
     v.log = [];
     v.seqs = [];
     this.listen(v);
@@ -260,6 +281,7 @@ export class WorldHost {
     v.player = null;
     v.lostAt = null;
     v.lostText = null;
+    v.lostSaid = null;
     v.seqs = [];
     this.sendWorldToAll();
   }
@@ -296,6 +318,7 @@ export class WorldHost {
       v.seqs = [];
       v.lostAt = null;
       v.lostText = null;
+      v.lostSaid = null;
       this.listen(v);
     }
     this.sendWorldToAll();
@@ -305,19 +328,24 @@ export class WorldHost {
   private watchLost(): void {
     for (const v of this.visitors.values()) {
       if (v.lostAt === null || !v.player) continue;
-      if (v.lostText !== null) {
-        if (v.log.length) v.send?.({ type: 'log', entries: v.log.splice(0) });
-        v.send?.({ type: 'lost', text: v.lostText });
-        v.lostText = null;
-      }
+      this.tellLost(v);
       if (this.world.t - v.lostAt >= LOST_STAYS) {
         this.world.leave(v.id);
         v.player = null;
         v.lostAt = null;
-        v.lostText = null;
+        // A player who has not been told yet (dropped) is told when they come back with the key.
         this.sendWorldToAll();
       }
     }
+  }
+
+  /** Tells the player why the boat was lost, once, when connected (else when they come back). */
+  private tellLost(v: Visitor): void {
+    if (v.lostText === null || !v.send) return;
+    if (v.log.length) v.send({ type: 'log', entries: v.log.splice(0) });
+    v.send({ type: 'lost', text: v.lostText });
+    v.lostSaid = v.lostText;
+    v.lostText = null;
   }
 
   /** Players gone longer than `reconnectMs` lose their boats. */

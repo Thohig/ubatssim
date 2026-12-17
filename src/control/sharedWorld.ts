@@ -229,7 +229,7 @@ export class SharedWorld {
       const name = this.botName(taken);
       const index = this.botCount++;
       const { sim, ctrl } = this.boat(name, false);
-      const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index) };
+      const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index, have) };
       for (const other of this.players) other.ctrl.addLog(`${name} (bot) har kommit in i området.`, 'info');
       this.players.push(p);
       this.watchBot(p);
@@ -362,13 +362,14 @@ export class SharedWorld {
     this.generation++;
     const players = this.players.splice(0);
     this.botLost.clear();
+    let slot = 0;
     for (const p of players) {
       const { sim, ctrl } = this.boat(p.name, p.ctrl.options.expert);
       ctrl.addLog(`Ny miljö: ${environmentText(env)}.`, 'info');
       p.sim = sim;
       p.ctrl = ctrl;
       if (p.bot) {
-        p.bot = new Bot(sim, ctrl, env.area, this.botCount++);
+        p.bot = new Bot(sim, ctrl, env.area, this.botCount++, slot++);
         this.watchBot(p);
       }
       this.players.push(p);

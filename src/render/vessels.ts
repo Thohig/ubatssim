@@ -29,6 +29,20 @@ function glowTexture(): THREE.Texture {
   return new THREE.CanvasTexture(c);
 }
 
+/**
+ * Turns a ship model to its heading, with trim and heel about its own axes
+ * (Euler order YXZ: heading first). Model bow is −Z; heading is clockwise
+ * from north (−Z) towards east (+X). Sinking (`sunk` 0–1), the ship
+ * settles by the stern.
+ */
+export function shipAttitude(root: THREE.Object3D, heading: number, sunk: number, heel: number): void {
+  root.rotation.order = 'YXZ';
+  root.rotation.y = -heading;
+  // Positive about the beam axis lifts the bow (−Z) and puts the stern down.
+  root.rotation.x = sunk > 0 ? 0.35 * sunk : 0;
+  root.rotation.z = heel;
+}
+
 export class VesselView {
   private ships: ShipModel[] = [];
   private readonly group = new THREE.Group();
@@ -56,15 +70,9 @@ export class VesselView {
       if (!s) return;
       nedToThree([st.north, st.east, 0], s.root.position);
       s.root.position.y = heave(s.root.position.x, s.root.position.z);
-      // Model bow is −Z; heading is clockwise from north (−Z) towards east (+X).
-      s.root.rotation.y = -st.heading;
-      // Sinking: settles by the stern, then slides under; gone when sunk.
       s.root.visible = st.sunk < 1;
-      if (st.sunk > 0) {
-        s.root.position.y -= st.sunk * st.sunk * 40;
-        s.root.rotation.x = -0.35 * st.sunk;
-      } else s.root.rotation.x = 0;
-      s.root.rotation.z = (s.root.userData.heel as number | undefined) ?? 0;
+      if (st.sunk > 0) s.root.position.y -= st.sunk * st.sunk * 40;
+      shipAttitude(s.root, st.heading, st.sunk, (s.root.userData.heel as number | undefined) ?? 0);
       for (const l of s.lights) l.visible = this.lightsOn;
     });
   }

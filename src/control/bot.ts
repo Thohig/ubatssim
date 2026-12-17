@@ -52,12 +52,15 @@ export class Bot {
     readonly sim: Simulation,
     readonly ctrl: Controller,
     area: AreaId,
+    /** The bot's number, unique in the world: seeds its choices. */
     index: number,
+    /** Its place among the bots there now (0, 1, 2 …): staggers the first legs. */
+    slot = index,
   ) {
     this.state = (0x9e3779b9 ^ Math.imul(index + 1, 0x85ebca6b)) >>> 0;
     this.ground = areaGround(area);
     // The first leg right after the start, the bots not all at once.
-    this.nextLeg = sim.t + BOT.firstLeg + BOT.firstLegGap * index;
+    this.nextLeg = sim.t + BOT.firstLeg + BOT.firstLegGap * slot;
     this.nextCheck = this.nextLeg;
   }
 

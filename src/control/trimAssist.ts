@@ -237,10 +237,28 @@ export class TrimAssist {
 
   /** Depth without speed: the compensating tank instead of the planes. */
   readonly hover: Hover;
-  /** Ground rises ahead faster than the boat can climb (the last safety-net check): the crew brakes astern. */
-  shoalDanger = false;
-  /** A shore ahead within the stopping distance (`ASSIST.wallTime`): the crew stops. */
-  wallAhead = false;
+  private shoal = false;
+  private wall = false;
+  /**
+   * Ground rises ahead faster than the boat can climb (the last safety-net check): the crew brakes astern.
+   * Only while the crew has the safety net: handed to the player during a warning, it stayed true for good.
+   */
+  get shoalDanger(): boolean {
+    // Cleared, not only hidden: handed back, a stale warning would count until the next check.
+    if (!this.ctrl.options.crew.safetyNet) this.shoal = false;
+    return this.shoal;
+  }
+  set shoalDanger(v: boolean) {
+    this.shoal = v;
+  }
+  /** A shore ahead within the stopping distance (`ASSIST.wallTime`): the crew stops. Only with the safety net, as `shoalDanger`. */
+  get wallAhead(): boolean {
+    if (!this.ctrl.options.crew.safetyNet) this.wall = false;
+    return this.wall;
+  }
+  set wallAhead(v: boolean) {
+    this.wall = v;
+  }
 
   constructor(private readonly ctrl: Controller) {
     this.hover = new Hover(ctrl);
@@ -271,6 +289,7 @@ export class TrimAssist {
       this.planesSamples = 0;
     }
 
+    if (!ctrl.options.crew.safetyNet) this.shoal = this.wall = false;
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
     if (ctrl.options.crew.trim) {
@@ -279,7 +298,12 @@ export class TrimAssist {
       // On the way down to a stop in a heavy sea the boat keeps the heaviness `watchDive` left until the hovering
       // takes over (the planes carry it while there is way on): trimmed neutral, it rose 2 m when the way came
       // off, faster than the pump could make it heavy again.
-      else if (this.divingToStop()) this.netFiltered = null;
+      // Held at way in the seaway instead (`Conn.seawayHeld`) it never hovers: the ordinary compensation keeps
+      // that heaviness, or nothing was compensated again (a leak, another depth) until a speed was ordered.
+      else if (this.divingToStop()) {
+        if (ctrl.conn.seawayHeld) this.compensate(-ASSIST.diveHeavy);
+        else this.netFiltered = null;
+      }
       else if (this.compensateOnTheWay()) this.netFiltered = null;
       else this.compensate();
       this.trim(k.u);
@@ -440,26 +464,32 @@ export class TrimAssist {
   }
 
   /**
-   * The side with the deeper water `ASSIST.wallTurn` off the bow, at `reach` [m] (the shallowest point on
-   * each line), and the course that way [deg]; null if neither is deeper than ahead.
+   * The side with the deeper water `ASSIST.wallTurn` off the way the boat goes (the bow, or the stern when
+   * it backs, as `limitsAhead`), at `reach` [m] (the shallowest point on each line), and the course that way
+   * [deg]; null if neither is deeper than straight on.
    */
   private turnAway(reach: number): { side: string; heading: number } | null {
     const sim = this.ctrl.sim;
     const k = sim.kinematics();
     const n = sim.y[0]!;
     const e = sim.y[1]!;
+    const dir = k.u < -0.2 ? -1 : 1;
+    // Backing, a new heading turns the stern the same way as the bow: heading + π + off is where it goes.
+    const way = k.heading + (dir < 0 ? Math.PI : 0);
     const shallowest = (off: number): number => {
       let m = Infinity;
       for (let d = ASSIST.lookAheadStep; d <= reach + 1e-9; d += ASSIST.lookAheadStep) {
-        m = Math.min(m, sim.ground(n + d * Math.cos(k.heading + off), e + d * Math.sin(k.heading + off)));
+        m = Math.min(m, sim.ground(n + d * Math.cos(way + off), e + d * Math.sin(way + off)));
       }
       return m;
     };
-    // A turn swings the stern the other way: towards a fjord's side close aboard it ran the stern into it.
+    // A turn swings the trailing end the other way: going ahead, towards a fjord's side close aboard it ran the
+    // stern into it. Backing, the bow trails and swings towards the side the heading turns to.
     const keel = sim.y[2]! + sim.cfg.hull.radius;
-    const sternFree = (toStarboard: boolean): boolean => {
-      const side = (toStarboard ? -1 : 1) * (sim.cfg.hull.radius + ASSIST.sternSwing);
-      for (let x = -sim.cfg.hull.length / 2; x <= 0; x += 10) {
+    const half = sim.cfg.hull.length / 2;
+    const swingFree = (toStarboard: boolean): boolean => {
+      const side = (toStarboard ? -1 : 1) * dir * (sim.cfg.hull.radius + ASSIST.sternSwing);
+      for (let x = dir > 0 ? -half : 0; x <= (dir > 0 ? 0 : half); x += 10) {
         const seabed = sim.ground(n + x * Math.cos(k.heading) - side * Math.sin(k.heading), e + x * Math.sin(k.heading) + side * Math.cos(k.heading));
         if (seabed - keel < ASSIST.keelMargin / 2) return false;
       }
@@ -467,8 +497,8 @@ export class TrimAssist {
     };
     const turn = ASSIST.wallTurn * (Math.PI / 180);
     const ahead = shallowest(0);
-    const port = sternFree(false) ? shallowest(-turn) : -Infinity;
-    const starboard = sternFree(true) ? shallowest(turn) : -Infinity;
+    const port = swingFree(false) ? shallowest(-turn) : -Infinity;
+    const starboard = swingFree(true) ? shallowest(turn) : -Infinity;
     if (Math.max(port, starboard) <= ahead) return null;
     const right = starboard >= port;
     const deg = Math.round(k.heading / (Math.PI / 180) + (right ? 1 : -1) * ASSIST.wallTurn);
@@ -718,12 +748,14 @@ export class TrimAssist {
     this.divePrepared = true;
     this.diveToStop = sim.sea.hs >= ASSIST.diveHeavySea;
     const heavy = sim.heavinessAt(goal) - ASSIST.diveHeavy;
-    if (Math.abs(heavy) < ASSIST.diveMinKg) return;
-    // Heavy → pump out. Compensating water has surface density.
-    const litres = Math.round((-heavy / (sim.water.rhoSurface / 1000) + sim.compRemaining * 1000) / 10) * 10;
+    if (Math.abs(heavy) < ASSIST.diveMinKg && sim.compRemaining === 0) return;
+    // Heavy → pump out. Compensating water has surface density. `heavinessAt` sees the water in the tanks now,
+    // and the order replaces any still to be pumped: adding that counted it twice.
+    const litres = Math.round(-heavy / (sim.water.rhoSurface / 1000) / 10) * 10;
     const most = ASSIST.anticipateMaxLitres;
     const portion = Math.max(-most, Math.min(most, litres));
-    if (portion === 0) return;
+    // Nothing more wanted, but a transfer still under way: the order of 0 l stops it.
+    if (portion === 0 && sim.compRemaining === 0) return;
     ctrl.addLog(`Trimmet förbereds för att stå still på ${Math.round(goal)} m.`, 'info', 'assist');
     ctrl.submit({ kind: 'compensate', litres: portion }, 'assist');
     this.compIdleSince = sim.t;
@@ -775,7 +807,8 @@ export class TrimAssist {
     return -Math.sign(err) * Math.min(ASSIST.slowMaxKg, ASSIST.slowKgPerM * (Math.abs(err) - ASSIST.slowBand / 2));
   }
 
-  private compensate(): void {
+  /** Trims towards neutral, or `bias` [kg, positive light] from it (see `slowDepthBias`). */
+  private compensate(bias = 0): void {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
     const t = sim.telemetry();
@@ -791,7 +824,7 @@ export class TrimAssist {
       return;
     }
     if (sim.compRemaining !== 0 || sim.t - this.compIdleSince < ASSIST.settleTime) return;
-    const want = this.slowDepthBias(t.depth, t.u);
+    const want = this.slowDepthBias(t.depth, t.u) + bias;
     const off = this.netFiltered - want;
     if (Math.abs(off) < ASSIST.deadbandKg) return;
     // Light (positive) → take water in. Compensating water has surface density.

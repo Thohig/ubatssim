@@ -231,7 +231,8 @@ function powerPanel(tapButton: TapButton): PanelView {
   // The drain pump's first choice: the wettest, or one compartment after another.
   const drainFirst = tapButton('det blötaste', 'Välj vilken avdelning länspumpen tar först', (c) => {
     const ids = [null, ...c.sim.systems.flooding.compartments.map((x) => x.id)];
-    const next = ids[(ids.indexOf(c.sim.systems.flooding.drainTarget) + 1) % ids.length] ?? null;
+    // The telemetry, not the drain pump: in the shared world the boat is a mirror whose systems are not stepped.
+    const next = ids[(ids.indexOf(c.sim.telemetry().drainTarget) + 1) % ids.length] ?? null;
     c.submit({ kind: 'drain', compartment: next }, 'touch');
   });
   const el = h(

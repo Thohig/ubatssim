@@ -66,8 +66,9 @@ export class Electrics implements Subsystem {
     const motor = propellerForces(p, n, u, sim.commands.rps, rho, this.powerLimit).motorTorque;
     const shaft = Math.max(0, 2 * Math.PI * n * motor);
     const drain = sim.systems.flooding.drainRunning ? e.drainPumpPower : 0;
+    const compressor = sim.systems.compressor.running ? sim.cfg.air.compressorPower : 0;
     this.load = shaft / e.motorEfficiency + e.hotelLoad + drain;
-    if (sim.systems.compressor.running) this.load += sim.cfg.air.compressorPower;
+    if (compressor > 0) this.load += compressor;
 
     const accept = this.soc < e.taperFrom ? 1 : 1 - ((1 - e.acceptAtFull) * (this.soc - e.taperFrom)) / (1 - e.taperFrom);
     const genUsed = Math.min(this.generator, this.load + e.generatorPower * accept);
@@ -75,7 +76,7 @@ export class Electrics implements Subsystem {
     this.soc = Math.min(1, Math.max(0, this.soc - (this.batteryPower * dt) / e.batteryCapacity));
 
     // An empty battery leaves the motor what the generators give beyond the other loads.
-    const fromGenerators = Math.max(0, this.generator - e.hotelLoad - drain) * e.motorEfficiency;
+    const fromGenerators = Math.max(0, this.generator - e.hotelLoad - drain - compressor) * e.motorEfficiency;
     const f = Math.min(1, this.soc / e.lowCharge);
     let limit = fromGenerators + f * (p.maxPower - fromGenerators);
     if (sim.systems.flooding.fill('motor') > sim.cfg.damage.disableFill) limit = 0;

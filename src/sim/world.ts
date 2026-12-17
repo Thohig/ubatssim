@@ -228,7 +228,13 @@ export class World {
     }
     if (held !== null) {
       const v = this.vessels.find((x) => x.def.id === held);
-      if (!v || v.state.sinking) snag.release();
+      if (!v || v.state.sinking) {
+        // The trawler is gone or sinking: the net lets go, and the boat is told so as when it backs out.
+        snag.release();
+        if (v) v.goalSpeed = null;
+        s.trawlClear[held] = this.t + SNAG.clearTime;
+        s.events.push({ kind: 'freed', vesselId: held, vessel: v?.def.name ?? '' });
+      }
     } else {
       for (const v of this.vessels) {
         if (!v.def.trawl || v.state.sinking || this.t < (s.trawlClear[v.def.id] ?? -Infinity)) continue;
@@ -347,7 +353,7 @@ export class World {
     const R = quatToMat3(getQuat(y));
     const nu = getNu(y);
     const mass = s.sim.massProperties.mass;
-    return { id: s.id, pos: getPos(y), R, velocity: mat3MulVec(R, [nu[0]!, nu[1]!, nu[2]!]), omega: mat3MulVec(R, [nu[3]!, nu[4]!, nu[5]!]), mass, scale: 0.5 };
+    return { id: s.id, pos: getPos(y), R, points: s.sim.contactPoints, velocity: mat3MulVec(R, [nu[0]!, nu[1]!, nu[2]!]), omega: mat3MulVec(R, [nu[3]!, nu[4]!, nu[5]!]), mass, scale: 0.5 };
   }
 
   /** After a boat's step: a new blow against another boat makes a hole in this one (the other makes its own). */

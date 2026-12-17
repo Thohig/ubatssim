@@ -204,8 +204,13 @@ export class MenuMusic {
         this.env(this.voice('sine', ROOT, this.mix), at, 3, 4, 0.3 * this.levels.drone);
         break;
       case 'ping': {
+        // Two sines a few hertz apart into one envelope, so the ping beats.
         const g = this.voice('sine', e.freq, this.far);
-        this.voice('sine', e.freq * 1.003, g);
+        const detuned = this.ctx!.createOscillator();
+        detuned.type = 'sine';
+        detuned.frequency.value = e.freq * 1.003;
+        detuned.connect(g);
+        g.oscs!.push(detuned);
         this.perc(g, at, 1.6, 0.16);
         this.perc(this.voice('sine', e.freq, this.far), at + 1.7, 1.4, 0.05);
         break;

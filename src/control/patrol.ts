@@ -25,7 +25,7 @@ export const PATROL = {
   clock: { day: 7200, dusk: 1200, night: 7200 },
 };
 
-/** The light at sim time `t` for a game that started at `start` (fog does not change). */
+/** The light `t` seconds after a game started at `start` (fog does not change). */
 export function conditionsAt(start: ConditionsId, t: number): ConditionsId {
   if (start === 'fog') return 'fog';
   const { day, dusk, night } = PATROL.clock;
@@ -62,6 +62,8 @@ export class Patrol {
     readonly startConditions: ConditionsId,
     /** False behind the start page: no new ships. */
     private readonly live = true,
+    /** World time when the patrol started [s]: the clock and the traffic count from here. */
+    private readonly t0 = world.t,
   ) {
     this.conditions = startConditions;
   }
@@ -74,7 +76,8 @@ export class Patrol {
   /** Call once per simulation step; works once a second. */
   update(): void {
     if (this.steps++ % Math.round(1 / DT) !== 0) return;
-    const t = this.world.t;
+    // Time since the patrol started: a world rebuilt after a vote keeps its time.
+    const t = this.world.t - this.t0;
 
     const light = conditionsAt(this.startConditions, t);
     if (light !== this.conditions) {

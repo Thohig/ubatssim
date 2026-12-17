@@ -134,9 +134,26 @@ export function oceanHeight(north: number, east: number, O: OceanParams): number
   return -O.depth + O.undulation * fbm(north / 4000, east / 4000, 3, O.seed);
 }
 
-/** Floor depth [m] and half width [m] of the shelf's canyon at an east coordinate, or null outside it. */
-export function canyonAt(east: number, S: ShelfParams): { floor: number; halfWidth: number; centre: number; cut: number } | null {
-  if (east > S.canyonHead + 400 || east < S.canyonMouth - 1500) return null;
+/**
+ * Beyond the head and the mouth the canyon's incision fades to zero over these
+ * spans [m east of the head, west of the mouth]: from the first value it starts
+ * fading, at the second it is gone. Cut off without a fade, the head left a
+ * ~10 m wall in the shelf and the mouth a ~50 m one in the basin.
+ */
+const CANYON_HEAD_FADE = [400, 1000] as const;
+const CANYON_MOUTH_FADE = [1500, 3000] as const;
+
+/**
+ * Floor depth [m] and half width [m] of the shelf's canyon at an east
+ * coordinate, or null outside it; `fade` (0–1) scales its incision beyond
+ * the head and the mouth.
+ */
+export function canyonAt(east: number, S: ShelfParams): { floor: number; halfWidth: number; centre: number; cut: number; fade: number } | null {
+  const head = S.canyonHead + CANYON_HEAD_FADE[1];
+  const mouth = S.canyonMouth - CANYON_MOUTH_FADE[1];
+  if (east >= head || east <= mouth) return null;
+  // Exactly 1 inside the old bounds, so the terrain there is unchanged.
+  const fade = smoothstep(head, S.canyonHead + CANYON_HEAD_FADE[0], east) * smoothstep(mouth, S.canyonMouth - CANYON_MOUTH_FADE[0], east);
   let floor: number;
   let halfWidth: number;
   // Down the slope the canyon keeps cutting into it, less and less towards the mouth.
@@ -154,7 +171,7 @@ export function canyonAt(east: number, S: ShelfParams): { floor: number; halfWid
     cut = (S.canyonBreakDepth - S.shelfDepth) * Math.pow(1 - u, 0.7);
   }
   const centre = S.canyonNorth + S.canyonMeander * Math.sin((2 * Math.PI * east) / S.canyonMeanderLength) + 200 * fbm(east / 2000, 3.3, 2, S.seed + 11);
-  return { floor, halfWidth, centre, cut };
+  return { floor, halfWidth, centre, cut, fade };
 }
 
 /**
@@ -180,8 +197,9 @@ export function shelfHeight(north: number, east: number, S: ShelfParams): number
     const sk = Math.max(0, fbm(north / 140, east / 140, 3, S.seed + 19) - 0.25);
     h += (r - 0.3) * 60 * sk;
   }
-  // Sand waves on the open shelf.
-  const sand = t * (1 - r) * (depth < 260 ? 1 : 0);
+  // Sand waves on the open shelf, fading out between 260 and 275 m (a hard
+  // cut-off left a ~1 m step along the 260 m isobath).
+  const sand = t * (1 - r) * (depth <= 260 ? 1 : 1 - smoothstep(260, 275, depth));
   if (sand > 0) {
     const ph = (north * 0.8 + east * 0.6 + 60 * fbm(north / 800, east / 800, 2, S.seed + 23)) / S.sandWaveLength;
     h += S.sandWaveHeight * sand * Math.sin(2 * Math.PI * ph);
@@ -191,7 +209,8 @@ export function shelfHeight(north: number, east: number, S: ShelfParams): number
   if (cy) {
     const x = Math.abs(north - cy.centre) / cy.halfWidth;
     const shape = 1 - smoothstep(0.3, 1, x);
-    const incision = Math.max(0, cy.floor + h, cy.cut);
+    let incision = Math.max(0, cy.floor + h, cy.cut);
+    if (cy.fade < 1) incision *= cy.fade;
     // Terraced, rocky walls.
     h -= incision * shape * (1 + 0.06 * fbm(north / 90, east / 90, 2, S.seed + 29));
   }

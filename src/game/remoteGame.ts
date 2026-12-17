@@ -57,6 +57,8 @@ export class RemoteGame {
   /** The new boat's log lines that came before its first snapshot (the start, "Ny miljö"). */
   private early: Extract<ServerMessage, { type: 'log' }>['entries'] = [];
   private joined = false;
+  /** A `join` was sent and neither `joined` nor `full` has come: an error now is the server refusing the boat. */
+  private joining = false;
   private closed = false;
   private droppedAt: number | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
@@ -78,6 +80,7 @@ export class RemoteGame {
 
   /** Into the world with a new boat (also after it was lost). */
   join(): void {
+    this.joining = true;
     this.send({ type: 'join' });
   }
 
@@ -190,6 +193,7 @@ export class RemoteGame {
         return;
       }
       case 'joined':
+        this.joining = false;
         this.joined = true;
         this.waiting = true;
         this.early = [];
@@ -226,12 +230,16 @@ export class RemoteGame {
         this.h.lost(m.text);
         return;
       case 'full':
+        this.joining = false;
         this.h.full();
         return;
       case 'error':
-        if (this.session) this.session.ctrl.addLog(m.text, 'error');
-        else if (!this.key) {
-          this.closed = true;
+        // Refused before there is a boat to show it on (e.g. two boats from the same address): the page gives up
+        // with the reason, instead of waiting for a `joined` that never comes.
+        if (this.session && !this.joining) this.session.ctrl.addLog(m.text, 'error');
+        else {
+          this.joining = false;
+          this.leave();
           this.h.failed(m.text);
         }
         return;

@@ -671,10 +671,12 @@ export class Controller {
       const s = sim.tanks[i]!;
       return d.kind === 'mainBallast' && (s.blowOpen || (s.water / d.volume < 0.98 && !s.ventOpen));
     });
-    if (!air) return;
-    this.blowOnRise = false;
-    this.aftBlowAt = null;
+    // An emergency blow goes on to the surface (depth orders are refused under it).
+    if (!air || this.blowCommitted) return;
     if (this.options.crew.ballast) {
+      // Only the crew's own blow is stopped: the player's staged Blås (aft after the forward) is the player's.
+      this.blowOnRise = false;
+      this.aftBlowAt = null;
       sim.setBlow(false);
       sim.setVents(true);
       this.shutVentsWhenFull = true;

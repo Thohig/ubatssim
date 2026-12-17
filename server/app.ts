@@ -175,6 +175,8 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     sockets.add(ws);
     conns.set(ip, (conns.get(ip) ?? 0) + 1);
     let visitor: string | null = null;
+    /** Another connection came with this one's key and took over the visitor. */
+    let superseded = false;
     let alive = true;
     let window = { start: now(), count: 0 };
     const send = (msg: ServerMessage) => {
@@ -197,6 +199,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     };
 
     ws.on('message', (data, isBinary) => {
+      if (superseded) return;
       const t = now();
       if (t - window.start >= 1000) window = { start: t, count: 0 };
       if (++window.count > limits.msgsPerSec) return fail(SLOW_DOWN);
@@ -205,7 +208,10 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       if (!msg) return send({ type: 'error', text: BAD_MESSAGE });
       if (visitor === null) {
         if (msg.type !== 'hello') return fail(BAD_MESSAGE);
-        const r = host.hello(msg.version, msg.key, send);
+        const r = host.hello(msg.version, msg.key, send, () => {
+          superseded = true;
+          ws.terminate();
+        });
         if (!r.ok) return fail(r.text);
         visitor = r.visitor;
         visitorIp.set(visitor, ip);
@@ -226,8 +232,8 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       const n = (conns.get(ip) ?? 1) - 1;
       if (n > 0) conns.set(ip, n);
       else conns.delete(ip);
-      if (visitor !== null) {
-        host.drop(visitor);
+      if (visitor !== null && !superseded) {
+        host.drop(visitor, send);
         if (!host.known(visitor)) visitorIp.delete(visitor);
       }
     });

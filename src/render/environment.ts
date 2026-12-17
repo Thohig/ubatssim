@@ -5,8 +5,8 @@
 import * as THREE from 'three';
 import { heightFunction, type HeightFn } from '../sim/terrain';
 import { AREAS, type AreaId } from '../sim/config/areas';
-import { waveElevation, type WaveComponent } from '../sim/waves';
-import { WAVE_GLSL, createPacked, packWaves } from './waveShader';
+import type { WaveComponent } from '../sim/waves';
+import { WAVE_GLSL, createPacked, drawnElevation, packWaves } from './waveShader';
 import { nedToThree } from './coords';
 import { disposeTree } from './dispose';
 import { createSeaLife } from './seaLife';
@@ -220,8 +220,11 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
   scene.add(waveMesh);
   let waves: readonly WaveComponent[] = [];
   let waveTime = 0;
-  /** Elevation at a Three point (x = east, z = −north), tapered to zero at the grid edge. */
-  const elevation = (x: number, z: number) => (waves.length ? waveElevation(waves, -z, x, waveTime) : 0);
+  /** The wave grid's centre (Three x, z), where `update` put it. */
+  let gridX = 0;
+  let gridZ = 0;
+  /** Elevation of the drawn sea at a Three point (x = east, z = −north): tapered to zero at the grid edge as in the shader, flat beyond. */
+  const elevation = (x: number, z: number) => drawnElevation(waves, waveTime, -gridZ, gridX, WAVE_SIZE / 2, -z, x);
 
   // Particles (marine snow) wrapping around the camera. Deterministic layout.
   const pGeo = new THREE.BufferGeometry();
@@ -425,6 +428,8 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
       const gx = Math.round(camera.position.x / cell) * cell;
       const gz = Math.round(camera.position.z / cell) * cell;
       waveMesh.position.set(gx, 0, gz);
+      gridX = gx;
+      gridZ = gz;
       surface.position.set(gx, 0, gz);
       // Phases at the grid centre in double precision; the GPU does the rest.
       packWaves(waves, -gz, gx, t, packed);

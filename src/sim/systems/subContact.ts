@@ -3,9 +3,11 @@
  * spring and damper along the other hull's outward normal, and smoothed Coulomb friction against the sliding speed.
  *
  * The other boat is a full simulation, not a kinematic ship, so no impulse is handed over: every boat sees the others
- * frozen as they were before the step (`obstacles`, set by the world) and feels its own contact force. The two
- * forces are equal and opposite to the accuracy of the hull shapes (points against a body of revolution), which is
- * Newton's third law near enough for a blow, and RK4 and the determinism hold.
+ * frozen as they were before the step (`obstacles`, set by the world) and feels its own contact force. The contact
+ * is symmetric: a boat feels both its own points inside the other hull and, with the sign reversed, the other
+ * boat's points inside its own hull, so both boats count the same pairs and a bow that strikes the other boat
+ * between two of its rings of points is felt by both. The two forces are then equal and opposite up to the frozen
+ * states, Newton's third law near enough for a blow, and RK4 and the determinism hold.
  *
  * The other hull is the body of revolution of `hullRadius` (the outer hull, its normal leaning with the slope of
  * the ends) and the sail as a box. Both boats have
@@ -27,6 +29,8 @@ export interface SubObstacle {
   R: Mat3;
   velocity: Vec3;
   omega: Vec3;
+  /** Its contact points [m, its body axes] (`Simulation.contactPoints`). */
+  points: readonly Vec3[];
   /** Its mass [kg], for the scaling and the blow's energy. */
   mass: number;
   /** The contact's stiffness as a fraction of the grounding's: m_o/(m_s + m_o) [–]. */
@@ -35,7 +39,7 @@ export interface SubObstacle {
 
 /** What the contact with one other boat gave in a force evaluation, or the most of it during a step. */
 export interface SubContactResult {
-  /** Number of the boat's points in contact. */
+  /** Number of points in contact: the boat's own inside the other hull and the other's inside this one. */
   points: number;
   /** Largest penetration [m] and total normal force [N]. */
   penetration: number;
@@ -146,6 +150,42 @@ export function subContactForces(
       res.normalForce += fn;
       res.closing = Math.max(res.closing, -vn);
       xSum += fn * pb[0];
+    }
+    // The other boat's points inside this hull: the force on that point, with the sign reversed, acts on this boat
+    // where the point is.
+    for (const po of o.points) {
+      const ow = mat3MulVec(o.R, po);
+      const rel: Vec3 = [o.pos[0] + ow[0] - pos[0], o.pos[1] + ow[1] - pos[1], o.pos[2] + ow[2] - pos[2]];
+      const q = mat3TransposeMulVec(R, rel);
+      const pen = subPenetration(hull, q);
+      if (!pen) continue;
+      const nw = mat3MulVec(R, pen.normal);
+      const vq = cross(omega, q);
+      const vs = mat3MulVec(R, [vLin[0] + vq[0], vLin[1] + vq[1], vLin[2] + vq[2]]);
+      const vo = cross(o.omega, ow);
+      // The other point's velocity relative to this hull at the same place.
+      const vw: Vec3 = [o.velocity[0] + vo[0] - vs[0], o.velocity[1] + vo[1] - vs[1], o.velocity[2] + vo[2] - vs[2]];
+      const vn = vw[0] * nw[0] + vw[1] * nw[1] + vw[2] * nw[2];
+      const fn = Math.max(0, k * pen.depth - c * vn);
+      if (fn <= 0) continue;
+      const vt: Vec3 = [vw[0] - vn * nw[0], vw[1] - vn * nw[1], vw[2] - vn * nw[2]];
+      const vtLen = Math.hypot(vt[0], vt[1], vt[2]);
+      const ff = vtLen > 1e-9 ? (params.friction * fn * Math.tanh(vtLen / params.frictionSmoothing)) / vtLen : 0;
+      // The reaction on this boat: minus the force on the other boat's point.
+      const fw: Vec3 = [-fn * nw[0] + ff * vt[0], -fn * nw[1] + ff * vt[1], -fn * nw[2] + ff * vt[2]];
+      const fb = mat3TransposeMulVec(R, fw);
+      const m = cross(q, fb);
+      tau[0]! += fb[0];
+      tau[1]! += fb[1];
+      tau[2]! += fb[2];
+      tau[3]! += m[0];
+      tau[4]! += m[1];
+      tau[5]! += m[2];
+      res.points += 1;
+      res.penetration = Math.max(res.penetration, pen.depth);
+      res.normalForce += fn;
+      res.closing = Math.max(res.closing, -vn);
+      xSum += fn * q[0];
     }
     if (res.normalForce > 0) res.x = xSum / res.normalForce;
   }

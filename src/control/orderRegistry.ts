@@ -42,6 +42,14 @@ const DIVE_REFUSE_DEPTH = 30;
 /** Said when the safety net holds a depth target to `MAX_DIVE_DEPTH`. */
 export const MAX_DIVE_TEXT = `Största dykdjup är ${MAX_DIVE_DEPTH} m med skyddsnätet på: besättningen går dit.`;
 
+/** The depth target an `adjustDepth` order gives [m]: from the present target (or depth), within the limits. */
+function adjustedDepth(c: Controller, delta: number, k: Kinematics): number {
+  const base = c.ap.depth ? c.setpoints.depth : Math.round(k.depth);
+  const depth = Math.max(0, Math.min(LIMITS.maxDepth, base + delta));
+  // Shallow water: never deeper than the safety limit (or the present target, if already below it).
+  return c.options.crew.safetyNet && delta > 0 ? Math.min(depth, Math.max(base, c.assist.depthLimit())) : depth;
+}
+
 export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
   setDepth: {
     effects: () => ({ depth: true }),
@@ -190,18 +198,15 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
   },
   adjustDepth: {
     effects: () => ({ depth: true }),
+    // As setDepth: under an emergency blow a target under water would stop the blow (an arrow key did).
+    refuse: (c, o) => c.refuseUnderBlow(adjustedDepth(c, o.deltaMetres, c.sim.kinematics())),
     apply: (c, o, k) => {
-      const base = c.ap.depth ? c.setpoints.depth : Math.round(k.depth);
       if (!c.ap.depth) c.resetDepthLoops();
-      let depth = Math.max(0, Math.min(LIMITS.maxDepth, base + o.deltaMetres));
-      if (c.options.crew.safetyNet && o.deltaMetres > 0) {
-        // Shallow water: never deeper than the safety limit (or the present target, if already below it).
-        depth = Math.min(depth, Math.max(base, c.assist.depthLimit()));
-      }
-      c.setpoints.depth = depth;
+      c.setpoints.depth = adjustedDepth(c, o.deltaMetres, k);
       c.ap.depth = true;
       c.conn.onDepthOrder();
       c.checkBallastForDepth();
+      c.ascent.onDepthOrder();
     },
   },
   adjustHeading: {
@@ -211,17 +216,22 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       if (!c.ap.heading) c.autopilot.headingPid.reset();
       c.setpoints.heading = (((base + o.deltaDegrees) % 360) + 360) % 360;
       c.ap.heading = true;
+      c.ascent.onHeadingOrder();
     },
   },
   holdCourse: {
     effects: () => ({ depth: true, heading: true }),
     apply: (c, _o, k) => {
-      c.setpoints.depth = Math.round(k.depth);
+      // Under an emergency blow the depth held is the surface: the present depth fought the rise.
+      c.setpoints.depth = c.blowCommitted ? 0 : Math.round(k.depth);
+      if (c.blowCommitted) c.afterAck.push('Nödblåsning pågår: djupmålet är ytan.');
       c.setpoints.heading = Math.round(k.heading / DEG) % 360;
       c.resetDepthLoops();
       c.autopilot.headingPid.reset();
       c.ap.depth = true;
       c.ap.heading = true;
+      c.ascent.onDepthOrder();
+      c.ascent.onHeadingOrder();
     },
   },
   dive: {

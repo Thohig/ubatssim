@@ -97,6 +97,8 @@ export function startApp(): void {
   let demo: GameSession | null = null;
   /** The connection to the shared world, while there is one. */
   let remote: RemoteGame | null = null;
+  /** A boat that became ready while the graphics were lost: started by "Fortsätt" on the graphics screen. */
+  let pendingStart: Shown | null = null;
   let updateInstruments: ReturnType<typeof createInstruments>;
   /** What the 3D view shows of the patrol, redrawn when it changes: the light, the ships, the buoy. */
   let shownConditions = '';
@@ -191,8 +193,13 @@ export function startApp(): void {
       introDone: finishIntro,
       reload: () => location.reload(),
       graphicsOk() {
-        if (flow.state === 'menu') menu.show('main');
+        // A boat that became ready while the graphics were gone starts now.
+        const s = pendingStart;
+        pendingStart = null;
+        if (s && s === session && (flow.state === 'connecting' || flow.state === 'ended')) startGame(s, true);
+        else if (flow.state === 'menu') menu.show('main');
         else if (flow.state === 'ended') menu.show('lost');
+        else if (flow.state === 'connecting') menu.show('connecting');
         else showPause();
       },
     },
@@ -224,13 +231,18 @@ export function startApp(): void {
           if (remote !== game) return;
           remote.leave();
           remote = null;
+          session = attach(demoSession());
           flow.go('menu');
           menu.show('full');
         },
         lost(text) {
           if (remote !== game) return;
           audio.onLost();
-          window.setTimeout(() => endGame(session, text), 1500);
+          // The boat lost now, not whatever is shown when the timer fires (a new boat after a change of environment).
+          const s = session;
+          window.setTimeout(() => {
+            if (remote === game) endGame(s, text);
+          }, 1500);
         },
         changed() {
           if (remote === game) updateWorld();
@@ -256,6 +268,7 @@ export function startApp(): void {
   /** Out of the world, back to the start page and its demo. */
   function toMainMenu(): void {
     failed = false;
+    pendingStart = null;
     remote?.leave();
     remote = null;
     session = attach(demoSession());
@@ -279,9 +292,14 @@ export function startApp(): void {
     });
   }
 
-  /** Shows the boat: the introduction the first time, then the game. */
-  function startGame(s: Shown): void {
+  /** Shows the boat: the introduction the first time, then the game (`graphicsOk`: from the graphics screen). */
+  function startGame(s: Shown, graphicsOk = false): void {
     session = attach(s);
+    // Lost graphics: the graphics screen stays until they are back and the player goes on (graphicsOk).
+    if (!graphicsOk && menu.visible && menu.current === 'graphics') {
+      pendingStart = s;
+      return;
+    }
     if (!settings.crewIntroSeen) {
       flow.go('paused');
       menu.show('intro');
@@ -505,6 +523,10 @@ export function startApp(): void {
     } else if (state === 'paused' && (menu.current === 'pause' || !menu.visible)) {
       e.preventDefault();
       flow.go('playing');
+    } else if (state === 'connecting') {
+      // As "Avbryt": the connection goes too, or the game would start on its own when the boat is ready.
+      e.preventDefault();
+      toMainMenu();
     } else if (menu.visible && menu.current !== 'main' && menu.current !== 'pause' && menu.current !== 'lost') {
       e.preventDefault();
       menu.back();

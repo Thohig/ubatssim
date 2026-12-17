@@ -26,20 +26,31 @@ export function lineLife(kind: LogKind, text: string): { show: number; fade: num
   return { show: base + Math.max(0, text.length - 60) / 25, fade: kind === 'error' ? 1.5 : 0.8 };
 }
 
+/**
+ * The binding each log element shows now. A new `bindLog` makes the earlier one's timers and listener stale: they
+ * would otherwise fade the new lines' window (`idle`) with the old ones.
+ */
+const bindings = new WeakMap<HTMLElement, object>();
+
 /** Shows a controller's log in `el`; call again with a new controller to switch (clears the panel). */
 export function bindLog(el: HTMLElement, ctrl: BoatView): void {
+  const binding = {};
+  bindings.set(el, binding);
+  const current = () => bindings.get(el) === binding;
   el.innerHTML = '';
   el.classList.remove('expanded');
   const live: HTMLElement[] = [];
   /** The window fades out with the last line (style.css, #log.idle). */
   const idle = () => el.classList.toggle('idle', live.length === 0 || live.every((d) => d.classList.contains('fading')));
   const retire = (div: HTMLElement) => {
+    if (!current()) return;
     div.classList.remove('live', 'fading');
     const i = live.indexOf(div);
     if (i >= 0) live.splice(i, 1);
     idle();
   };
   const add = (e: LogEntry, fresh: boolean) => {
+    if (!current()) return;
     const div = document.createElement('div');
     div.className = `log-entry ${e.kind}`;
     const time = document.createElement('span');
@@ -63,7 +74,7 @@ export function bindLog(el: HTMLElement, ctrl: BoatView): void {
     idle();
     const life = lineLife(e.kind, e.text);
     window.setTimeout(() => {
-      if (!live.includes(div)) return;
+      if (!current() || !live.includes(div)) return;
       div.classList.add('fading');
       idle();
     }, life.show * 1000);

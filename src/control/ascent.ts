@@ -184,6 +184,9 @@ export class Ascent {
       this.end(false);
       return;
     }
+    // Every depth order keeps the target (Ytläge, the player's Blås, the arrow keys): with a stale one the
+    // final part never ended, and the crew held 6 knots on the new depth.
+    this.target = c.setpoints.depth;
     const sim = c.sim;
     const k = sim.kinematics();
     if (this.phase === 'rise' && k.depth <= ASCENT.levelDepth + ASCENT.levelled) {

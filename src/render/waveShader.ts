@@ -9,7 +9,7 @@
  * few hundred metres. `elevationFromPacked` is the shader's formula in
  * TypeScript, and a test checks it against the physics.
  */
-import type { WaveComponent } from '../sim/waves';
+import { waveElevation, type WaveComponent } from '../sim/waves';
 
 /** Components the shader has room for (the sea states use 7). */
 export const MAX_WAVES = 8;
@@ -62,6 +62,26 @@ export function elevationFromPacked(p: PackedWaves, dn: number, de: number): num
   return h;
 }
 
+/** Over this fraction of the grid's half width at the edge the waves fade to the flat far water. */
+export const WAVE_FADE = 0.15;
+
+/** The shader's fade at offsets (dn, de) [m] from the grid centre: 1 inside, 0 at the edge and beyond. */
+export function waveFade(dn: number, de: number, half: number): number {
+  const edge = Math.max(Math.abs(dn), Math.abs(de)) / half;
+  return Math.min(1, Math.max(0, (1 - edge) / WAVE_FADE));
+}
+
+/**
+ * The drawn sea's elevation at (north, east): the physics' waves, faded
+ * like the shader towards the edge of the grid centred at (north0, east0)
+ * with half width `half`, and flat beyond it (the far water).
+ */
+export function drawnElevation(waves: readonly WaveComponent[], t: number, north0: number, east0: number, half: number, north: number, east: number): number {
+  if (!waves.length) return 0;
+  const fade = waveFade(north - north0, east - east0, half);
+  return fade > 0 ? waveElevation(waves, north, east, t) * fade : 0;
+}
+
 /** GLSL: uniforms and a function giving (elevation, ∂η/∂north, ∂η/∂east) at a local offset. */
 export const WAVE_GLSL = /* glsl */ `
 uniform float uWaveAmp[${MAX_WAVES}];
@@ -84,7 +104,7 @@ vec3 seaWave(float dn, float de) {
   }
   // Fade to the flat far water over the outer 15 % of the grid.
   float edge = max(abs(dn), abs(de)) / uWaveHalf;
-  float fade = clamp((1.0 - edge) / 0.15, 0.0, 1.0);
+  float fade = clamp((1.0 - edge) / ${WAVE_FADE.toFixed(2)}, 0.0, 1.0);
   return vec3(h, gn, ge) * fade;
 }
 `;

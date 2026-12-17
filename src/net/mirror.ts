@@ -135,6 +135,7 @@ export class RemoteBoat implements BoatView {
       if (st) Object.assign(st, { water: k.water, ventOpen: k.ventOpen, blowOpen: k.blowOpen });
     });
     sim.systems.electrics.dieselRunning = t.dieselRunning;
+    sim.systems.flooding.drainTarget = t.drainTarget;
     this.setpoints = own.setpoints;
     this.ap = own.ap;
     this.options = own.options;

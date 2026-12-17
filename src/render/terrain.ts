@@ -12,27 +12,46 @@ import { heightFunction, type HeightFn } from '../sim/terrain';
 import { buildPatch, type PatchData, type PatchRequest } from './terrainBuild';
 import type { WorkerRequest } from './terrainWorker';
 
+/**
+ * The detailed patch around the boat (8 m cells). It is re-centred when the
+ * boat is more than `recentre` from its centre, on a grid of `snap`: whole
+ * cells of both patches, so that no vertex swims.
+ */
+export const NEAR_PATCH = { size: 1600, segments: 200, snap: 240, recentre: 200 } as const;
+/**
+ * The coarse patch (120 m cells) out to where the day haze hides land
+ * (FogExp2 0.00013 lets through under 2 % at 15.4 km), always centred on
+ * the near patch and sunk 6 m inside `holeHalf` of its centre, so the near
+ * patch covers that hole and nothing coarse shows through the detail.
+ */
+export const FAR_PATCH = { size: 31200, segments: 260, holeHalf: 760 } as const;
+
+/** The centre the near patch should move to with the boat at (north, east), or null to stay. */
+export function nearCentreFor(centre: readonly [number, number] | null, north: number, east: number): [number, number] | null {
+  if (centre && Math.abs(north - centre[0]) <= NEAR_PATCH.recentre && Math.abs(east - centre[1]) <= NEAR_PATCH.recentre) return null;
+  const snap = NEAR_PATCH.snap;
+  return [Math.round(north / snap) * snap, Math.round(east / snap) * snap];
+}
+
 interface Patch {
   mesh: THREE.Mesh;
   geo: THREE.PlaneGeometry;
   size: number;
   segments: number;
-  cell: number;
   /** Drop applied to vertices inside the near patch (far patch only). */
   holeHalf: number;
   /** Centre of the data shown now, and of a build in progress. */
   centre: [number, number] | null;
   pending: [number, number] | null;
-  recentre: number;
 }
 
-function makePatch(size: number, segments: number, holeHalf: number, recentre: number, mat: THREE.Material): Patch {
+function makePatch(size: number, segments: number, holeHalf: number, mat: THREE.Material): Patch {
   const geo = new THREE.PlaneGeometry(size, size, segments, segments);
   geo.rotateX(-Math.PI / 2);
   geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(geo.attributes.position!.count * 3), 3));
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
-  return { mesh, geo, size, segments, cell: size / segments, holeHalf, centre: null, pending: null, recentre };
+  return { mesh, geo, size, segments, holeHalf, centre: null, pending: null };
 }
 
 export interface TerrainView {
@@ -127,8 +146,8 @@ function createScatter(scene: THREE.Scene) {
 
 export function createTerrain(scene: THREE.Scene): TerrainView {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, metalness: 0 });
-  const near = makePatch(1600, 200, 0, 250, mat); // 8 m cells
-  const far = makePatch(24000, 200, 760, 1200, mat); // 120 m cells out to where the day haze hides land, sunk under the near patch
+  const near = makePatch(NEAR_PATCH.size, NEAR_PATCH.segments, 0, mat);
+  const far = makePatch(FAR_PATCH.size, FAR_PATCH.segments, FAR_PATCH.holeHalf, mat);
   scene.add(near.mesh, far.mesh);
   const scattered = createScatter(scene);
 
@@ -158,12 +177,28 @@ export function createTerrain(scene: THREE.Scene): TerrainView {
     if (p === near) scattered.apply(d, centre, AREAS[area].terrain.kind);
   };
 
+  const same = (a: readonly [number, number] | null, b: readonly [number, number]) => !!a && a[0] === b[0] && a[1] === b[1];
+  /** A near patch that waits for the far patch with the same centre, so the far hole moves with it. */
+  let heldNear: { data: PatchData; centre: [number, number] } | null = null;
+  const finish = (p: Patch, d: PatchData, centre: [number, number]) => {
+    if (same(p.pending, centre)) p.pending = null;
+    apply(p, d, centre);
+  };
+
   worker?.addEventListener('message', (ev: MessageEvent<PatchData & { id: number }>) => {
     const job = jobs.get(ev.data.id);
     jobs.delete(ev.data.id);
     if (!job || job.area !== area) return; // stale: another area since
-    if (job.patch.pending && job.patch.pending[0] === job.centre[0] && job.patch.pending[1] === job.centre[1]) job.patch.pending = null;
-    apply(job.patch, ev.data, job.centre);
+    if (job.patch === near && same(far.pending, job.centre)) {
+      heldNear = { data: ev.data, centre: job.centre }; // near.pending stays set until it is shown
+      return;
+    }
+    finish(job.patch, ev.data, job.centre);
+    if (job.patch === far && heldNear && same(heldNear.centre, job.centre)) {
+      const h = heldNear;
+      heldNear = null;
+      finish(near, h.data, h.centre);
+    }
   });
 
   const build = (p: Patch, cn: number, ce: number, now: boolean) => {
@@ -179,15 +214,6 @@ export function createTerrain(scene: THREE.Scene): TerrainView {
     worker.postMessage({ ...req, id, area } satisfies WorkerRequest);
   };
 
-  const maybeRebuild = (p: Patch, n: number, e: number) => {
-    // Snap to whole cells (of the coarser grid) so vertices do not swim.
-    const snap = p.cell * 2;
-    const cn = Math.round(n / snap) * snap;
-    const ce = Math.round(e / snap) * snap;
-    if (!p.centre) build(p, cn, ce, true);
-    else if (Math.abs(cn - p.centre[0]) > p.recentre || Math.abs(ce - p.centre[1]) > p.recentre) build(p, cn, ce, false);
-  };
-
   return {
     setArea(a) {
       if (a === area && near.centre) return;
@@ -195,17 +221,19 @@ export function createTerrain(scene: THREE.Scene): TerrainView {
       height = heightFunction(AREAS[a].terrain);
       near.centre = far.centre = null;
       near.pending = far.pending = null;
+      heldNear = null;
       scattered.clear();
     },
     setNight(on) {
       scattered.setNight(on);
     },
     update(n, e) {
-      maybeRebuild(near, n, e);
-      // The far patch follows the near patch (its hole must stay under it).
-      const c = near.centre!;
-      if (!far.centre) build(far, c[0], c[1], true);
-      else if (Math.abs(c[0] - far.centre[0]) > far.recentre || Math.abs(c[1] - far.centre[1]) > far.recentre) build(far, c[0], c[1], false);
+      const c = nearCentreFor(near.centre, n, e);
+      if (c) build(near, c[0], c[1], !near.centre);
+      // The far patch goes wherever the near patch goes, so its hole stays under it.
+      const target = near.pending ?? near.centre!;
+      const at = far.pending ?? far.centre;
+      if (!at || at[0] !== target[0] || at[1] !== target[1]) build(far, target[0], target[1], !far.centre);
     },
   };
 }

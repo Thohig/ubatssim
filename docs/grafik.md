@@ -33,7 +33,7 @@ Fysiken räknar i NED (norr, öster, nedåt) och FRD i kroppen. Three.js har Y u
 
 - **Två rutnät:**
   - ett detaljerat på 1,6 km med 8 m rutor runt ubåten
-  - ett grövre på 24 km med 120 m rutor ut till där diset döljer land, sänkt under det detaljerade där de överlappar.
+  - ett grövre på 31,2 km med 120 m rutor ut till där diset döljer land (minst 15,4 km från ubåten), alltid med samma mitt som det detaljerade och sänkt 6 m under det där de överlappar.
 - **Höjd:** höjden kommer från samma höjdfunktion som fysiken använder, för det aktuella havsområdet (`heightFunction`). Det man ser är det man kan gå på grund mot.
 - **Färg** efter höjd, lutning och terrängens sort (`colourFor`):
   - under vattnet efter bottentypen i fysiken (`sim/seabed.ts`): sand och grus på grunt vatten och på sockeln, silt och dy på djupet, berg där det är brant
@@ -41,7 +41,7 @@ Fysiken räknar i NED (norr, öster, nedåt) och FRD i kroppen. Three.js har Y u
   - i skärgårdarna rosagrå granit med fläckar av ljung och tallskog
   - på norska kusten (fjorden, Eggakanten) gräs, björk och tall upp till trädgränsen (~180 m), kalt berg ovanför och snö över ~260 m.
 - **Träd och hus** placeras i samma Web Worker ur det detaljerade rutnätets höjder (`scatter` i `terrainBuild.ts`): träd var tredje ruta där skogen växer (`forestAt`, samma regel som färgen), hus var femte ruta på flack mark nära vattnet i byar (brus), sjöbodar vid vattnet. Platserna följer världens rutnät med en hashfunktion, så att de står kvar när rutnätet flyttas. De ritas som `InstancedMesh` (kägla för träden; stomme, tak och fönster för husen). Fönstren lyser i skymning och natt.
-- **Flytt:** rutnäten flyttas i hela rutor och byggs om först när ubåten har rört sig en bit (250 m respektive 1 200 m), så att ytan inte "simmar".
+- **Flytt:** det detaljerade rutnätet flyttas när ubåten är mer än 200 m från dess mitt, till närmaste 240 m (hela rutor i båda rutnäten, så att ytan inte "simmar"), och det grövre byggs om med samma mitt varje gång. Det nya detaljerade visas först när det grövre med samma mitt är klart, så att dess sänkta del alltid ligger under det.
 - **Bakgrundstråd:** höjder, normaler och färger byggs i en Web Worker (`terrainWorker.ts`, koden i `terrainBuild.ts`), så att ombyggnaden inte ger ett ryck. Den gamla terrängen visas tills den nya är klar. Det första rutnätet i ett område byggs direkt.
 
 ## Vatten, ljus och väder (`environment.ts`)
@@ -49,6 +49,7 @@ Fysiken räknar i NED (norr, öster, nedåt) och FRD i kroppen. Three.js har Y u
 - **Vattenytan:**
   - Ett vågnät på 560 m (160 × 160 rutor) följer kameran. Grafikkortet förskjuter det i en vertexshader med samma vågsumma som fysiken (`src/render/waveShader.ts`, `src/sim/waves.ts`) och räknar normalerna från vågornas lutning. Fasen vid nätets mitt räknas i dubbel precision varje bild, så att 32-bitarsprecisionen räcker även långt bort. Vågorna tonar ut mot nätets kant.
   - Utanför nätet når en plan ram (40 km) ut till horisonten.
+  - Det som flyter (fartyg, valar, måsar, partiklar) följer den ritade ytan (`drawnElevation` i waveShader.ts): vågorna tonas ut mot nätets kant som i shadern och är plana utanför. Ett fartyg som sjunker sätter sig på aktern runt sin egen tväraxel (`shipAttitude` i vessels.ts).
   - Ytan är halvgenomskinlig och syns både ovanifrån och underifrån.
 - **Under vattnet:**
   - **Ljusstrålar** på dagen: 22 långa plan som hänger från ytan runt kameran, med en textur som är ljus upptill och tonar nedåt, additivt blandade, vända mot kameran och svajande. De syns bara med kameran under ytan och tonas ut mot 70 m djup, svagare i grumligt vatten (Östersjön). Inställningen "Ljusstrålar under ytan".
