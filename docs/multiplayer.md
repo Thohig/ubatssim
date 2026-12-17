@@ -4,7 +4,7 @@ Spelet blir **en gemensam spelvärld** på servern. Högst fyra spelare har var 
 havsområde, med samma fartyg, djur, ljus och väder. De hör och ser varandra under vattnet, och ubåtarna kan
 kollidera. Spelet är fredligt: inga vapen, korvetter eller hotnivåer.
 
-Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 är klara: flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, servern med protokollet, och sidan som spelar genom servern. B5, utläggningen: servern är klar (vägen i Caddy, trafikvakten och tjänsten, 2026-12-16), och kvar är hemligheterna på GitHub och en push. Stegen B1–B5 står sist.
+Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 är klara: flera ubåtar i en värld som hör, ser och kan kollidera med varandra, omröstningen, servern med protokollet, och sidan som spelar genom servern. B5, utläggningen: servern är klar (vägen i Caddy, trafikvakten och tjänsten, 2026-12-16), och kvar är hemligheterna på GitHub och en push. Stegen B1–B5 står sist. Därefter ett förslag på [delad skärm](#delad-skärm-förslag-december-2026) med två iPhones som handkontroller.
 
 ## Besluten (december 2026)
 
@@ -344,3 +344,109 @@ Faller determinismtestet, har fysiken med en ubåt ändrats, och då körs `test
 Klart när fyra spelare i olika webbläsare är i samma värld via `/ubatssim` på den gemensamma servern, hör och ser
 varandra och kan rösta om miljön, de andra spelen inte märker det, den lokala räkningen har samma
 determinismreferens och alla tester går igenom.
+
+## Delad skärm (förslag, december 2026)
+
+Två spelare vid samma stora skärm (dator eller tv) styr var sin ubåt med var sin iPhone. Skärmen visar båda
+ubåtarna sida vid sida, och en gemensam bild när de är nära varandra. Inget av det rör simuleringen:
+determinismtestet står still.
+
+### För spelarna
+
+1. På datorn väljer man **Delad skärm** i menyn. Skärmen visar en kod och en QR-kod.
+2. Varje spelare skannar QR-koden med sin iPhone (`…/ubatssim/?skarm=K7QM`). Telefonen går till sjöss som vanligt
+   och kopplar sedan sin ubåt till skärmen.
+3. Skärmen delas lodrätt i två halvor, en per ubåt. Varje halva har en tunn rad med namn, djup, kurs, fart och
+   planraden, och de två senaste loggraderna.
+4. Telefonen blir ett **kontrollbord**: skärmkontrollerna, instrumentpanelen, loggen, sjökortet och sonaren, men
+   ingen 3D-vy. Sjökortet och sonaren stannar på telefonen, så att de inte avslöjar något för den andra spelaren,
+   och batteriet räcker längre.
+5. Vyknapparna på telefonen (Vy, Per, manöverrummet) byter vy i spelarens halva av den stora skärmen.
+
+Det mesta finns redan: servern tar två ubåtar från samma adress (`boatsPerIp`), och `startPoint` lägger den andra
+ubåten nära den första.
+
+### Protokollet och servern
+
+- Nya meddelanden, kontrollerade i `parseClientMessage`:
+  - `{ type: 'screen' }`: en skärm ansluter utan ubåt och får `{ type: 'screenCode', code }`.
+  - `{ type: 'pair', code }`: telefonen kopplar sin ubåt till skärmen efter `joined`. En skärm tar högst två ubåtar.
+  - `{ type: 'view', view }`: vyn skickas vidare till skärmen. Det är ingen `Order`: vyn tillhör spelaren, inte
+    simuleringen.
+  - Till skärmen: `snap` och `log` märkta med ubåtens plats (0 eller 1).
+- `WorldHost` håller skärmarna (koden → förbindelsen och ubåtarna) och skickar vid varje ögonblicksbild också
+  `snapshotFor(ubåt)` till skärmen: två strömmar i 10 Hz, ungefär dubbla trafiken mot en spelare.
+- **Skärmen ser bara det spelarna ser:** exakt samma `snapshotFor` som telefonerna, ingen nyckel, inga order.
+- **Koden** gäller i 2 minuter, `pair` räknas mot gränserna per IP, och telefonen måste ha samma adress som skärmen
+  (samma wifi, IPv6 samma /64). Att gissa koder blir meningslöst; en telefon på mobilnätet får gå över till wifi.
+- Skärmen är ingen spelare: den räknas inte i hälsans `"rum"`, i `maxPlayers` eller av botarna.
+
+### Sidan
+
+- **Skärmen:** `RemoteScreen` bredvid `RemoteGame`, med två `RemoteSession` (`mirror.ts` oförändrad). `GameFlow`
+  får läget `screen`, där väntan på telefonerna visar koden och QR-koden (ett litet beroende eller en egen enkel
+  kodare).
+- **Ritningen:** två scener på var sin canvas (`createScene` utgår redan från en behållare), så att terrängen,
+  vattnet och effekterna följer var sin ubåt också långt isär. Det kostar dubbla buffertar och två terrängworkers;
+  mät med `?perf` mot `docs/prestanda.md`. En renderare med `setScissor` och delad terräng kan komma senare, men
+  terrängens rutnät, havsytans ram och effekterna utgår i dag från en ubåt. `setSafeArea` och manöverrummets
+  synvinkel räknas för halva bredden.
+- **Telefonen:** `body.controller` döljer `#scene` och slutar rita. Gränssnittet läser redan bara `BoatView`.
+  Talsyntesen och loggens ljud spelas i telefonen, så att varje spelare hör sin egen besättning.
+- **Ljudet på skärmen:** båda ubåtarnas omgivningsljud, `soundLevels()` en gång per ubåt, panorerade åt vänster och
+  höger.
+
+### Gemensam kamera
+
+När båda ubåtarna syns från samma kamera slås halvorna ihop till en bild.
+
+- **När:** båda spelarna har yttervyn (periskopet och manöverrummet är personliga; byter en dit delas skärmen
+  igen), och en kamera kan visa båda tydligt, beroende på mediet där kameran står:
+  - **I luften** inom ungefär 400 m. Längre bort blir ubåtarna för små, fast diset släpper igenom dem.
+  - **Under vattnet** ur samma vattendimma som scenen ritar med (`fog.density` i `environment.ts`, ~0,008–0,02, alltså
+    några tiotal till drygt hundra meter): gränsen där dimman släpper igenom ungefär halva kontrasten. Halvorna
+    slås ihop tidigare i klart dagsvatten än på natten och i dimma, som spelarna själva skulle se det.
+  - **En i ytläge och en neddykt:** kameran står vid mittpunkten, och syns inte båda därifrån förblir skärmen delad.
+- **Hysteres:** ihop under 80 % av gränsen, isär över 100 %, och varje läge minst 3 s, så att skärmen inte fladdrar
+  när ubåtarna går parallellt vid gränsen.
+- **Kameran:** siktar på mittpunkten, tvärs över linjen mellan ubåtarna, på den sida där spelare 1 hamnar till
+  vänster och spelare 2 till höger, som i den delade skärmen. Avståndet är (halva avståndet mellan dem + en halv
+  ubåtslängd) / tan(halva den vågräta synvinkeln) med marginal, aldrig närmare än yttervyns vanliga avstånd. Läget
+  och riktningen dämpas över ungefär 1 s, och riktningen vänder inte tvärt när ubåtarna byter plats. Kameran sköts
+  automatiskt och går inte att vrida.
+- **Övergången:** ihop glider båda halvornas kameror först till den gemensamma kamerans läge; när de står likadant
+  glider mittlinjen ut och scen 2 slutar rita. Isär sker samma sak baklänges: scen 2 börjar från den gemensamma
+  kamerans läge, mittlinjen glider in och kamerorna går tillbaka bakom var sin ubåt.
+- **Ritningen:** ihopslaget ritas bara scen 1. Den andra ubåten ritas av `OtherSubsView` genom `RenderState.others`,
+  med läget ur skärmens egen `RemoteSession` för ubåt 2, inte ur ubåt 1:s ögonblicksbild: den är interpolerad
+  likadant och finns kvar också när servern inte skickar med den andra ubåten (mer än 300 m bort under vattnet).
+  Terrängen och vattnet följer mittpunkten (`env.update`), som gränsen på några hundra meter gott täcker. Scen 2
+  pausas men behåller sin terräng, så att uppdelningen går fort; under tiden ritas en scen per bild.
+- **Gränssnittet och ljudet:** båda HUD-raderna står kvar i vänster och höger hörn. Varje ubåt får en liten etikett
+  med namnet i sin HUD-rads färg (till exempel orange och turkos). Loggraderna står kvar under sin HUD. Ljudet
+  panoreras efter var ubåten står i bilden i stället för efter halvan.
+- **Beslutet och kameran** är en ren funktion, ungefär `shareCamera(a, b, medium, fov, aspect, prev)`, som ger läget
+  (`split`, `merging`, `merged`, `splitting`) och kamerans läge och riktning. Den testas utan grafik: gränsen i luft
+  och vatten och att den följer dimman, hysteresen och minsta tiden, att båda ryms i bilden, att spelare 1 alltid
+  står till vänster, och att en spelare i periskopet delar skärmen.
+
+### Stegen
+
+1. Protokollet, servern och kopplingen. Tester i `tests/server.test.ts`: koden, samma IP, högst två ubåtar, att
+   koden går ut och att skärmen får exakt `snapshotFor`.
+2. `RemoteScreen`, testad med en fejkad WebSocket som `RemoteGame`.
+3. Två scener på skärmen och HUD-raden i varje halva.
+   - 3b. Den gemensamma kameran (`shareCamera` och övergången).
+4. Kontrollbordet på telefonen och vyn som skickas vidare.
+5. Ljudet på skärmen.
+6. e2e med en skärmsida och två telefonsidor (mobilstorlek): båda ubåtarna syns och styrs, och bilden slås ihop när
+   de är nära.
+
+Efter varje steg körs som i fas B lint, bygget, `npm test` och determinismtestet; serverns tester i steg 1, e2e i
+steg 6.
+
+### Öppna frågor
+
+- **Två spelare vid ett tangentbord**, utan telefoner, vore ett enklare första steg (ingen koppling), men
+  skärmkontrollerna är byggda för en spelare, så gränssnittsarbetet blir större än det ser ut.
+- **Fyra rutor** upp till `maxPlayers` går med samma protokoll, men inte med en scen per ruta.
