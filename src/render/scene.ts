@@ -438,7 +438,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       // Effects run on simulation time: they stand still while the game is paused.
       effects.update(state.effects ?? null, lastEffectsT === null ? 0 : state.t - lastEffectsT, (x, z) => env.surfaceAt(x, z));
       lastEffectsT = state.t;
-      vesselView.update(state.vessels, (x, z) => env.surfaceAt(x, z));
+      vesselView.update(state.vessels, (x, z) => env.surfaceAt(x, z), camera.position.y < env.surfaceAt(camera.position.x, camera.position.z));
       // The periscope head or the bridge above the water startles the gulls.
       const showing = state.periscope > 0.9 && state.position[2] < 20 ? ([state.position[0], state.position[1]] as [number, number]) : null;
       lifeView.update(

@@ -63,8 +63,11 @@ export class VesselView {
     this.lightsOn = on;
   }
 
-  /** `heave` gives the water surface elevation at a Three.js (x, z) point. */
-  update(states: readonly VesselState[], heave: (x: number, z: number) => number): void {
+  /**
+   * `heave` gives the water surface elevation at a Three.js (x, z) point. Under the water the lights are not
+   * seen: they are drawn without fog and at a fixed size, and shone through any depth and distance.
+   */
+  update(states: readonly VesselState[], heave: (x: number, z: number) => number, underwater: boolean): void {
     states.forEach((st, i) => {
       const s = this.ships[i];
       if (!s) return;
@@ -73,7 +76,7 @@ export class VesselView {
       s.root.visible = st.sunk < 1;
       if (st.sunk > 0) s.root.position.y -= st.sunk * st.sunk * 40;
       shipAttitude(s.root, st.heading, st.sunk, (s.root.userData.heel as number | undefined) ?? 0);
-      for (const l of s.lights) l.visible = this.lightsOn;
+      for (const l of s.lights) l.visible = this.lightsOn && !underwater;
     });
   }
 
