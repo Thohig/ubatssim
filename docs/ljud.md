@@ -87,6 +87,7 @@ Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden 
 - **Inställningar:** volym, maskiner och larm, hav, vind och måsar, och uppläsning av order. Ljudet är på från början med volymen 60 %, och rösten är avstängd. M stänger av och sätter på ljudet under spelet.
 - **Start:** webbläsare startar ljud först efter ett tryck eller en tangent. Ljudkontexten skapas därför vid första tryck.
 - **Paus:** ljudet går bara när spelet pågår. I menyer, paus och dold flik är det tyst, och demon bakom menyn är tyst.
+- **Delad skärm:** skärmen har en `AudioDirector` per ubåt med omgivningen (ingen röst), panorerad åt sitt håll (`AudioEngine.setPan`, en `StereoPannerNode` efter huvudvolymen), i den gemensamma bilden efter var ubåten står. Telefonen som är kontrollbord spelar rösten och larmen men inte havet.
 - **Determinism:** ljudet får använda slump, till exempel för knakningar och måsar, eftersom det inte påverkar simuleringen.
 
 ## Musiken på startsidan

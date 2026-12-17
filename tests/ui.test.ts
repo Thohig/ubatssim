@@ -44,6 +44,7 @@ const state = (over: Partial<MenuState> = {}): MenuState => ({
   area: 'westCoast',
   conditions: 'day',
   sea: 'calm',
+  screen: { code: null, paired: false },
   ...over,
 });
 
@@ -181,7 +182,7 @@ describe('menu screens', () => {
         expertChange: (on) => calls.push(`expert ${on}`),
         introDone: () => calls.push('intro'),
         reload: () => calls.push('reload'),
-        graphicsOk: () => calls.push('graphicsOk'),
+        graphicsOk: () => calls.push('graphicsOk'), sharedScreen: () => {}, unpair: () => {},
       },
       { ...DEFAULT_SETTINGS },
     );
@@ -286,7 +287,7 @@ describe('error and lost graphics', () => {
     expertChange: () => {},
     introDone: () => {},
     reload: () => calls.push('reload'),
-    graphicsOk: () => calls.push('graphicsOk'),
+    graphicsOk: () => calls.push('graphicsOk'), sharedScreen: () => {}, unpair: () => {},
   });
 
   it('the error screen shows the report as text and offers a new start', () => {

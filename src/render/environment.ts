@@ -85,6 +85,20 @@ export const RAY_FADE_DEPTH = 70;
 /** Light under water falls off with this depth scale [m]: the colour turns to the deep colour (1 − e^(−depth/scale)). */
 const LIGHT_DEPTH = 90;
 
+/** The fog's density under the water (FogExp2), from the light, the area's water and the depth below the surface [m]. */
+function waterFogDensity(waterFog: number, areaFog: number, depth: number): number {
+  const k = 1 - Math.exp(-depth / LIGHT_DEPTH);
+  return Math.max(0.002, 0.006 + waterFog + areaFog + 0.012 * k);
+}
+
+/**
+ * How far under the water the fog lets half the contrast through [m], from a camera at `depth`: FogExp2 lets
+ * exp(−(ρd)²) through, a half at d = √(ln 2)/ρ. The shared screen's common camera goes by it (shareCamera.ts).
+ */
+export function underwaterSight(conditions: ConditionsId, area: AreaId, depth: number): number {
+  return Math.sqrt(Math.LN2) / waterFogDensity(PALETTES[conditions].waterFog, WATER_LOOK[area].fog, Math.max(0, depth));
+}
+
 export interface SeaEnvironment {
   update(subNed: [number, number, number], camera: THREE.Camera, t: number): void;
   setParticles(on: boolean): void;
@@ -476,7 +490,7 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
         const k = 1 - Math.exp(-depth / LIGHT_DEPTH);
         bg.copy(surfaceColor).lerp(deepColor, k);
         fog.color.copy(bg);
-        fog.density = Math.max(0.002, 0.006 + palette.waterFog + areaFog + 0.012 * k);
+        fog.density = waterFogDensity(palette.waterFog, areaFog, depth);
       }
     },
   };

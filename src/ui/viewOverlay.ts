@@ -76,14 +76,17 @@ const label = (deg: number) => {
 /** Signed difference a − b in degrees, in (−180, 180]. */
 const diff = (a: number, b: number) => ((((a - b) % 360) + 540) % 360) - 180;
 
-export function createViewOverlay(canvas: HTMLCanvasElement): (s: OverlayState | null) => void {
+export function createViewOverlay(
+  canvas: HTMLCanvasElement,
+  /** The overlay's size in CSS pixels: the window, or a half of the shared screen. */
+  measure: () => { w: number; h: number } = () => ({ w: window.innerWidth, h: window.innerHeight }),
+): (s: OverlayState | null) => void {
   const ctx = canvas.getContext('2d')!;
   let w = 0;
   let h = 0;
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio, 2);
-    w = window.innerWidth;
-    h = window.innerHeight;
+    ({ w, h } = measure());
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

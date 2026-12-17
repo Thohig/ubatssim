@@ -41,6 +41,9 @@ const SMOOTH = 0.15;
 export class AudioEngine {
   private ctx: AudioContext | null = null;
   private master!: GainNode;
+  /** Left and right: the shared screen puts each boat's sound on its side (0 in the middle, the default). */
+  private panner: StereoPannerNode | null = null;
+  private pan = 0;
   /** The game's own sound (silent on the start page). */
   private game!: GainNode;
   /** The start page's music; runs its score even before sound is allowed. */
@@ -92,6 +95,12 @@ export class AudioEngine {
   setRunning(on: boolean): void {
     this.running = on;
     this.applyState();
+  }
+
+  /** Where the sound comes from, −1 left to 1 right (the shared screen's halves; smoothed). */
+  setPan(p: number): void {
+    this.pan = Math.max(-1, Math.min(1, p));
+    if (this.ctx && this.panner) this.panner.pan.setTargetAtTime(this.pan, this.ctx.currentTime, 0.2);
   }
 
   /** The start page (or the introduction) shows: its music plays. */
@@ -268,7 +277,12 @@ export class AudioEngine {
     ctx.addEventListener('statechange', show);
     show();
     this.master = ctx.createGain();
-    this.master.connect(ctx.destination);
+    if (typeof ctx.createStereoPanner === 'function') {
+      this.panner = ctx.createStereoPanner();
+      this.panner.pan.value = this.pan;
+      this.master.connect(this.panner);
+      this.panner.connect(ctx.destination);
+    } else this.master.connect(ctx.destination);
     this.game = ctx.createGain();
     this.game.gain.value = this.running ? 1 : 0;
     this.game.connect(this.master);

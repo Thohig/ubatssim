@@ -27,6 +27,10 @@ export interface Limits {
   maxConnections: number;
   /** A connection that has not said `hello` within this many ms is closed. */
   handshakeMs: number;
+  /** Tries to pair a phone with a shared screen per IP and minute (guessing codes gets nowhere). */
+  pairsPerMin: number;
+  /** Shared screens at once per IP. */
+  screensPerIp: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -38,6 +42,8 @@ export const DEFAULT_LIMITS: Limits = {
   proposalsPerHour: 20,
   maxConnections: 200,
   handshakeMs: 10_000,
+  pairsPerMin: 10,
+  screensPerIp: 2,
 };
 
 export interface ServerConfig {
@@ -76,6 +82,8 @@ export const BOATS_PER_IP = 'Högst två ubåtar från samma adress.';
 export const PROPOSALS_PER_IP = 'För många förslag från samma adress. Försök igen senare.';
 export const BAD_MESSAGE = 'Meddelandet förstods inte.';
 export const SLOW_DOWN = 'För många meddelanden.';
+export const PAIRS_PER_IP = 'För många försök att koppla till en skärm. Vänta en minut.';
+export const SCREENS_PER_IP = 'Högst två delade skärmar från samma adress.';
 
 /** Counts events per key within a window. */
 function limiter(windowMs: number, now: () => number) {
@@ -133,6 +141,9 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
   const allowed = (origin: string | undefined) => !!origin && config.origins.includes(origin);
   const connects = limiter(60_000, now);
   const proposals = limiter(3_600_000, now);
+  const pairs = limiter(60_000, now);
+  /** Shared screens per IP. */
+  const screens = new Map<string, number>();
   /** Connections per IP, and which IP each visitor came from (only in memory). */
   const conns = new Map<string, number>();
   const visitorIp = new Map<string, string>();
@@ -175,6 +186,8 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     sockets.add(ws);
     conns.set(ip, (conns.get(ip) ?? 0) + 1);
     let visitor: string | null = null;
+    /** The connection is a shared screen (it sends nothing after its first message). */
+    let screen: string | null = null;
     /** Another connection came with this one's key and took over the visitor. */
     let superseded = false;
     let alive = true;
@@ -206,6 +219,16 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       if (isBinary) return fail(BAD_MESSAGE);
       const msg = parseClientMessage(data.toString());
       if (!msg) return send({ type: 'error', text: BAD_MESSAGE });
+      if (screen !== null) return fail(BAD_MESSAGE);
+      if (visitor === null && msg.type === 'screen') {
+        if ((screens.get(ip) ?? 0) >= limits.screensPerIp) return fail(SCREENS_PER_IP);
+        const r = host.openScreen(msg.version, ip, send);
+        if (!r.ok) return fail(r.text);
+        screen = r.screen;
+        screens.set(ip, (screens.get(ip) ?? 0) + 1);
+        clearTimeout(handshake);
+        return;
+      }
       if (visitor === null) {
         if (msg.type !== 'hello') return fail(BAD_MESSAGE);
         const r = host.hello(msg.version, msg.key, send, () => {
@@ -223,6 +246,11 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
         if (boats >= limits.boatsPerIp) return send({ type: 'error', text: BOATS_PER_IP });
       }
       if (msg.type === 'propose' && !proposals.hit(ip, limits.proposalsPerHour)) return send({ type: 'error', text: PROPOSALS_PER_IP });
+      if (msg.type === 'pair') {
+        if (!pairs.hit(ip, limits.pairsPerMin)) return send({ type: 'error', text: PAIRS_PER_IP });
+        host.pair(visitor, msg.code, ip);
+        return;
+      }
       host.receive(visitor, msg);
     });
 
@@ -232,6 +260,12 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       const n = (conns.get(ip) ?? 1) - 1;
       if (n > 0) conns.set(ip, n);
       else conns.delete(ip);
+      if (screen !== null) {
+        host.closeScreen(screen);
+        const k = (screens.get(ip) ?? 1) - 1;
+        if (k > 0) screens.set(ip, k);
+        else screens.delete(ip);
+      }
       if (visitor !== null && !superseded) {
         host.drop(visitor, send);
         if (!host.known(visitor)) visitorIp.delete(visitor);
@@ -256,6 +290,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     }
     connects.prune();
     proposals.prune();
+    pairs.prune();
   }, config.pingMs ?? 30_000);
 
   return new Promise((resolve) => {

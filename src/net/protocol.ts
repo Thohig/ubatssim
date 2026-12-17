@@ -38,7 +38,40 @@ export type ClientMessage =
   /** Expert mode on or off (the player's setting; off, the crew takes the manoeuvre back). */
   | { type: 'expert'; on: boolean }
   /** Out of the world (the boat goes with the player). */
-  | { type: 'leave' };
+  | { type: 'leave' }
+  /** A shared screen's first message, instead of `hello`: it gets a code and shows up to two boats. */
+  | { type: 'screen'; version: number }
+  /** The player's boat to the shared screen with this code (same address as the screen). */
+  | { type: 'pair'; code: string }
+  /** The player's boat off the shared screen. */
+  | { type: 'unpair' }
+  /** The player's view, shown in the player's half of the shared screen. */
+  | { type: 'view'; view: ViewInfo };
+
+/** The views (`ViewMode` in src/ui/views.ts). */
+export const VIEW_MODES = ['external', 'bridge', 'periscope', 'control', 'cutaway'] as const;
+export type ViewModeId = (typeof VIEW_MODES)[number];
+
+/** What a phone tells its shared screen about the view: player state, not the simulation's (`ViewState`). */
+export interface ViewInfo {
+  mode: ViewModeId;
+  bridgeYaw: number;
+  bridgePitch: number;
+  periscopeBearing: number;
+  /** The periscope's magnification (0 or 1). */
+  zoom: number;
+  station: number;
+  controlYaw: number;
+  controlPitch: number;
+  cutPlan: 'side' | 'top';
+  cutYaw: number;
+  cutPitch: number;
+  cutZoom: number;
+  cutPan: number;
+}
+
+/** The two places of a shared screen. */
+export type Slot = 0 | 1;
 
 // ------------------------------------------------------------ the server to the client
 
@@ -118,6 +151,8 @@ export interface OwnBoat {
 /** Ten times a second. */
 export interface Snapshot {
   type: 'snap';
+  /** To a shared screen: whose boat (its place on the screen). */
+  slot?: Slot;
   /** World time [s]. */
   t: number;
   conditions: ConditionsId;
@@ -135,14 +170,24 @@ export type ServerMessage =
   | { type: 'joined'; name: string }
   | Snapshot
   /** New log lines for this player; an order's acknowledgement carries its `seq`. */
-  | { type: 'log'; entries: (LogEntry & { seq?: number })[] }
+  | { type: 'log'; entries: (LogEntry & { seq?: number })[]; slot?: Slot }
   /** The vote standing, or null when there is none. */
   | { type: 'vote'; vote: (Omit<Vote, 'by' | 'yes' | 'no'> & { by: string; yes: number; no: number; youAnswered: boolean }) | null }
   /** The boat was lost; the player may join again with a new one. */
   | { type: 'lost'; text: string }
   /** The world has its four players. */
   | { type: 'full' }
-  | { type: 'error'; text: string };
+  | { type: 'error'; text: string }
+  /** To a shared screen: its code for the phones, valid `expiresIn` s. */
+  | { type: 'screenCode'; code: string; expiresIn: number }
+  /** To a shared screen: a place got a player (`name`), lost it (null), or the player's boat came or went (`boat`). */
+  | { type: 'screenBoat'; slot: Slot; name: string | null; boat: boolean }
+  /** To a shared screen: a player's view. */
+  | { type: 'view'; slot: Slot; view: ViewInfo }
+  /** To a phone: its boat is on the shared screen. */
+  | { type: 'paired'; slot: Slot }
+  /** To a phone: its boat is no longer on a shared screen (the screen went, or the phone asked). */
+  | { type: 'unpaired' };
 
 // ------------------------------------------------------------ checking what comes in
 
@@ -221,6 +266,29 @@ export function parseEnvironment(x: unknown): Environment | null {
   return { area: area as AreaId, sea: sea as SeaStateId, conditions: conditions as ConditionsId };
 }
 
+const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 'station', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch', 'cutZoom', 'cutPan'] as const;
+
+/** A view from outside, or null: exactly the fields of `ViewInfo`, the numbers finite. */
+export function parseView(x: unknown): ViewInfo | null {
+  if (!isObject(x) || Object.keys(x).length !== VIEW_NUMBERS.length + 2) return null;
+  if (typeof x.mode !== 'string' || !(VIEW_MODES as readonly string[]).includes(x.mode)) return null;
+  if (x.cutPlan !== 'side' && x.cutPlan !== 'top') return null;
+  for (const k of VIEW_NUMBERS) if (!fieldOk('number', x[k])) return null;
+  return x as unknown as ViewInfo;
+}
+
+/** A shared screen's code: four letters and digits that are not easily mistaken for one another. */
+export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+export const CODE_LENGTH = 4;
+const CODE_RE = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`);
+
+/** A code as a person typed or scanned it (any case, spaces round it), or null. */
+export function parseCode(x: unknown): string | null {
+  if (typeof x !== 'string') return null;
+  const c = x.trim().toUpperCase();
+  return CODE_RE.test(c) ? c : null;
+}
+
 /** A message from a client, checked, or null (the server answers with an error). */
 export function parseClientMessage(text: string): ClientMessage | null {
   let x: unknown;
@@ -238,7 +306,18 @@ export function parseClientMessage(text: string): ClientMessage | null {
       return keys <= 3 ? { type: 'hello', version: x.version, ...(typeof x.key === 'string' ? { key: x.key } : {}) } : null;
     case 'join':
     case 'leave':
+    case 'unpair':
       return keys === 1 ? { type: x.type } : null;
+    case 'screen':
+      return keys === 2 && typeof x.version === 'number' && Number.isInteger(x.version) ? { type: 'screen', version: x.version } : null;
+    case 'pair': {
+      const code = keys === 2 ? parseCode(x.code) : null;
+      return code ? { type: 'pair', code } : null;
+    }
+    case 'view': {
+      const view = keys === 2 ? parseView(x.view) : null;
+      return view ? { type: 'view', view } : null;
+    }
     case 'order': {
       if (keys !== 3 || typeof x.seq !== 'number' || !Number.isSafeInteger(x.seq) || x.seq < 0) return null;
       const order = parseOrder(x.order);

@@ -16,6 +16,11 @@ export function nedToThree(p: Vec3, out = new THREE.Vector3()): THREE.Vector3 {
   return out.set(p[1], -p[2], -p[0]);
 }
 
+/** Three.js world coordinates → NED (the inverse of `nedToThree`). */
+export function threeToNed(v: THREE.Vector3): [number, number, number] {
+  return [-v.z, v.x, -v.y];
+}
+
 /** Body-frame (FRD) point → model-local Three coordinates. */
 export function bodyToLocal(p: Vec3, out = new THREE.Vector3()): THREE.Vector3 {
   return out.set(p[1], -p[2], -p[0]);

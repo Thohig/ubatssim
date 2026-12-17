@@ -627,3 +627,62 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
 /* Floating over the sky and the sea, the grey information text would be faint. */
 #log:not(.expanded) .log-entry.info { color: #dbe9f0; }
 
+
+/* The shared screen's control desk (a phone paired with the big screen): no 3D view here. The canvas stays,
+   invisible, so that dragging still turns the periscope or the bridge view shown on the big screen. */
+body.controller #app { background: radial-gradient(ellipse at 50% 40%, #0a2a3a, #02121c 70%); }
+body.controller #app canvas { opacity: 0; }
+body.controller #app::after {
+  content: 'Bilden visas på den delade skärmen'; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  color: var(--muted); font-size: 13px; text-align: center; pointer-events: none; width: 80%;
+}
+body.controller #view-overlay { display: none; }
+.screen-note { color: var(--accent); }
+
+/* The shared screen (`?delad`): two halves, one boat each, or one picture. */
+#screen { position: fixed; inset: 0; overflow: hidden; }
+.sc-half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
+.sc-half[data-slot='0'] { left: 0; }
+.sc-half[data-slot='1'] { left: 50%; }
+#screen.merged .sc-half[data-slot='0'] { width: 100%; }
+#screen.merged .sc-half[data-slot='1'] { display: none; }
+.sc-scene { position: absolute; inset: 0; }
+.sc-scene canvas { display: block; }
+.sc-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.sc-divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(2, 18, 28, 0.9); transition: opacity 0.6s; pointer-events: none; }
+#screen.merged .sc-divider { opacity: 0; }
+.sc-wait {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 24px; text-align: center; background: #02121c; z-index: 2;
+}
+.sc-wait[hidden] { display: none; }
+.sc-wait h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.sc-wait p { margin: 0; color: var(--muted); max-width: 32em; }
+.sc-qr { width: min(42vh, 36vw); background: #fff; border-radius: 8px; }
+.sc-qr svg { display: block; width: 100%; height: auto; }
+.sc-code { font-size: 44px; letter-spacing: 0.3em; color: var(--text) !important; font-weight: 700; }
+.sc-url { font-size: 12px; word-break: break-all; }
+.sc-hud {
+  position: absolute; top: 12px; max-width: calc(50% - 24px); padding: 8px 12px; z-index: 3;
+  background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 6px; pointer-events: none;
+}
+.sc-hud[data-slot='0'] { left: 12px; border-left: 4px solid #ff9f43; }
+.sc-hud[data-slot='1'] { right: 12px; text-align: right; border-right: 4px solid #3fd0c9; }
+.sc-name { font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sc-plan { color: var(--muted); margin-top: 2px; }
+.sc-log { margin-top: 4px; }
+.sc-line { font-size: 13px; }
+.sc-line.error { color: var(--error); }
+.sc-line.ack { color: var(--ok); }
+.sc-label {
+  position: absolute; left: 0; top: 0; z-index: 3; padding: 2px 8px; border-radius: 4px; font-weight: 600;
+  background: rgba(4, 16, 24, 0.7); pointer-events: none; white-space: nowrap;
+}
+.sc-label[data-slot='0'] { color: #ff9f43; }
+.sc-label[data-slot='1'] { color: #3fd0c9; }
+.sc-top { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; z-index: 4; }
+.sc-btn {
+  font: inherit; color: var(--text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 6px;
+  padding: 6px 12px; cursor: pointer; text-decoration: none;
+}
+.sc-status { color: var(--muted); background: var(--panel-bg); border-radius: 6px; padding: 6px 10px; }

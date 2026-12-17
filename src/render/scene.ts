@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Mat3 } from '../sim/math/mat';
 import type { Vec3 } from '../sim/math/vec3';
-import { bodyToLocal, nedToThree, rotationToThree } from './coords';
+import { bodyToLocal, nedToThree, rotationToThree, threeToNed } from './coords';
 import { ambientLight, createEnvironment, glowTexture, type AreaDecor, type ConditionsId } from './environment';
 import { LifeView } from './life';
 import type { CreatureDef, CreatureState } from '../sim/life';
@@ -43,6 +43,8 @@ export interface RenderState {
   cutaway?: CutawayState;
   /** What the control room shows (only in that view). */
   control?: ControlRoomFrame;
+  /** Where the terrain and the water are drawn round (NED); the boat when not given (the shared camera: between two). */
+  focus?: Vec3;
 }
 
 /**
@@ -62,7 +64,13 @@ export type CameraView =
   /** Inside the control room at a station (controlRoom.data.ts), the look turned by yaw and pitch from its own. */
   | { mode: 'control'; station: number; yaw: number; pitch: number }
   /** Behind the start page: a camera standing still in the water while the boat glides past. */
-  | { mode: 'flyby' };
+  | { mode: 'flyby' }
+  /**
+   * A camera placed from outside (the shared screen's common camera, NED). With `split`, the view is one half of a
+   * picture `1 + f` times as wide, `side` 0 its left part and 1 its right: at f = 1 two halves side by side make
+   * the whole picture, so the screen can go from two halves to one without a jump.
+   */
+  | { mode: 'free'; eye: Vec3; target: Vec3; split?: { side: 0 | 1; f: number } };
 
 const CUTAWAY_FOV = 40;
 
@@ -116,6 +124,14 @@ export interface SceneView {
   pickCut(clientX: number, clientY: number): Vec3 | null;
   /** Control room: the screen under a screen point (what a tap on it opens), or null. */
   pickControl(clientX: number, clientY: number): StationPanel | null;
+  /** The container changed size (the window, or the shared screen's halves). */
+  resize(): void;
+  /** Where the camera is and what it looks at (NED, after the last render). */
+  cameraPose(): { eye: Vec3; target: Vec3 };
+  /** Where the external view's camera would be for the boat's last position (NED). */
+  externalPose(): { eye: Vec3; target: Vec3 };
+  /** Where a world point (NED) is drawn, in CSS pixels from the canvas's top left; null behind the camera. */
+  project(p: Vec3): { x: number; y: number } | null;
   /**
    * The part of the view not covered by panels, in pixels from the canvas's
    * edges: the cutaway frames the boat there. Null = the whole view.
@@ -256,11 +272,37 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     camera.up.set(0, 1, 0);
   };
 
-  window.addEventListener('resize', () => {
-    camera.aspect = container.clientWidth / container.clientHeight;
+  const resize = () => {
+    const w = container.clientWidth || 1;
+    const h = container.clientHeight || 1;
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.setSize(container.clientWidth, container.clientHeight);
-  });
+    renderer.setSize(w, h);
+  };
+  window.addEventListener('resize', resize);
+  /** The free camera's wider picture is on (its aspect and view offset are put back when another view comes). */
+  let freeOffset = false;
+  const endFree = () => {
+    if (!freeOffset) return;
+    freeOffset = false;
+    camera.clearViewOffset();
+    camera.aspect = (container.clientWidth || 1) / (container.clientHeight || 1);
+    camera.updateProjectionMatrix();
+  };
+  const freeEye = new THREE.Vector3();
+  const freeTarget = new THREE.Vector3();
+  const placeFree = (v: Extract<CameraView, { mode: 'free' }>) => {
+    const W = container.clientWidth || 1;
+    const H = container.clientHeight || 1;
+    const f = Math.max(0, Math.min(1, v.split?.f ?? 0));
+    const full = W * (1 + f);
+    camera.aspect = full / H;
+    camera.setViewOffset(full, H, v.split?.side === 1 ? W * f : 0, 0, W, H);
+    freeOffset = true;
+    camera.position.copy(nedToThree(v.eye, freeEye));
+    camera.up.set(0, 1, 0);
+    camera.lookAt(nedToThree(v.target, freeTarget));
+  };
 
   const effects = createEffects(scene);
   let lastEffectsT: number | null = null;
@@ -331,6 +373,22 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     setSafeArea(i) {
       insets = i ?? { left: 0, top: 0, right: 0, bottom: 0 };
     },
+    resize,
+    cameraPose() {
+      const fwdV = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      return { eye: threeToNed(camera.position), target: threeToNed(camera.position.clone().addScaledVector(fwdV, 100)) };
+    },
+    externalPose() {
+      const offset = initialised ? orbitOffset : new THREE.Vector3(-55, 18, 45);
+      return { eye: threeToNed(subPos.clone().add(offset)), target: threeToNed(subPos) };
+    },
+    project(p) {
+      const v = nedToThree(p, new THREE.Vector3()).project(camera);
+      if (v.z > 1 || v.z < -1) return null;
+      const w = renderer.domElement.clientWidth;
+      const h = renderer.domElement.clientHeight;
+      return { x: ((v.x + 1) / 2) * w, y: ((1 - v.y) / 2) * h };
+    },
     pickControl(clientX, clientY) {
       if (view.mode !== 'control') return null;
       const r = renderer.domElement.getBoundingClientRect();
@@ -366,11 +424,13 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
         controls.enabled = false;
         wasExternal = false;
         flybyPlaced = false;
+        endFree();
         renderControlRoom(view, state);
         // Effects run on simulation time: none pile up while the room is shown.
         lastEffectsT = state.t;
         return;
       }
+      if (view.mode !== 'free') endFree();
       const wantCutaway = view.mode === 'cutaway';
       if (wantCutaway !== cutawayOn) {
         cutawayOn = wantCutaway;
@@ -417,6 +477,9 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
           }
           camera.position.copy(flybyPos);
           camera.lookAt(subPos);
+        } else if (view.mode === 'free') {
+          setFov(EXTERNAL_FOV);
+          placeFree(view);
         } else if (view.mode === 'cutaway') {
           setFov(CUTAWAY_FOV);
           placeCutawayCamera(view);
@@ -434,7 +497,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
           model.periscopeHead.visible = false;
         }
       }
-      env.update(state.position, camera, state.t);
+      env.update(state.focus ?? state.position, camera, state.t);
       // Effects run on simulation time: they stand still while the game is paused.
       effects.update(state.effects ?? null, lastEffectsT === null ? 0 : state.t - lastEffectsT, (x, z) => env.surfaceAt(x, z));
       lastEffectsT = state.t;

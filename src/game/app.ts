@@ -34,7 +34,8 @@ import { FixedStepLoop } from './loop';
 import { GameSession, demoSession } from './session';
 import { RemoteGame, serverUrl } from './remoteGame';
 import type { RemoteSession } from '../net/mirror';
-import { audioInput, effectsInput, overlayState } from './wiring';
+import { audioInput, cutawaySample, effectsInput, overlayState, viewInfo, type CutawaySample } from './wiring';
+import { phoneCode, screenUrl } from './screenLinks';
 import { ControlRoomFeed } from './controlRoomFeed';
 import { STATION_ORDER, controlStations } from '../render/controlRoom.data';
 
@@ -48,6 +49,8 @@ type Shown = SessionView & {
 
 /** The server of the shared world, built into the page (B5) or the local one. */
 const SERVER = serverUrl(location.search, import.meta.env.VITE_UBATSSIM_SERVER as string | undefined);
+/** The shared screen's code the phone came with (`?skarm=`, the screen's QR code), or null. */
+const SCREEN_CODE = phoneCode(location.search);
 
 const el = <T extends HTMLElement>(id: string) => {
   const n = document.getElementById(id);
@@ -192,6 +195,12 @@ export function startApp(): void {
       },
       introDone: finishIntro,
       reload: () => location.reload(),
+      sharedScreen() {
+        location.assign(screenUrl(location));
+      },
+      unpair() {
+        remote?.unpair();
+      },
       graphicsOk() {
         // A boat that became ready while the graphics were gone starts now.
         const s = pendingStart;
@@ -205,6 +214,27 @@ export function startApp(): void {
     },
     settings,
   );
+  menu.setScreen({ code: SCREEN_CODE, paired: false });
+
+  /**
+   * The phone as a control desk for the shared screen: the 3D view is drawn on the big screen, not here (the
+   * canvas stays, invisible, for dragging the periscope round), and the sea's sound comes from there. The voice
+   * and the log's sounds stay with the player.
+   */
+  let controller = false;
+  let viewSent = '';
+  function setController(slot: 0 | 1 | null): void {
+    const on = slot !== null;
+    if (on !== controller) {
+      controller = on;
+      document.body.classList.toggle('controller', on);
+      viewSent = '';
+      applySettings();
+      if (on) drawOverlay(null);
+      if (remote && session && !demo) session.ctrl.addLog(on ? `Bilden visas på den delade skärmen, ${slot === 0 ? 'vänster' : 'höger'} halva.` : 'Ubåten visas inte längre på den delade skärmen.', 'info');
+    }
+    menu.setScreen({ code: SCREEN_CODE, paired: on });
+  }
 
   /** Into the shared world: connect, and join with a new boat near another. */
   function toSea(): void {
@@ -250,6 +280,7 @@ export function startApp(): void {
         failed(text) {
           if (remote !== game) return;
           remote = null;
+          setController(null);
           session = attach(demoSession());
           flow.go('menu');
           menu.showOffline(text);
@@ -257,12 +288,16 @@ export function startApp(): void {
         reconnecting(on) {
           if (remote === game && !demo) session.ctrl.addLog(on ? 'Förbindelsen bröts. Ansluter igen …' : 'Förbindelsen är tillbaka.', on ? 'error' : 'info');
         },
+        paired(slot) {
+          if (remote === game) setController(slot);
+        },
       },
       undefined,
       undefined,
       settings.expert,
     );
     remote = game;
+    if (SCREEN_CODE) game.pair(SCREEN_CODE);
   }
 
   /** Out of the world, back to the start page and its demo. */
@@ -271,6 +306,7 @@ export function startApp(): void {
     pendingStart = null;
     remote?.leave();
     remote = null;
+    setController(null);
     session = attach(demoSession());
     flow.go('menu');
   }
@@ -545,7 +581,8 @@ export function startApp(): void {
     audio.apply({
       volume: settings.volume,
       effects: settings.soundEffects,
-      ambience: settings.soundAmbience,
+      // On the shared screen's control desk the sea is heard from the big screen.
+      ambience: settings.soundAmbience && !controller,
       voice: settings.voice,
       music: settings.music,
       musicVolume: settings.musicVolume,
@@ -588,22 +625,9 @@ export function startApp(): void {
    * What the cutaway shows. The telemetry part is taken 10 times a second
    * (with the instruments); the shaft and the animations move every frame.
    */
-  let cutawayFromTelemetry: Omit<CutawayState, 'plan' | 'propellerAngle' | 'selected' | 't'> | null = null;
+  let cutawayFromTelemetry: CutawaySample | null = null;
   function sampleCutaway(s: Shown) {
-    const t = s.sim.telemetry();
-    const R = quatToMat3(getQuat(s.sim.y));
-    // True up in the body frame: Rᵀ·(0, 0, −1), R body → NED (row-major).
-    cutawayFromTelemetry = {
-      up: [-R[6]!, -R[7]!, -R[8]!],
-      tanks: t.tanks.map((k) => ({ id: k.id, fill: k.fill, ventOpen: k.ventOpen, blowOpen: k.blowOpen })),
-      trimRemaining: t.trimRemaining,
-      compRemaining: t.compRemaining,
-      air: t.airPressure / s.sim.cfg.air.bottlePressure,
-      compartments: t.compartments.map((c) => ({ id: c.id, fill: (c.water / c.volume) * s.sim.cfg.damage.floodableFraction })),
-      battery: t.battery,
-      charging: t.batteryPower < -1000,
-      dieselRunning: t.dieselRunning,
-    };
+    cutawayFromTelemetry = cutawaySample(s);
   }
   function cutawayState(s: Shown): CutawayState {
     if (!cutawayFromTelemetry) sampleCutaway(s);
@@ -643,7 +667,8 @@ export function startApp(): void {
 
     const sim = s.sim;
     updateViews(elapsed);
-    view.render({
+    // The control desk of a shared screen draws nothing: the big screen shows the view.
+    if (!controller) view.render({
       t: sim.t,
       position: [sim.y[0]!, sim.y[1]!, sim.y[2]!],
       rotation: quatToMat3(getQuat(sim.y)),
@@ -660,7 +685,7 @@ export function startApp(): void {
       cutaway: views.mode === 'cutaway' ? cutawayState(s) : undefined,
       control: views.mode === 'control' ? controlFeed.frame(sim.t) : undefined,
     });
-    drawOverlay(overlay());
+    if (!controller) drawOverlay(overlay());
     perf.mark('render');
 
     if (now - lastUi > 100 && !hud.hidden) {
@@ -704,6 +729,15 @@ export function startApp(): void {
         lastOwnPings = s.ctrl.sonar.pings;
       }
       nav.update({ ctrl: s.ctrl, waypoint: s.waypoint, lighthouses: AREA_INFO[s.sim.areaId].lighthouses, others: s.others });
+      // The view to the shared screen, when it changed (ten times a second at most).
+      if (controller && remote) {
+        const v = viewInfo(views);
+        const key = JSON.stringify(v);
+        if (key !== viewSent) {
+          viewSent = key;
+          remote.sendView(v);
+        }
+      }
       if (views.mode === 'cutaway') sampleCutaway(s);
       // The control room ten times a second, its screens five.
       if (views.mode === 'control') controlFeed.sample(s, controlTick++ % 2 === 0);

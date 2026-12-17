@@ -8,6 +8,8 @@ import { defineConfig, devices } from '@playwright/test';
 const PORT = 4173;
 /** The shared world's server for the tests: its own port, and room for all the pages that run at once. */
 export const SERVER_PORT = 18801;
+/** The shared screen's own world (tests/e2e/sharedScreen.spec.ts): no other test's boats, and the usual limits. */
+export const SCREEN_SERVER_PORT = 18802;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -41,6 +43,17 @@ export default defineConfig({
         UBATSSIM_SEA: 'calm',
         UBATSSIM_MAX_PLAYERS: '40',
         UBATSSIM_BOATS_PER_IP: '40',
+        UBATSSIM_RECONNECT_S: '2',
+      },
+    },
+    {
+      command: 'npx tsx server/main.ts',
+      url: `http://127.0.0.1:${SCREEN_SERVER_PORT}/ubatssim/halsa`,
+      reuseExistingServer: false,
+      env: {
+        UBATSSIM_PORT: String(SCREEN_SERVER_PORT),
+        UBATSSIM_ORIGINS: `http://localhost:${PORT}`,
+        UBATSSIM_SEA: 'calm',
         UBATSSIM_RECONNECT_S: '2',
       },
     },

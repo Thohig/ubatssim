@@ -6,8 +6,9 @@ import { BOAT_LOST, HULL_COLLAPSED } from '../src/control/plantWatch';
 import { SharedWorld, type Environment, type Player } from '../src/control/sharedWorld';
 import type { Controller } from '../src/control/controller';
 import { MANOEUVRE_SYSTEMS } from '../src/control/crew';
-import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage } from '../src/net/protocol';
+import { CODE_CHARS, CODE_LENGTH, PROTOCOL_VERSION, type ClientMessage, type ServerMessage, type Slot } from '../src/net/protocol';
 import { snapshotFor, worldInfo } from '../src/net/snapshot';
+import { randomInt } from 'node:crypto';
 import { DT } from '../src/sim/simulation';
 import { randomBoatName } from './names';
 
@@ -25,6 +26,38 @@ export interface HostConfig {
   maxPlayers?: number;
   /** Bots while someone plays and there is room (`SharedOptions.bots`). */
   bots?: number;
+  /** A shared screen's code (random letters and digits unless a test gives its own). */
+  newCode?: () => string;
+}
+
+/** How long a shared screen's code is valid [ms]; a new one comes while the screen has room. */
+export const CODE_MS = 120_000;
+/** Boats on one shared screen. */
+export const SCREEN_SLOTS = 2;
+
+export const NO_SCREEN = 'Ingen delad skärm har den koden. Koden byts varannan minut: skanna den igen.';
+export const SCREEN_ELSEWHERE = 'Telefonen och skärmen måste vara på samma nätverk (samma wifi).';
+export const SCREEN_FULL = 'Den delade skärmen visar redan två ubåtar.';
+export const PAIR_NO_BOAT = 'Gå till sjöss innan ubåten kopplas till skärmen.';
+
+/** Random code characters, hard to guess. */
+function randomCode(): string {
+  let c = '';
+  for (let i = 0; i < CODE_LENGTH; i++) c += CODE_CHARS[randomInt(CODE_CHARS.length)];
+  return c;
+}
+
+/** A shared screen: a connection with no boat that is sent what up to two players' boats are sent. */
+interface Screen {
+  readonly id: string;
+  /** Where it connects from (the server's key for the address): a phone must come from the same. */
+  readonly where: string;
+  readonly send: (msg: ServerMessage) => void;
+  code: string;
+  /** When the code was made [ms]. */
+  codeAt: number;
+  /** The visitors shown, by place. */
+  readonly slots: (string | null)[];
 }
 
 /** Steps between two snapshots: ten a second. */
@@ -71,7 +104,14 @@ interface Visitor {
   lostSaid: string | null;
   /** What was last sent of the vote (sent again only when it changes). */
   voteSent: string;
+  /** The shared screen showing the boat, and its place there, or null. */
+  screen: { id: string; slot: Slot } | null;
+  /** Log lines not yet sent to the shared screen. */
+  screenLog: (LogEntry & { seq?: number })[];
 }
+
+/** What the server does with a shared screen's first message. */
+export type ScreenHello = { ok: true; screen: string } | { ok: false; text: string };
 
 /** What the server does with a connection: the visitor, or why it was refused (the connection then closes). */
 export type Hello = { ok: true; visitor: string } | { ok: false; text: string };
@@ -79,6 +119,8 @@ export type Hello = { ok: true; visitor: string } | { ok: false; text: string };
 export class WorldHost {
   readonly world: SharedWorld;
   private readonly visitors = new Map<string, Visitor>();
+  private readonly screens = new Map<string, Screen>();
+  private nextScreen = 1;
   private readonly now: () => number;
   private readonly reconnectMs: number;
   private nextId = 1;
@@ -150,11 +192,12 @@ export class WorldHost {
       this.sendVote(back);
       if (stale && back.lostText === null && back.lostSaid !== null && (back.lostAt !== null || !back.player)) back.lostText = back.lostSaid;
       this.tellLost(back);
+      if (back.screen) send({ type: 'paired', slot: back.screen.slot });
       return { ok: true, visitor: back.id };
     }
     const taken = new Set([...[...this.visitors.values()].map((v) => v.name), ...this.world.players.map((p) => p.name)]);
     const name = (this.config.newName ?? randomBoatName)(taken);
-    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '' };
+    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '', screen: null, screenLog: [] };
     this.visitors.set(v.id, v);
     send({ type: 'welcome', version: PROTOCOL_VERSION, name, key: v.key });
     send(this.worldFor(v));
@@ -190,7 +233,18 @@ export class WorldHost {
       case 'expert':
         if (v.player) setExpert(v.player.ctrl, msg.on);
         return;
+      case 'view': {
+        const s = v.screen && this.screens.get(v.screen.id);
+        if (s && v.screen) s.send({ type: 'view', slot: v.screen.slot, view: msg.view });
+        return;
+      }
+      case 'unpair':
+        this.unpair(v, true);
+        return;
       case 'hello':
+      case 'screen':
+      case 'pair':
+        // `pair` needs the address: `pair()`, from server/app.ts.
         return;
     }
   }
@@ -205,6 +259,7 @@ export class WorldHost {
     v.send = null;
     v.close = null;
     if (!v.player) {
+      this.unpair(v, false);
       this.visitors.delete(id);
       return;
     }
@@ -217,6 +272,7 @@ export class WorldHost {
    */
   advance(elapsed: number): number {
     this.expire();
+    this.renewCodes();
     if (this.world.players.length === 0) {
       this.acc = 0;
       return 0;
@@ -245,13 +301,152 @@ export class WorldHost {
     const vessels = this.world.world.vessels;
     if (vessels.length !== this.vesselsSent.length || vessels.some((x, i) => x !== this.vesselsSent[i])) {
       this.vesselsSent = vessels.slice();
-      for (const v of this.visitors.values()) v.send?.(this.worldFor(v));
+      this.sendWorldToAll();
     }
     for (const v of this.visitors.values()) {
       if (!v.send) continue;
       if (v.log.length) v.send({ type: 'log', entries: v.log.splice(0) });
       this.sendVote(v);
       v.send(snapshotFor(this.world, v.lostAt === null ? v.player : null));
+    }
+    for (const s of this.screens.values()) this.flushScreen(s);
+  }
+
+  // ------------------------------------------------------------ shared screens
+
+  /** Shared screens connected. */
+  get screenCount(): number {
+    return this.screens.size;
+  }
+
+  /**
+   * A shared screen connects (`where` is its address as the server keys it): it gets a code and the world's
+   * facts. It is no player: not in `boats`, not in the world's places, and it sends no orders.
+   */
+  openScreen(version: number, where: string, send: (msg: ServerMessage) => void): ScreenHello {
+    if (version < PROTOCOL_VERSION) return { ok: false, text: OLD_PAGE };
+    if (version > PROTOCOL_VERSION) return { ok: false, text: NEW_PAGE };
+    const s: Screen = { id: `s${this.nextScreen++}`, where, send, code: this.newCode(), codeAt: this.now(), slots: Array<string | null>(SCREEN_SLOTS).fill(null) };
+    this.screens.set(s.id, s);
+    send(worldInfo(this.world, null));
+    this.sendCode(s);
+    return { ok: true, screen: s.id };
+  }
+
+  /** The screen's connection closed: the phones are told, and their boats go on as before. */
+  closeScreen(id: string): void {
+    const s = this.screens.get(id);
+    if (!s) return;
+    this.screens.delete(id);
+    for (const vid of s.slots) {
+      const v = vid ? this.visitors.get(vid) : undefined;
+      if (!v) continue;
+      v.screen = null;
+      v.screenLog = [];
+      v.send?.({ type: 'unpaired' });
+    }
+  }
+
+  /**
+   * A player's boat to the shared screen with `code`, from `where` (the same address as the screen: guessing
+   * codes from elsewhere gets nothing). Null when it is paired, else why not (also sent to the visitor).
+   */
+  pair(id: string, code: string, where: string): string | null {
+    const v = this.visitors.get(id);
+    if (!v?.send) return null;
+    const refuse = (text: string) => {
+      v.send?.({ type: 'error', text });
+      return text;
+    };
+    if (!v.player) return refuse(PAIR_NO_BOAT);
+    const s = [...this.screens.values()].find((x) => x.code === code && this.now() - x.codeAt < CODE_MS);
+    if (!s) return refuse(NO_SCREEN);
+    if (s.where !== where) return refuse(SCREEN_ELSEWHERE);
+    if (v.screen?.id === s.id) {
+      v.send({ type: 'paired', slot: v.screen.slot });
+      return null;
+    }
+    const slot = s.slots.indexOf(null);
+    if (slot < 0) return refuse(SCREEN_FULL);
+    this.unpair(v, false);
+    s.slots[slot] = v.id;
+    v.screen = { id: s.id, slot: slot as Slot };
+    // The lines so far, so that the screen's half starts with the boat's recent log.
+    v.screenLog = v.player.ctrl.log.slice(-2).map((e) => ({ ...e }));
+    v.send({ type: 'paired', slot: slot as Slot });
+    this.sendBoat(s, slot as Slot);
+    // A full screen needs no code; a screen with room keeps its code.
+    if (!s.slots.includes(null)) s.send({ type: 'screenCode', code: '', expiresIn: 0 });
+    return null;
+  }
+
+  /** The visitor's boat off its screen (`tell`: the phone asked, and is told it is done). */
+  private unpair(v: Visitor, tell: boolean): void {
+    const at = v.screen;
+    if (!at) return;
+    v.screen = null;
+    v.screenLog = [];
+    if (tell) v.send?.({ type: 'unpaired' });
+    const s = this.screens.get(at.id);
+    if (!s) return;
+    const wasFull = !s.slots.includes(null);
+    s.slots[at.slot] = null;
+    s.send({ type: 'screenBoat', slot: at.slot, name: null, boat: false });
+    if (wasFull) {
+      s.code = this.newCode();
+      s.codeAt = this.now();
+      this.sendCode(s);
+    }
+  }
+
+  private newCode(): string {
+    const taken = new Set([...this.screens.values()].map((s) => s.code));
+    const make = this.config.newCode ?? randomCode;
+    for (;;) {
+      const c = make();
+      if (!taken.has(c)) return c;
+    }
+  }
+
+  private sendCode(s: Screen): void {
+    s.send({ type: 'screenCode', code: s.code, expiresIn: Math.max(0, Math.round((CODE_MS - (this.now() - s.codeAt)) / 1000)) });
+  }
+
+  /** A screen with room gets a new code when its code runs out. */
+  private renewCodes(): void {
+    const t = this.now();
+    for (const s of this.screens.values()) {
+      if (!s.slots.includes(null) || t - s.codeAt < CODE_MS) continue;
+      s.code = this.newCode();
+      s.codeAt = t;
+      this.sendCode(s);
+    }
+  }
+
+  /** Tells a screen who is in a place and whether that player has a boat now. */
+  private sendBoat(s: Screen, slot: Slot): void {
+    const id = s.slots[slot];
+    const v = id ? this.visitors.get(id) : undefined;
+    s.send({ type: 'screenBoat', slot, name: v?.name ?? null, boat: !!v?.player });
+  }
+
+  /** What has gathered for a screen: each place's log lines and snapshot, exactly as the player's own. */
+  private flushScreen(s: Screen): void {
+    s.slots.forEach((id, slot) => {
+      const v = id ? this.visitors.get(id) : undefined;
+      if (!v?.player) return;
+      if (v.screenLog.length) s.send({ type: 'log', entries: v.screenLog.splice(0), slot: slot as Slot });
+      s.send({ ...snapshotFor(this.world, v.lostAt === null ? v.player : null), slot: slot as Slot });
+    });
+  }
+
+  /** A screen's place changed boat (joined, left, a new environment): the screen makes the place again. */
+  private boatChanged(v: Visitor): void {
+    const at = v.screen;
+    const s = at && this.screens.get(at.id);
+    if (s && at) {
+      v.screenLog = [];
+      this.sendBoat(s, at.slot);
     }
   }
 
@@ -272,6 +467,7 @@ export class WorldHost {
     v.seqs = [];
     this.listen(v);
     v.send?.({ type: 'joined', name: v.name });
+    this.boatChanged(v);
     this.sendWorldToAll();
   }
 
@@ -283,6 +479,7 @@ export class WorldHost {
     v.lostText = null;
     v.lostSaid = null;
     v.seqs = [];
+    this.boatChanged(v);
     this.sendWorldToAll();
   }
 
@@ -301,6 +498,7 @@ export class WorldHost {
         if (seq !== undefined) entry.seq = seq;
       }
       v.log.push(entry);
+      if (v.screen) v.screenLog.push(entry);
       const lost = LOST_TEXT[e.text];
       if (lost && v.lostAt === null) {
         v.lostAt = this.world.t;
@@ -320,6 +518,7 @@ export class WorldHost {
       v.lostText = null;
       v.lostSaid = null;
       this.listen(v);
+      this.boatChanged(v);
     }
     this.sendWorldToAll();
   }
@@ -333,6 +532,7 @@ export class WorldHost {
         this.world.leave(v.id);
         v.player = null;
         v.lostAt = null;
+        this.boatChanged(v);
         // A player who has not been told yet (dropped) is told when they come back with the key.
         this.sendWorldToAll();
       }
@@ -354,6 +554,7 @@ export class WorldHost {
     for (const v of [...this.visitors.values()]) {
       if (v.droppedAt === null || t - v.droppedAt < this.reconnectMs) continue;
       if (v.player) this.world.leave(v.id);
+      this.unpair(v, false);
       this.visitors.delete(v.id);
       this.sendWorldToAll();
     }
@@ -365,6 +566,10 @@ export class WorldHost {
 
   private sendWorldToAll(): void {
     for (const v of this.visitors.values()) v.send?.(this.worldFor(v));
+    if (this.screens.size) {
+      const info = worldInfo(this.world, null);
+      for (const s of this.screens.values()) s.send(info);
+    }
   }
 
   private sendVote(v: Visitor): void {

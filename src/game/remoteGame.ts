@@ -4,7 +4,7 @@
  * server). No DOM beyond the WebSocket, which the tests replace.
  */
 import type { Environment } from '../control/sharedWorld';
-import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage, type WorldInfo } from '../net/protocol';
+import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage, type Slot, type ViewInfo, type WorldInfo } from '../net/protocol';
 import { RemoteSession } from '../net/mirror';
 
 /** The vote as the menu shows it. */
@@ -23,6 +23,8 @@ export interface RemoteHandlers {
   failed(text: string): void;
   /** The connection dropped and is being made again (true), or is back (false). */
   reconnecting(on: boolean): void;
+  /** The boat is on a shared screen (the phone becomes its control desk), or no longer is. */
+  paired?(slot: Slot | null): void;
 }
 
 /** What opens a connection; the tests give their own. */
@@ -62,6 +64,10 @@ export class RemoteGame {
   private closed = false;
   private droppedAt: number | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  /** The shared screen's code to pair with when the boat is ready (`?skarm=`), or null. */
+  private screenCode: string | null = null;
+  /** The place on a shared screen, or null. */
+  screenSlot: Slot | null = null;
 
   constructor(
     private readonly url: string,
@@ -90,6 +96,23 @@ export class RemoteGame {
 
   answer(yes: boolean): void {
     this.send({ type: 'answer', yes });
+  }
+
+  /** The boat to the shared screen with this code: now if it is in the world, else when it is ready. */
+  pair(code: string): void {
+    this.screenCode = code;
+    if (this.session) this.send({ type: 'pair', code });
+  }
+
+  /** The boat off the shared screen. */
+  unpair(): void {
+    this.screenCode = null;
+    this.send({ type: 'unpair' });
+  }
+
+  /** The player's view, for the shared screen (sent only while paired). */
+  sendView(view: ViewInfo): void {
+    if (this.screenSlot !== null) this.send({ type: 'view', view });
   }
 
   setExpert(on: boolean): void {
@@ -212,6 +235,8 @@ export class RemoteGame {
           if (this.session.ctrl.options.expert !== this.expert) this.send({ type: 'expert', on: this.expert });
           this.h.ready(this.session);
           this.session.ctrl.receiveLog(this.early.splice(0));
+          // A new boat (also after a lost one, or a new environment) keeps its place; the first one asks for it.
+          if (this.screenCode && this.screenSlot === null) this.send({ type: 'pair', code: this.screenCode });
           return;
         }
         this.session?.receive(m, this.now());
@@ -232,6 +257,16 @@ export class RemoteGame {
       case 'full':
         this.joining = false;
         this.h.full();
+        return;
+      case 'paired':
+        this.screenSlot = m.slot;
+        this.h.paired?.(m.slot);
+        return;
+      case 'unpaired':
+        this.screenSlot = null;
+        // The screen went, or the phone asked: not asked again with the old code.
+        this.screenCode = null;
+        this.h.paired?.(null);
         return;
       case 'error':
         // Refused before there is a boat to show it on (e.g. two boats from the same address): the page gives up

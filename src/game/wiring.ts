@@ -8,8 +8,10 @@ import { quatToMat3 } from '../sim/math/quat';
 import { getQuat } from '../sim/rigidBody';
 import { IDX_SHAFT, type Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
-import type { ViewMode } from '../ui/views';
+import type { ViewMode, ViewState } from '../ui/views';
 import type { SessionView } from '../control/boatView';
+import type { CutawayState } from '../render/cutaway';
+import type { ViewInfo } from '../net/protocol';
 
 /** The nearest other vessel to a submarine, for the sound. */
 export function nearestShip(world: World, from: Simulation): { range: number; bladeRate: number } | undefined {
@@ -92,4 +94,74 @@ export function overlayState(s: SessionView, v: OverlayInput) {
     underwater: v.mode === 'periscope' && sim.bodyPointDepth(sim.periscopeHead()) > 0,
     fov: v.fov,
   };
+}
+
+/** What the cutaway shows from the telemetry (taken ten times a second; the shaft and the animations every frame). */
+export type CutawaySample = Omit<CutawayState, 'plan' | 'propellerAngle' | 'selected' | 't'>;
+
+export function cutawaySample(s: SessionView): CutawaySample {
+  const t = s.sim.telemetry();
+  const R = quatToMat3(getQuat(s.sim.y));
+  // True up in the body frame: Rᵀ·(0, 0, −1), R body → NED (row-major).
+  return {
+    up: [-R[6]!, -R[7]!, -R[8]!],
+    tanks: t.tanks.map((k) => ({ id: k.id, fill: k.fill, ventOpen: k.ventOpen, blowOpen: k.blowOpen })),
+    trimRemaining: t.trimRemaining,
+    compRemaining: t.compRemaining,
+    air: t.airPressure / s.sim.cfg.air.bottlePressure,
+    compartments: t.compartments.map((c) => ({ id: c.id, fill: (c.water / c.volume) * s.sim.cfg.damage.floodableFraction })),
+    battery: t.battery,
+    charging: t.batteryPower < -1000,
+    dieselRunning: t.dieselRunning,
+  };
+}
+
+/** The player's view as the phone tells its shared screen (player state: never the simulation's). */
+export function viewInfo(v: ViewState): ViewInfo {
+  return {
+    mode: v.mode,
+    bridgeYaw: v.bridgeYaw,
+    bridgePitch: v.bridgePitch,
+    periscopeBearing: v.periscopeBearing,
+    zoom: v.zoom,
+    station: v.station,
+    controlYaw: v.controlYaw,
+    controlPitch: v.controlPitch,
+    cutPlan: v.cutPlan,
+    cutYaw: v.cutYaw,
+    cutPitch: v.cutPitch,
+    cutZoom: v.cutZoom,
+    cutPan: v.cutPan,
+  };
+}
+
+const ANGLES = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch'] as const;
+
+/**
+ * The shared screen's copy of a player's view, `dt` s on towards what the phone last said: the mode and the
+ * choices at once, the angles smoothly (the phone says them ten times a second at most), the short way round.
+ */
+export function followView(v: ViewState, to: ViewInfo, dt: number): void {
+  const k = 1 - Math.exp(-dt / 0.08);
+  v.mode = to.mode;
+  v.zoom = to.zoom;
+  v.station = to.station;
+  v.cutPlan = to.cutPlan;
+  for (const a of ANGLES) {
+    const d = Math.atan2(Math.sin(to[a] - v[a]), Math.cos(to[a] - v[a]));
+    v[a] = Math.abs(d) < 1e-4 ? to[a] : v[a] + d * k;
+  }
+  v.cutZoom += (to.cutZoom - v.cutZoom) * k;
+  v.cutPan += (to.cutPan - v.cutPan) * k;
+}
+
+const KN = 3600 / 1852;
+
+/** A half of the shared screen: the boat's name, depth, course and speed in one line (pure, for the tests). */
+export function hudLine(name: string, s: SessionView): string {
+  const t = s.sim.telemetry();
+  const kn = t.u * KN;
+  const speed = kn < -0.05 ? `back ${(-kn).toFixed(1)} kn` : `${Math.max(0, kn).toFixed(1)} kn`;
+  const course = String(Math.round((t.heading * 180) / Math.PI) % 360).padStart(3, '0');
+  return `${name} · ${Math.max(0, t.depth).toFixed(0)} m · ${course}° · ${speed.replace('.', ',')}`;
 }

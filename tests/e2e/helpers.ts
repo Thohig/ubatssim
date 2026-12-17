@@ -2,6 +2,8 @@ import { expect, type Page } from '@playwright/test';
 
 /** The test server (playwright.config.ts). */
 export const SERVER_PORT = 18801;
+/** The shared screen's own server (playwright.config.ts), so that the second boat starts next to the first. */
+export const SCREEN_SERVER_PORT = 18802;
 
 /** Collects console errors and uncaught exceptions; `check()` fails the test if there were any. */
 export function watchErrors(page: Page): { check: () => void } {

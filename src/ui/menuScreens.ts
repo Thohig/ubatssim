@@ -79,6 +79,8 @@ export interface MenuState {
   area: AreaId;
   conditions: ConditionsId;
   sea: SeaStateId;
+  /** The shared screen: the code the phone came with (`?skarm=`), and whether the boat is shown there now. */
+  screen: { code: string | null; paired: boolean };
 }
 
 /** The start page's sailing orders: fictional and peaceful, short enough for one typed line on a phone. */
@@ -101,8 +103,10 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <p class="menu-sub">Simulering av en dieselelektrisk ubåt</p>
       <p class="dispatch-order"><span class="typed" style="--chars: ${[...m.order.text].length}">${m.order.text}</span></p>
       <p class="menu-note">Du delar havet med högst tre andra ubåtar. Besättningen sköter din från start: ta över det du vill sköta själv, när du vill.</p>
+      ${m.screen.code ? html`<p class="menu-note screen-note">Delad skärm ${m.screen.code}: när du går till sjöss visas ubåten på den stora skärmen, och telefonen blir ditt kontrollbord.</p>` : ''}
       <div class="menu-list">
         <button class="menu-btn primary" data-action="toSea">Till sjöss</button>
+        ${m.screen.code ? '' : html`<button class="menu-btn shared-screen-btn" data-action="sharedScreen">Delad skärm</button>`}
         <button class="menu-btn" data-action="nav" data-arg="settings">Inställningar</button>
         <button class="menu-btn" data-action="nav" data-arg="help">Hjälp</button>
       </div>`;
@@ -118,6 +122,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <button class="menu-btn" data-action="nav" data-arg="crew">Besättning</button>
         ${w && !w.vote ? html`<button class="menu-btn" data-action="nav" data-arg="change">Byt miljö</button>` : ''}
         <button class="menu-btn" data-action="nav" data-arg="logbook">Loggbok</button>
+        ${m.screen.paired ? html`<button class="menu-btn" data-action="unpair">Koppla från skärmen</button>` : ''}
         <button class="menu-btn" data-action="nav" data-arg="settings">Inställningar</button>
         <button class="menu-btn" data-action="nav" data-arg="help">Hjälp</button>
         <button class="menu-btn secondary" data-action="main">Lämna världen</button>

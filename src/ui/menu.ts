@@ -37,6 +37,10 @@ export interface MenuHandlers {
   reload(): void;
   /** The graphics came back and the player continues. */
   graphicsOk(): void;
+  /** The start page becomes the shared screen (two phones steer, the big screen shows). */
+  sharedScreen(): void;
+  /** The boat off the shared screen (the phone shows the view again). */
+  unpair(): void;
 }
 
 
@@ -52,6 +56,8 @@ export class Menu {
   private pauseInfo: PauseInfo = { duties: null, expert: false };
   private world: WorldView | null = null;
   private notice = '';
+  /** The shared screen's code the phone came with (`?skarm=`), and whether the boat is on a screen now. */
+  private sharedScreen: MenuState['screen'] = { code: null, paired: false };
   /** The proposal being made: area, light/visibility and sea state. */
   private area: AreaId = 'westCoast';
   private conditions: ConditionsId = 'day';
@@ -102,6 +108,7 @@ export class Menu {
       area: this.area,
       conditions: this.conditions,
       sea: this.sea,
+      screen: this.sharedScreen,
     };
     mount(this.root, html`<div class="menu-card">${SCREENS[screen](state)}</div>`);
     this.root.querySelector<HTMLElement>('button, input')?.focus({ preventScroll: true });
@@ -158,6 +165,12 @@ export class Menu {
     this.pauseInfo = p;
   }
 
+  /** The shared screen: the code from the address, and whether the boat is shown there. */
+  setScreen(s: MenuState['screen']): void {
+    this.sharedScreen = s;
+    if (this.visible && (this.screen === 'pause' || this.screen === 'main')) this.show(this.screen);
+  }
+
   /** Keeps the menu's copy of the settings in step with changes made elsewhere. */
   setSettings(s: Settings): void {
     this.settings = s;
@@ -187,6 +200,12 @@ export class Menu {
         break;
       case 'toSea':
         this.h.toSea();
+        break;
+      case 'sharedScreen':
+        this.h.sharedScreen();
+        break;
+      case 'unpair':
+        this.h.unpair();
         break;
       case 'tipsReset':
         this.settings = { ...this.settings, tipsSeen: [] };
