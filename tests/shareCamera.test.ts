@@ -3,7 +3,7 @@
 // periscope splitting the screen.
 import { describe, expect, it } from 'vitest';
 import { underwaterSight } from '../src/render/environment';
-import { boatShare, GLIDE, HOLD, MERGE_SHARE, projectShared, shareCamera, SPLIT_SHARE, type Ned, type ShareInput, type ShareState } from '../src/game/shareCamera';
+import { endOn, eyeOf, GLIDE, HOLD, LOOK_DOWN, MERGE_SHARE, projectShared, seenShare, shareCamera, SPLIT_SHARE, type Ned, type ShareInput, type ShareState } from '../src/game/shareCamera';
 
 const FOV = 55;
 const ASPECT = 16 / 9;
@@ -11,13 +11,13 @@ const ASPECT = 16 / 9;
 const CLEAR: (depth: number) => number = () => 100;
 
 /** Runs the camera for `seconds` with the boats where `at(t)` puts them; returns every state. */
-function run(at: (t: number) => { a: Ned; b: Ned; external?: boolean }, seconds: number, waterSight: (depth: number) => number = CLEAR, start: ShareState | null = null, t0 = 0, aspect = ASPECT) {
+function run(at: (t: number) => { a: Ned; b: Ned; headings?: [number, number]; external?: boolean }, seconds: number, waterSight: (depth: number) => number = CLEAR, start: ShareState | null = null, t0 = 0, aspect = ASPECT) {
   const dt = 0.1;
   const out: ShareState[] = [];
   let s = start;
   for (let t = t0; t < t0 + seconds - 1e-9; t += dt) {
     const p = at(t);
-    const i: ShareInput = { a: p.a, b: p.b, external: p.external ?? true, t, dt, fov: FOV, aspect, waterSight };
+    const i: ShareInput = { a: p.a, b: p.b, headings: p.headings ?? [0, 0], external: p.external ?? true, t, dt, fov: FOV, aspect, waterSight };
     s = shareCamera(i, s);
     out.push(s);
   }
@@ -43,14 +43,51 @@ describe('the common camera of the shared screen', () => {
     expect(s.every((x) => x.mode === 'split')).toBe(true);
   });
 
-  it('goes by the size of the boats in the picture: in the air no fixed distance, and a wider screen splits sooner', () => {
-    // A boat's length is a tenth of the picture 350 m off on a 16:9 screen, and smaller the farther and the wider.
-    expect(boatShare(350, FOV, ASPECT)).toBeCloseTo(0.108, 2);
-    expect(boatShare(700, FOV, ASPECT)).toBeCloseTo(boatShare(350, FOV, ASPECT) / 2, 6);
-    expect(boatShare(350, FOV, 21 / 9)).toBeLessThan(boatShare(350, FOV, ASPECT));
-    // 450 m apart: together on a 4:3 screen, where the boats are larger in the picture, not on an ultra-wide one.
-    expect(run(surfaced(450), 3, CLEAR, null, 0, 4 / 3).at(-1)!.mode).toBe('merged');
-    expect(run(surfaced(450), 10, CLEAR, null, 0, 21 / 9).every((x) => x.mode === 'split')).toBe(true);
+  it('goes by the size of the boats as the camera sees them: shorter end-on, smaller the farther and the wider', () => {
+    // From the side a boat's whole length: a tenth of a 16:9 picture 350 m off.
+    const side = seenShare([0, -350, 0], [0, 0, 0], 0, FOV, ASPECT);
+    expect(side).toBeCloseTo(0.108, 2);
+    expect(seenShare([0, -700, 0], [0, 0, 0], 0, FOV, ASPECT)).toBeCloseTo(side / 2, 6);
+    expect(seenShare([0, -350, 0], [0, 0, 0], 0, FOV, 21 / 9)).toBeLessThan(side);
+    // From astern only its hull and tower; from the quarter in between.
+    const astern = seenShare([-350, 0, 0], [0, 0, 0], 0, FOV, ASPECT);
+    expect(astern).toBeCloseTo((side * 12) / 70, 6);
+    const quarter = seenShare([-250, -250, 0], [0, 0, 0], 0, FOV, ASPECT);
+    expect(quarter).toBeGreaterThan(astern);
+    expect(quarter).toBeLessThan(side);
+    // 400 m abeam on the same course, as two players start: together, also on an ultra-wide screen.
+    expect(run(surfaced(400), 3).at(-1)!.mode).toBe('merged');
+    expect(run(surfaced(400), 3, CLEAR, null, 0, 21 / 9).at(-1)!.mode).toBe('merged');
+    // Broadside to the camera, boats go together farther apart than abeam on the same course.
+    const broadside = () => ({ a: [0, 0, 4] as Ned, b: [0, 550, 4] as Ned, headings: [Math.PI / 2, Math.PI / 2] as [number, number] });
+    expect(run(broadside, 3).at(-1)!.mode).toBe('merged');
+    expect(run(surfaced(550), 10).every((x) => x.mode === 'split')).toBe(true);
+  });
+
+  it('looks down on boats seen end-on, so that their length shows, and from a little above seen from the side', () => {
+    expect(endOn(0, [0, 0])).toBe(1);
+    expect(endOn(Math.PI, [0, 0])).toBe(1);
+    expect(endOn(Math.PI / 2, [0, 0])).toBeCloseTo(0, 9);
+    expect(endOn(0, [0, Math.PI / 2])).toBeCloseTo(0, 9);
+    const steep = (s: ShareState) => -s.eyeDepth / s.distance;
+    // Abeam on the same course: straight across is along their courses, so the camera is high above them.
+    const abeam = run(surfaced(400), 3).at(-1)!;
+    expect(steep(abeam)).toBeGreaterThan(LOOK_DOWN.endOn * 0.95);
+    // Broadside to the camera: a little above.
+    const side = run(() => ({ a: [0, 0, 4] as Ned, b: [0, 400, 4] as Ned, headings: [Math.PI / 2, Math.PI / 2] as [number, number] }), 3).at(-1)!;
+    expect(steep(side)).toBeLessThan(LOOK_DOWN.side + 0.1);
+    // Looked down on, both boats show most of their length, and both are in the picture with player 1 on the left.
+    const eye = eyeOf(abeam.centre, abeam.yaw, abeam.distance, abeam.eyeDepth);
+    const low = eyeOf(abeam.centre, abeam.yaw, abeam.distance, -(10 + LOOK_DOWN.side * abeam.distance));
+    for (const p of [[0, 0, 4], [0, 400, 4]] as Ned[]) {
+      expect(seenShare(eye, p, 0, FOV, ASPECT)).toBeGreaterThan(MERGE_SHARE);
+      // Looked down on, it shows more of its length than from the low camera at the same distance.
+      expect(seenShare(eye, p, 0, FOV, ASPECT)).toBeGreaterThan(seenShare(low, p, 0, FOV, ASPECT));
+    }
+    const pa = projectShared(abeam, [0, 0, 4], FOV, ASPECT);
+    const pb = projectShared(abeam, [0, 400, 4], FOV, ASPECT);
+    expect(pa.x).toBeLessThan(pb.x);
+    for (const p of [pa, pb]) expect(Math.abs(p.y)).toBeLessThan(1);
   });
 
   it('under the water follows the fog: close boats go together in clear water, not in murky', () => {
@@ -84,7 +121,7 @@ describe('the common camera of the shared screen', () => {
 
   it('splits at once when a player goes to the periscope', () => {
     const merged = run(surfaced(400), 3);
-    const s = shareCamera({ a: [0, 0, 4], b: [0, 400, 4], external: false, t: 3, dt: 0.1, fov: FOV, aspect: ASPECT, waterSight: CLEAR }, merged.at(-1)!);
+    const s = shareCamera({ a: [0, 0, 4], b: [0, 400, 4], headings: [0, 0], external: false, t: 3, dt: 0.1, fov: FOV, aspect: ASPECT, waterSight: CLEAR }, merged.at(-1)!);
     expect(s.mode).toBe('split');
     expect(s.f).toBe(0);
   });

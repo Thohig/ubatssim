@@ -248,6 +248,7 @@ export function startScreen(): void {
         {
           a: position(a.session),
           b: position(b.session),
+          headings: [a.session.sim.kinematics().heading, b.session.sim.kinematics().heading],
           external: a.views.mode === 'external' && b.views.mode === 'external',
           t: now / 1000,
           dt,

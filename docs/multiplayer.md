@@ -433,9 +433,11 @@ testad i `tests/shareCamera.test.ts`).
 
 - **När:** båda spelarna har yttervyn (periskopet, bryggan, manöverrummet och genomskärningen är personliga; byter
   en dit delas skärmen direkt), och den gemensamma kameran skulle se båda ubåtarna tydligt:
-  - **Storleken i bilden** (`boatShare`): den bortre ubåtens längd är minst `MERGE_SHARE` (9,5 %) av bildens bredd.
-    Det motsvarar ungefär 400 m mellan ubåtarna på en skärm i 16:9, så två spelare som just gått till sjöss ser en
-    gemensam bild. Gränsen följer skärmens form: på en smalare skärm blir ubåtarna större i bilden och slås ihop
+  - **Storleken i bilden** (`seenShare`): varje ubåts längd som kameran ser den, kortare sedd förifrån eller
+    akterifrån (minst skrovet och tornet, 12 m), är minst `MERGE_SHARE` (5,5 %) av bildens bredd. Två ubåtar bredvid
+    varandra på samma kurs, som två spelare som just gått till sjöss, slås ihop upp till ungefär 500 m isär; ligger de
+    med sidan mot kameran upp till ungefär 600 m. Förut räknades hela längden oavsett vinkel, och
+    ubåtar sedda rakt akterifrån slogs ihop fast de syntes dåligt. Gränsen följer skärmens form: på en smalare skärm blir ubåtarna större i bilden och slås ihop
     längre isär, på en bredare kortare. I luften (båda grundare än 12 m) avgör storleken ensam; förut var det ett
     fast avstånd, 500 m från kameran.
   - **Under vattnet** dessutom ur samma vattendimma som scenen ritar med (`underwaterSight` i `environment.ts`: FogExp2
@@ -444,12 +446,14 @@ testad i `tests/shareCamera.test.ts`).
     dimman släpper igenom.
   - **En i ytläge och en neddykt:** kameran står under vattnet ovanför mittpunkten, och syns inte båda därifrån
     förblir skärmen delad.
-- **Hysteres:** ihop från `MERGE_SHARE` och isär under `SPLIT_SHARE` (7,5 %, ungefär 540 m isär i 16:9); under vattnet
+- **Hysteres:** ihop från `MERGE_SHARE` och isär under `SPLIT_SHARE` (4,3 %); under vattnet
   ihop under 80 % av dimmans gräns (`MERGE_AT`) och isär över 100 %; varje läge minst 3 s (`HOLD`), så att
   skärmen inte fladdrar när ubåtarna går parallellt vid gränsen.
 - **Kameran:** siktar på mittpunkten, tvärs över linjen mellan ubåtarna, på den sida där spelare 1 hamnar till
-  vänster och spelare 2 till höger. Avståndet är (halva avståndet mellan dem + en halv ubåtslängd) /
-  tan(halva den vågräta synvinkeln) · 1,2, aldrig närmare än yttervyns 73 m. Läget, riktningen och avståndet dämpas
+  vänster och spelare 2 till höger. Ju mer den skulle se ubåtarna rakt förifrån eller akterifrån (`endOn`; två
+  ubåtar bredvid varandra på samma kurs), desto högre står den och ser ned på dem: höjden är 0,25 av avståndet sedd
+  från sidan och 0,5 rakt i linje (`LOOK_DOWN`; högre syns sömmen mellan vågornas rutnät och det plana havet), så att längden syns. Förut sågs de rakt akterifrån, små och korta.
+  Avståndet räcker för båda ubåtarna, för och akter, med marginalen 1,2 i bilden, aldrig närmare än yttervyns 73 m. Läget, riktningen och avståndet dämpas
   (0,3 s, ungefär en sekund till ro), och riktningen vänder inte tvärt när ubåtarna byter plats: den går runt med
   dem. Närmare än 15 m behåller kameran sin sida. Den sköts automatiskt och går inte att vrida.
 - **Övergången:** ihop glider båda halvornas kameror från yttervyn till den gemensamma kamerans läge på en sekund,
