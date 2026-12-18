@@ -30,7 +30,9 @@ function bench() {
   const clock = { t: 0 };
   let k = 0;
   let n = 0;
-  const host = new WorldHost({ env: ENV, now: () => clock.t * 1000, newKey: () => `key-${++k}`, newName: () => `U Båt ${++n}`, newCode: () => 'K7QM' });
+  let c = 0;
+  const codes = ['K7QMH4', 'H4RTB2', 'B2XYP9', 'P9WDM3'];
+  const host = new WorldHost({ env: ENV, now: () => clock.t * 1000, newKey: () => `key-${++k}`, newName: () => `U Båt ${++n}`, newCode: () => codes[c++ % codes.length]! });
   class FakeSocket implements WebSocketLike {
     readyState = 0;
     onopen: (() => void) | null = null;
@@ -58,9 +60,9 @@ function bench() {
         const r = host.hello(m.version, m.key, this.out);
         if (r.ok) this.visitor = r.visitor;
       } else if (m.type === 'screen') {
-        const r = host.openScreen(m.version, 'lokal', this.out);
+        const r = host.openScreen(m.version, this.out);
         if (r.ok) this.screen = r.screen;
-      } else if (m.type === 'pair' && this.visitor) host.pair(this.visitor, m.code, 'lokal');
+      } else if (m.type === 'pair' && this.visitor) host.pair(this.visitor, m.code);
       else if (this.visitor) host.receive(this.visitor, m);
     }
     close(): void {
@@ -116,7 +118,7 @@ function screenPage(b: ReturnType<typeof bench>) {
   const screen = new RemoteScreen(
     'ws://test',
     {
-      code: (c) => events.push(`code ${c}`),
+      code: (c) => events.push(`code ${c.join(' ')}`),
       place: (slot) => events.push(`place ${slot}`),
       view: (slot) => events.push(`view ${slot}`),
       failed: (t) => events.push(`failed ${t}`),
@@ -129,15 +131,15 @@ function screenPage(b: ReturnType<typeof bench>) {
 }
 
 describe('the shared screen in the page', () => {
-  it('shows a code, and a boat in each place from the phones that pair with it', async () => {
+  it('shows a code for each place, and a boat in each place from the phones that pair with it', async () => {
     const b = bench();
     const { screen, events } = screenPage(b);
     await settle();
-    expect(screen.code).toBe('K7QM');
-    expect(events).toContain('code K7QM');
-    // The phones scanned the code before they were at sea: they pair when the boat is ready.
-    const a = phone(b, 'k7qm'.toUpperCase());
-    const c = phone(b, 'K7QM');
+    expect(screen.codes).toEqual(['K7QMH4', 'H4RTB2']);
+    expect(events).toContain('code K7QMH4 H4RTB2');
+    // The phones scanned the codes before they were at sea: they pair when the boat is ready.
+    const a = phone(b, 'k7qmh4'.toUpperCase());
+    const c = phone(b, 'H4RTB2');
     await settle();
     await b.run(0.5);
     expect(a.slots).toEqual([0]);
@@ -155,14 +157,14 @@ describe('the shared screen in the page', () => {
     expect(Array.from(s0.sim.y.slice(0, 3))).toEqual(Array.from(a.session()!.sim.y.slice(0, 3)));
     expect(s0.sim.y[1]).not.toBeCloseTo(s1.sim.y[1]!, 0);
     // A full screen shows no code.
-    expect(screen.code).toBe('');
+    expect(screen.codes).toEqual(['', '']);
   });
 
   it('carries the log and the view to the place, and an order from the phone shows there', async () => {
     const b = bench();
     const { screen, events } = screenPage(b);
     await settle();
-    const a = phone(b, 'K7QM');
+    const a = phone(b, 'K7QMH4');
     await settle();
     await b.run(1);
     a.session()!.ctrl.submit({ kind: 'setHeading', heading: 90 });
@@ -180,7 +182,7 @@ describe('the shared screen in the page', () => {
     const b = bench();
     const { screen } = screenPage(b);
     await settle();
-    const a = phone(b, 'K7QM');
+    const a = phone(b, 'K7QMH4');
     await settle();
     await b.run(1);
     const first = screen.places[0].session!;
@@ -188,7 +190,8 @@ describe('the shared screen in the page', () => {
     await settle();
     expect(screen.places[0].session).toBeNull();
     // Another phone gets the free place.
-    const c = phone(b, screen.code || 'K7QM');
+    expect(screen.codes[0]).toBe('B2XYP9');
+    const c = phone(b, screen.codes[0]);
     await settle();
     await b.run(1);
     expect(screen.places[0].name).toBe('U Båt 2');
@@ -205,7 +208,7 @@ describe('the shared screen in the page', () => {
     const b = bench();
     const { screen } = screenPage(b);
     await settle();
-    const a = phone(b, 'K7QM');
+    const a = phone(b, 'K7QMH4');
     await settle();
     await b.run(0.5);
     expect(a.game.screenSlot).toBe(0);

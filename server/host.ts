@@ -30,14 +30,10 @@ export interface HostConfig {
   newCode?: () => string;
 }
 
-/** How long a shared screen's code is valid [ms]; a new one comes while the screen has room. */
-export const CODE_MS = 120_000;
 /** Boats on one shared screen. */
 export const SCREEN_SLOTS = 2;
 
-export const NO_SCREEN = 'Ingen delad skärm har den koden. Koden byts varannan minut: skanna den igen.';
-export const SCREEN_ELSEWHERE = 'Telefonen och skärmen måste vara på samma nätverk (samma wifi).';
-export const SCREEN_FULL = 'Den delade skärmen visar redan två ubåtar.';
+export const NO_SCREEN = 'Ingen ledig plats på en delad skärm har den koden. Skanna koden i en ledig halva igen.';
 export const PAIR_NO_BOAT = 'Gå till sjöss innan ubåten kopplas till skärmen.';
 
 /** Random code characters, hard to guess. */
@@ -50,12 +46,9 @@ function randomCode(): string {
 /** A shared screen: a connection with no boat that is sent what up to two players' boats are sent. */
 interface Screen {
   readonly id: string;
-  /** Where it connects from (the server's key for the address): a phone must come from the same. */
-  readonly where: string;
   readonly send: (msg: ServerMessage) => void;
-  code: string;
-  /** When the code was made [ms]. */
-  codeAt: number;
+  /** Each free place's code ('' while a player is there): a phone with it gets that place, from any network. */
+  readonly codes: string[];
   /** The visitors shown, by place. */
   readonly slots: (string | null)[];
 }
@@ -104,8 +97,8 @@ interface Visitor {
   lostSaid: string | null;
   /** What was last sent of the vote (sent again only when it changes). */
   voteSent: string;
-  /** The shared screen showing the boat, and its place there, or null. */
-  screen: { id: string; slot: Slot } | null;
+  /** The shared screen showing the boat, its place there and the code it came with, or null. */
+  screen: { id: string; slot: Slot; code: string } | null;
   /** Log lines not yet sent to the shared screen. */
   screenLog: (LogEntry & { seq?: number })[];
 }
@@ -272,7 +265,6 @@ export class WorldHost {
    */
   advance(elapsed: number): number {
     this.expire();
-    this.renewCodes();
     if (this.world.players.length === 0) {
       this.acc = 0;
       return 0;
@@ -320,16 +312,17 @@ export class WorldHost {
   }
 
   /**
-   * A shared screen connects (`where` is its address as the server keys it): it gets a code and the world's
-   * facts. It is no player: not in `boats`, not in the world's places, and it sends no orders.
+   * A shared screen connects: it gets a code for each place and the world's facts. It is no player: not in
+   * `boats`, not in the world's places, and it sends no orders.
    */
-  openScreen(version: number, where: string, send: (msg: ServerMessage) => void): ScreenHello {
+  openScreen(version: number, send: (msg: ServerMessage) => void): ScreenHello {
     if (version < PROTOCOL_VERSION) return { ok: false, text: OLD_PAGE };
     if (version > PROTOCOL_VERSION) return { ok: false, text: NEW_PAGE };
-    const s: Screen = { id: `s${this.nextScreen++}`, where, send, code: this.newCode(), codeAt: this.now(), slots: Array<string | null>(SCREEN_SLOTS).fill(null) };
+    const s: Screen = { id: `s${this.nextScreen++}`, send, codes: Array<string>(SCREEN_SLOTS).fill(''), slots: Array<string | null>(SCREEN_SLOTS).fill(null) };
+    for (let i = 0; i < SCREEN_SLOTS; i++) s.codes[i] = this.newCode();
     this.screens.set(s.id, s);
     send(worldInfo(this.world, null));
-    this.sendCode(s);
+    this.sendCodes(s);
     return { ok: true, screen: s.id };
   }
 
@@ -348,10 +341,10 @@ export class WorldHost {
   }
 
   /**
-   * A player's boat to the shared screen with `code`, from `where` (the same address as the screen: guessing
-   * codes from elsewhere gets nothing). Null when it is paired, else why not (also sent to the visitor).
+   * A player's boat to the place on a shared screen whose code is `code`. Null when it is paired, else why not
+   * (also sent to the visitor).
    */
-  pair(id: string, code: string, where: string): string | null {
+  pair(id: string, code: string): string | null {
     const v = this.visitors.get(id);
     if (!v?.send) return null;
     const refuse = (text: string) => {
@@ -359,24 +352,23 @@ export class WorldHost {
       return text;
     };
     if (!v.player) return refuse(PAIR_NO_BOAT);
-    const s = [...this.screens.values()].find((x) => x.code === code && this.now() - x.codeAt < CODE_MS);
-    if (!s) return refuse(NO_SCREEN);
-    if (s.where !== where) return refuse(SCREEN_ELSEWHERE);
-    if (v.screen?.id === s.id) {
+    if (v.screen?.code === code) {
+      // The same phone again with the same code (a new boat, the page asked once more): it keeps its place.
       v.send({ type: 'paired', slot: v.screen.slot });
       return null;
     }
-    const slot = s.slots.indexOf(null);
-    if (slot < 0) return refuse(SCREEN_FULL);
+    const s = [...this.screens.values()].find((x) => x.codes.includes(code));
+    if (!s) return refuse(NO_SCREEN);
+    const slot = s.codes.indexOf(code) as Slot;
     this.unpair(v, false);
     s.slots[slot] = v.id;
-    v.screen = { id: s.id, slot: slot as Slot };
+    s.codes[slot] = '';
+    v.screen = { id: s.id, slot, code };
     // The lines so far, so that the screen's half starts with the boat's recent log.
     v.screenLog = v.player.ctrl.log.slice(-2).map((e) => ({ ...e }));
-    v.send({ type: 'paired', slot: slot as Slot });
-    this.sendBoat(s, slot as Slot);
-    // A full screen needs no code; a screen with room keeps its code.
-    if (!s.slots.includes(null)) s.send({ type: 'screenCode', code: '', expiresIn: 0 });
+    v.send({ type: 'paired', slot });
+    this.sendBoat(s, slot);
+    this.sendCodes(s);
     return null;
   }
 
@@ -389,38 +381,24 @@ export class WorldHost {
     if (tell) v.send?.({ type: 'unpaired' });
     const s = this.screens.get(at.id);
     if (!s) return;
-    const wasFull = !s.slots.includes(null);
     s.slots[at.slot] = null;
+    // A new code for the free place: the old one may have been seen by anyone.
+    s.codes[at.slot] = this.newCode();
     s.send({ type: 'screenBoat', slot: at.slot, name: null, boat: false });
-    if (wasFull) {
-      s.code = this.newCode();
-      s.codeAt = this.now();
-      this.sendCode(s);
-    }
+    this.sendCodes(s);
   }
 
   private newCode(): string {
-    const taken = new Set([...this.screens.values()].map((s) => s.code));
+    const taken = new Set([...this.screens.values()].flatMap((s) => s.codes));
     const make = this.config.newCode ?? randomCode;
     for (;;) {
       const c = make();
-      if (!taken.has(c)) return c;
+      if (c && !taken.has(c)) return c;
     }
   }
 
-  private sendCode(s: Screen): void {
-    s.send({ type: 'screenCode', code: s.code, expiresIn: Math.max(0, Math.round((CODE_MS - (this.now() - s.codeAt)) / 1000)) });
-  }
-
-  /** A screen with room gets a new code when its code runs out. */
-  private renewCodes(): void {
-    const t = this.now();
-    for (const s of this.screens.values()) {
-      if (!s.slots.includes(null) || t - s.codeAt < CODE_MS) continue;
-      s.code = this.newCode();
-      s.codeAt = t;
-      this.sendCode(s);
-    }
+  private sendCodes(s: Screen): void {
+    s.send({ type: 'screenCode', codes: [s.codes[0] ?? '', s.codes[1] ?? ''] });
   }
 
   /** Tells a screen who is in a place and whether that player has a boat now. */

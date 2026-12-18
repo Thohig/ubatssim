@@ -222,7 +222,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       if (screen !== null) return fail(BAD_MESSAGE);
       if (visitor === null && msg.type === 'screen') {
         if ((screens.get(ip) ?? 0) >= limits.screensPerIp) return fail(SCREENS_PER_IP);
-        const r = host.openScreen(msg.version, ip, send);
+        const r = host.openScreen(msg.version, send);
         if (!r.ok) return fail(r.text);
         screen = r.screen;
         screens.set(ip, (screens.get(ip) ?? 0) + 1);
@@ -248,7 +248,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       if (msg.type === 'propose' && !proposals.hit(ip, limits.proposalsPerHour)) return send({ type: 'error', text: PROPOSALS_PER_IP });
       if (msg.type === 'pair') {
         if (!pairs.hit(ip, limits.pairsPerMin)) return send({ type: 'error', text: PAIRS_PER_IP });
-        host.pair(visitor, msg.code, ip);
+        host.pair(visitor, msg.code);
         return;
       }
       host.receive(visitor, msg);

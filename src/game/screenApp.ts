@@ -115,24 +115,24 @@ export function startScreen(): void {
     half.wait.hidden = half.session !== null;
     half.hud.hidden = half.session === null;
     if (half.session) return;
-    // Every free half shows the code, so that both phones can scan at once; the first to pair gets the first free place.
-    const bothFree = screen.places.every((p) => p.name === null);
+    // Each free half shows its own code: the phone that scans it gets that half.
+    const code = screen.codes[half.slot];
     const player = `Spelare ${half.slot + 1}`;
     if (failed !== null) {
       const again = h('button', { type: 'button', class: 'sc-btn' }, 'Försök igen');
       again.addEventListener('click', () => location.reload());
       half.wait.replaceChildren(h('h2', null, 'Ingen förbindelse'), h('p', null, failed), again);
     } else if (place.name) half.wait.replaceChildren(h('h2', null, place.name), h('p', null, 'Ubåten är inte till sjöss just nu. Den visas här när spelaren går till sjöss igen.'));
-    else if (screen.code) {
-      const url = phoneUrl(screen.code, location);
+    else if (code) {
+      const url = phoneUrl(code, location);
       const qr = h('div', { class: 'sc-qr', 'aria-label': `QR-kod till ${url}` });
       qr.append(qrSvg(url));
       half.wait.replaceChildren(
-        h('h2', null, bothFree ? 'Skanna med telefonen' : `${player}: skanna med telefonen`),
+        h('h2', null, `${player}: skanna med telefonen`),
         qr,
-        h('p', { class: 'sc-code' }, screen.code),
+        h('p', { class: 'sc-code' }, code),
         h('p', { class: 'sc-url' }, url),
-        h('p', null, 'Telefonen blir ditt kontrollbord och bilden visas här. Telefonen och skärmen ska vara på samma wifi.'),
+        h('p', null, 'Gå till sjöss på telefonen: den blir ditt kontrollbord, och bilden visas här.'),
       );
     } else if (!screen.answered) half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Ansluter …'));
     else half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Väntar.'));
@@ -168,8 +168,8 @@ export function startScreen(): void {
   };
 
   const screen: RemoteScreen = new RemoteScreen(SERVER, {
-    code(code) {
-      status.textContent = code ? `Kod ${code}` : 'Två ubåtar';
+    code(codes) {
+      status.textContent = codes.some((c) => c) ? '' : 'Två ubåtar';
       halves.forEach(showWait);
     },
     place(slot) {

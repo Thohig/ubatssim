@@ -353,11 +353,11 @@ determinismtestet står still.
 
 ### För spelarna
 
-1. På datorn väljer man **Delad skärm** på startsidan. Sidan blir skärmen (`?delad`), som visar en kod och en
-   QR-kod i varje ledig halva (samma kod), så att båda kan skanna samtidigt.
-2. Varje spelare skannar QR-koden med sin telefon (`…/ubatssim/?skarm=K7QM`). Startsidan säger att ubåten visas på
-   den stora skärmen, och Till sjöss går med som vanligt och kopplar sedan ubåten till skärmen. Först då tar
-   ubåten en plats: den första lediga, oavsett vilken halvas kod telefonen skannade.
+1. På datorn väljer man **Delad skärm** på startsidan. Sidan blir skärmen (`?delad`), som visar en egen kod och
+   QR-kod i varje ledig halva, så att båda kan skanna samtidigt.
+2. Varje spelare skannar QR-koden i sin halva med telefonen (`…/ubatssim/?skarm=K7QMH4`), från vilket nätverk som
+   helst (wifi eller mobilnätet). Startsidan säger att ubåten visas på den stora skärmen, och Till sjöss går med som
+   vanligt och kopplar sedan ubåten till den halvan.
 3. Skärmen delas lodrätt i två halvor, en per ubåt. Varje halva har en rad med namn, djup, kurs och fart, planraden
    och de två senaste loggraderna (`hudLine`, de senaste 8 s).
 4. Telefonen blir ett **kontrollbord** (`body.controller`): skärmkontrollerna, instrumentpanelen, loggen, sjökortet
@@ -374,28 +374,29 @@ den första.
 
 - Meddelanden från klienten, kontrollerade i `parseClientMessage`:
   - `{ type: 'screen', version }`: en skärms första meddelande i stället för `hello`. Den får
-    `{ type: 'screenCode', code, expiresIn }` och världens `world`, och skickar sedan ingenting (allt annat stänger
+    `{ type: 'screenCode', codes }` (en kod per plats, `''` där en spelare finns) och världens `world`, och skickar sedan ingenting (allt annat stänger
     den).
-  - `{ type: 'pair', code }`: telefonen kopplar sin ubåt till skärmen och får `{ type: 'paired', slot }` eller ett
-    `error` som säger varför inte (ingen ubåt än, fel eller gammal kod, en annan adress, skärmen full). En skärm tar
+  - `{ type: 'pair', code }`: telefonen kopplar sin ubåt till platsen med den koden och får `{ type: 'paired', slot }`
+    eller ett `error` som säger varför inte (ingen ubåt än, ingen ledig plats har koden). En skärm tar
     högst två ubåtar (`SCREEN_SLOTS`). `{ type: 'unpair' }` kopplar loss.
   - `{ type: 'view', view }`: vyn (`ViewInfo`: läget, blickriktningarna, förstoringen, platsen i manöverrummet,
     genomskärningens vinklar) skickas vidare till skärmen, högst tio gånger i sekunden och bara när den ändrats. Det
     är ingen `Order`: vyn tillhör spelaren, inte simuleringen.
 - Till skärmen: `screenBoat` (en plats fick eller förlorade en spelare, `name`, eller en ubåt, `boat`), `snap` och
   `log` märkta med platsen (`slot`), och `view`. Till telefonen `unpaired` när skärmen försvinner.
-- `WorldHost` håller skärmarna (koden, adressen och platserna) och skickar vid varje ögonblicksbild också
+- `WorldHost` håller skärmarna (platserna och deras koder) och skickar vid varje ögonblicksbild också
   `snapshotFor(ubåt)` till skärmen: två strömmar i 10 Hz, ungefär dubbla trafiken mot en spelare.
 - **Skärmen ser bara det spelarna ser:** exakt samma `snapshotFor` som telefonerna (testat), ingen nyckel, inga
   order. En ny ubåt (efter en förlorad, eller en ny miljö) behåller platsen; en spelare som lämnar världen behåller
   platsen utan ubåt, och en spelare som är borta mer än en minut lämnar den.
-- **Koden** är fyra tecken utan O, 0, I och 1 (`CODE_CHARS`). Den gäller i 2 minuter (`CODE_MS`) och byts så länge
-  skärmen har plats; en full skärm visar ingen kod. `pair` räknas mot gränserna per IP (`pairsPerMin`, 10), och
-  telefonen måste ha samma adress som skärmen (samma wifi, IPv6 samma /64). Att gissa koder blir meningslöst; en
-  telefon på mobilnätet får gå över till wifi. Högst två skärmar per adress (`screensPerIp`).
+- **Koderna** är sex tecken utan O, 0, I och 1 (`CODE_CHARS`), en per ledig plats. En kod gäller så länge platsen
+  är ledig och skärmen finns kvar; en plats som lämnas får en ny. Telefonen kan vara på vilket nätverk som helst:
+  förut krävdes samma adress som skärmen, men en dator på IPv6 och en telefon på IPv4 på samma wifi fick då inte
+  koppla. Koden är alltså det enda som håller andra borta, och med 32⁶ ≈ 10⁹ koder och `pairsPerMin` (10 per IP och
+  minut) blir det meningslöst att gissa. Högst två skärmar per adress (`screensPerIp`).
 - Skärmen är ingen spelare: den räknas inte i hälsans `"rum"` eller `anslutningar`, i `maxPlayers` eller av botarna.
 - Laddas skärmsidan om (eller bryts förbindelsen) glömmer servern skärmen: telefonerna får `unpaired` och visar
-  bilden själva igen, och skärmen får en ny kod.
+  bilden själva igen, och skärmen får nya koder.
 
 ### Sidan
 
@@ -455,8 +456,8 @@ testad i `tests/shareCamera.test.ts`).
 
 ### Stegen (klara)
 
-1. Protokollet, servern och kopplingen. Tester i `tests/sharedScreen.test.ts`: koden, samma adress, högst två
-   ubåtar, att koden går ut och byts, att skärmen får exakt `snapshotFor`, vyn, och att skärmen inte räknas i hälsan.
+1. Protokollet, servern och kopplingen. Tester i `tests/sharedScreen.test.ts`: en kod per plats, från vilket nätverk
+   som helst, högst två ubåtar, att en lämnad plats får en ny kod, att skärmen får exakt `snapshotFor`, vyn, och att skärmen inte räknas i hälsan.
 2. `RemoteScreen` och telefonens sida i `RemoteGame`, testade med en fejkad WebSocket (`tests/remoteScreen.test.ts`).
 3. Två scener på skärmen och HUD-raden i varje halva.
    - 3b. Den gemensamma kameran (`shareCamera` och övergången).

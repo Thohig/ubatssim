@@ -1,5 +1,5 @@
 /**
- * The shared screen's addresses: the screen itself (`?delad`) and the phones' (`?skarm=K7QM`), which the screen
+ * The shared screen's addresses: the screen itself (`?delad`) and the phones' (`?skarm=K7QMH4`), which the screen
  * shows as a QR code. `?server=` comes along, so that a screen against a local server sends its phones there too
  * (`serverUrl` lets it point only at this machine). Pure, for the tests.
  */
@@ -7,7 +7,7 @@ import { parseCode } from '../net/protocol';
 
 /** The screen's page: `?delad`. */
 export const SCREEN_PARAM = 'delad';
-/** A phone's page with the screen's code: `?skarm=K7QM`. */
+/** A phone's page with the screen's code: `?skarm=K7QMH4`. */
 export const PHONE_PARAM = 'skarm';
 
 interface Where {

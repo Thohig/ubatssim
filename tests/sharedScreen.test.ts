@@ -1,11 +1,11 @@
-// The shared screen on the server (docs/multiplayer.md, "Delad skärm"): the code, the pairing from the same
-// address, at most two boats, exactly the player's own snapshots to the screen, the view passed on, and the screen
+// The shared screen on the server (docs/multiplayer.md, "Delad skärm"): a code for each place, the pairing from
+// any network, at most two boats, exactly the player's own snapshots to the screen, the view passed on, and the screen
 // not counted as a player.
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { parseClientMessage, parseCode, PROTOCOL_VERSION, type ServerMessage, type Snapshot, type ViewInfo } from '../src/net/protocol';
 import { DEFAULT_LIMITS, PAIRS_PER_IP, startServer, type RunningServer } from '../server/app';
-import { CODE_MS, NO_SCREEN, PAIR_NO_BOAT, SCREEN_ELSEWHERE, SCREEN_FULL, SNAP_STEPS, WorldHost } from '../server/host';
+import { NO_SCREEN, PAIR_NO_BOAT, SNAP_STEPS, WorldHost } from '../server/host';
 
 const ENV = { area: 'westCoast', sea: 'calm', conditions: 'day' } as const;
 
@@ -28,26 +28,26 @@ const VIEW: ViewInfo = {
 describe('the protocol of the shared screen', () => {
   it('checks the screen, the pairing, the view and the code', () => {
     expect(parseClientMessage('{"type":"screen","version":1}')).toEqual({ type: 'screen', version: 1 });
-    expect(parseClientMessage('{"type":"pair","code":"k7qm"}')).toEqual({ type: 'pair', code: 'K7QM' });
+    expect(parseClientMessage('{"type":"pair","code":"k7qmh4"}')).toEqual({ type: 'pair', code: 'K7QMH4' });
     expect(parseClientMessage('{"type":"unpair"}')).toEqual({ type: 'unpair' });
     expect(parseClientMessage(JSON.stringify({ type: 'view', view: VIEW }))).toEqual({ type: 'view', view: VIEW });
     for (const bad of [
       '{"type":"screen"}',
       '{"type":"screen","version":1,"slots":4}',
-      '{"type":"pair","code":"K7Q"}',
-      '{"type":"pair","code":"K7QMX"}',
+      '{"type":"pair","code":"K7QM"}',
+      '{"type":"pair","code":"K7QMH4X"}',
       // O, 0, I and 1 are left out: they are easily mistaken for one another.
-      '{"type":"pair","code":"K0QM"}',
-      '{"type":"pair","code":1234}',
+      '{"type":"pair","code":"K0QMH4"}',
+      '{"type":"pair","code":123456}',
       JSON.stringify({ type: 'view', view: { ...VIEW, mode: 'map' } }),
       JSON.stringify({ type: 'view', view: { ...VIEW, zoom: Number.NaN } }),
       JSON.stringify({ type: 'view', view: { ...VIEW, extra: 1 } }),
       JSON.stringify({ type: 'view', view: { ...VIEW, cutPlan: 'front' } }),
-      '{"type":"unpair","code":"K7QM"}',
+      '{"type":"unpair","code":"K7QMH4"}',
     ]) {
       expect(parseClientMessage(bad), bad).toBeNull();
     }
-    expect(parseCode(' k7qm ')).toBe('K7QM');
+    expect(parseCode(' k7qmh4 ')).toBe('K7QMH4');
   });
 });
 
@@ -60,29 +60,29 @@ function player(host: WorldHost) {
   return { id: r.visitor, got, of, last: <T extends ServerMessage['type']>(type: T) => of(type).at(-1) };
 }
 
-/** A made-up shared screen at `where`. */
-function screen(host: WorldHost, where = 'hemma') {
+/** A made-up shared screen. `code(slot)` is that place's code now ('' with a player there). */
+function screen(host: WorldHost) {
   const got: ServerMessage[] = [];
-  const r = host.openScreen(PROTOCOL_VERSION, where, (m) => got.push(m));
+  const r = host.openScreen(PROTOCOL_VERSION, (m) => got.push(m));
   if (!r.ok) throw new Error(r.text);
   const of = <T extends ServerMessage['type']>(type: T) => got.filter((m): m is Extract<ServerMessage, { type: T }> => m.type === type);
-  return { id: r.screen, got, of, last: <T extends ServerMessage['type']>(type: T) => of(type).at(-1), code: () => of('screenCode').at(-1)!.code };
+  const code = (slot: 0 | 1) => of('screenCode').at(-1)!.codes[slot];
+  return { id: r.screen, got, of, last: <T extends ServerMessage['type']>(type: T) => of(type).at(-1), code };
 }
 
 function makeHost(clock = { t: 0 }) {
   let k = 0;
   let n = 0;
   let c = 0;
-  const codes = ['K7QM', 'H4RT', 'B2XY', 'P9WD', 'M3NC'];
+  const codes = ['K7QMH4', 'H4RTB2', 'B2XYP9', 'P9WDM3', 'M3NCK7', 'RT5WQ8'];
   return new WorldHost({ env: ENV, now: () => clock.t, newKey: () => `key-${++k}`, newName: () => `U Båt ${++n}`, newCode: () => codes[c++ % codes.length]! });
 }
 
 describe('the shared screen on the host', () => {
-  it('gets a code and the world, and is no player', () => {
+  it('gets a code for each place and the world, and is no player', () => {
     const host = makeHost();
     const s = screen(host);
-    expect(s.code()).toBe('K7QM');
-    expect(s.last('screenCode')!.expiresIn).toBe(CODE_MS / 1000);
+    expect(s.last('screenCode')).toEqual({ type: 'screenCode', codes: ['K7QMH4', 'H4RTB2'] });
     expect(s.last('world')).toBeTruthy();
     expect(host.boats).toBe(0);
     expect(host.connections).toBe(0);
@@ -91,54 +91,55 @@ describe('the shared screen on the host', () => {
     expect(host.advance(1)).toBe(0);
   });
 
-  it('pairs two boats from the same address, and refuses a third, another address, a wrong code and no boat', () => {
+  it('gives each phone the place of the code it scanned, from any network, and refuses a used code and no boat', () => {
     const host = makeHost();
     const s = screen(host);
     const [a, b, c, d] = [player(host), player(host), player(host), player(host)];
-    expect(host.pair(a.id, s.code(), 'hemma')).toBe(PAIR_NO_BOAT);
+    const [first, second] = [s.code(0), s.code(1)];
+    expect(host.pair(a.id, first)).toBe(PAIR_NO_BOAT);
     for (const p of [a, b, c, d]) host.receive(p.id, { type: 'join' });
-    expect(host.pair(a.id, 'ZZZZ', 'hemma')).toBe(NO_SCREEN);
-    expect(host.pair(a.id, s.code(), 'grannen')).toBe(SCREEN_ELSEWHERE);
-    expect(a.last('error')!.text).toBe(SCREEN_ELSEWHERE);
-    expect(host.pair(a.id, s.code(), 'hemma')).toBeNull();
-    expect(a.last('paired')).toEqual({ type: 'paired', slot: 0 });
-    expect(s.of('screenBoat').at(-1)).toEqual({ type: 'screenBoat', slot: 0, name: 'U Båt 1', boat: true });
-    // The same phone again: the same place.
-    expect(host.pair(a.id, s.code(), 'hemma')).toBeNull();
-    const code = s.code();
-    expect(host.pair(b.id, code, 'hemma')).toBeNull();
+    expect(host.pair(a.id, 'ZZZZZZ')).toBe(NO_SCREEN);
+    expect(a.last('error')!.text).toBe(NO_SCREEN);
+    // The second half's code first: that half.
+    expect(host.pair(b.id, second)).toBeNull();
     expect(b.last('paired')).toEqual({ type: 'paired', slot: 1 });
+    expect(s.of('screenBoat').at(-1)).toEqual({ type: 'screenBoat', slot: 1, name: 'U Båt 2', boat: true });
+    expect(s.last('screenCode')!.codes).toEqual([first, '']);
+    // The same phone with the same code again: the same place.
+    expect(host.pair(b.id, second)).toBeNull();
+    expect(b.last('paired')).toEqual({ type: 'paired', slot: 1 });
+    // A taken place's code pairs no one else.
+    expect(host.pair(c.id, second)).toBe(NO_SCREEN);
+    expect(host.pair(a.id, first)).toBeNull();
+    expect(a.last('paired')).toEqual({ type: 'paired', slot: 0 });
     // A full screen shows no code.
-    expect(s.code()).toBe('');
-    expect(host.pair(c.id, code, 'hemma')).toBe(SCREEN_FULL);
+    expect(s.last('screenCode')!.codes).toEqual(['', '']);
+    expect(host.pair(c.id, first)).toBe(NO_SCREEN);
     expect(host.boats).toBe(4);
+    // A place given up gets a new code: the old one may have been seen by anyone.
     host.receive(b.id, { type: 'unpair' });
     expect(b.last('unpaired')).toBeTruthy();
     expect(s.of('screenBoat').at(-1)).toEqual({ type: 'screenBoat', slot: 1, name: null, boat: false });
-    const next = s.code();
+    const next = s.code(1);
     expect(next).not.toBe('');
-    expect(host.pair(c.id, next, 'hemma')).toBeNull();
+    expect(next).not.toBe(second);
+    expect(host.pair(c.id, second)).toBe(NO_SCREEN);
+    expect(host.pair(c.id, next)).toBeNull();
     expect(c.last('paired')).toEqual({ type: 'paired', slot: 1 });
-    // Filled again.
-    host.receive(a.id, { type: 'unpair' });
-    const again = s.code();
-    host.pair(a.id, again, 'hemma');
-    expect(host.pair(d.id, again, 'hemma')).toBe(SCREEN_FULL);
+    expect(host.pair(d.id, next)).toBe(NO_SCREEN);
   });
 
-  it('sends a third phone to another screen', () => {
+  it('moves a phone to another screen with that screen’s code', () => {
     const host = makeHost();
     const s = screen(host);
-    const ps = [player(host), player(host), player(host)];
-    for (const p of ps) host.receive(p.id, { type: 'join' });
-    const code = s.code();
-    host.pair(ps[0]!.id, code, 'hemma');
-    // A second screen's code is no way round it.
+    const a = player(host);
+    host.receive(a.id, { type: 'join' });
+    host.pair(a.id, s.code(0));
     const other = screen(host);
-    host.pair(ps[1]!.id, code, 'hemma');
-    expect(host.pair(ps[2]!.id, code, 'hemma')).toBe(SCREEN_FULL);
-    expect(host.pair(ps[2]!.id, other.code(), 'hemma')).toBeNull();
-    expect(ps[2]!.last('paired')).toEqual({ type: 'paired', slot: 0 });
+    expect(host.pair(a.id, other.code(0))).toBeNull();
+    expect(a.last('paired')).toEqual({ type: 'paired', slot: 0 });
+    expect(s.of('screenBoat').at(-1)).toEqual({ type: 'screenBoat', slot: 0, name: null, boat: false });
+    expect(s.code(0)).not.toBe('');
   });
 
   it('gives the screen exactly the player’s own snapshots, with the place', () => {
@@ -147,8 +148,8 @@ describe('the shared screen on the host', () => {
     const [a, b] = [player(host), player(host)];
     host.receive(a.id, { type: 'join' });
     host.receive(b.id, { type: 'join' });
-    host.pair(a.id, s.code(), 'hemma');
-    host.pair(b.id, s.code(), 'hemma');
+    host.pair(a.id, s.code(0));
+    host.pair(b.id, s.code(1));
     host.receive(a.id, { type: 'order', seq: 1, order: { kind: 'setSpeed', knots: 6 } });
     for (let i = 0; i < SNAP_STEPS * 3; i++) host.step();
     const own = (p: typeof a) => p.of('snap').at(-1)!;
@@ -172,23 +173,22 @@ describe('the shared screen on the host', () => {
     host.receive(b.id, { type: 'join' });
     host.receive(b.id, { type: 'view', view: VIEW });
     expect(s.of('view')).toHaveLength(0);
-    host.pair(a.id, s.code(), 'hemma');
+    host.pair(a.id, s.code(0));
     host.receive(a.id, { type: 'view', view: VIEW });
     expect(s.last('view')).toEqual({ type: 'view', slot: 0, view: VIEW });
   });
 
-  it('renews the code of a screen with room, and a code that ran out pairs nothing', () => {
+  it('keeps a free place’s code while the screen is there', () => {
     const clock = { t: 0 };
     const host = makeHost(clock);
     const s = screen(host);
     const a = player(host);
     host.receive(a.id, { type: 'join' });
-    const old = s.code();
-    clock.t = CODE_MS + 1;
-    expect(host.pair(a.id, old, 'hemma')).toBe(NO_SCREEN);
+    const code = s.code(0);
+    clock.t = 30 * 60_000;
     host.advance(0.01);
-    expect(s.code()).not.toBe(old);
-    expect(host.pair(a.id, s.code(), 'hemma')).toBeNull();
+    expect(s.code(0)).toBe(code);
+    expect(host.pair(a.id, code)).toBeNull();
   });
 
   it('tells the phones when the screen goes, and the screen when a player goes', () => {
@@ -198,8 +198,8 @@ describe('the shared screen on the host', () => {
     const [a, b] = [player(host), player(host)];
     host.receive(a.id, { type: 'join' });
     host.receive(b.id, { type: 'join' });
-    host.pair(a.id, s.code(), 'hemma');
-    host.pair(b.id, s.code(), 'hemma');
+    host.pair(a.id, s.code(0));
+    host.pair(b.id, s.code(1));
     // Leaving the world: the place stays the player's, without a boat.
     host.receive(a.id, { type: 'leave' });
     expect(s.of('screenBoat').at(-1)).toEqual({ type: 'screenBoat', slot: 0, name: 'U Båt 1', boat: false });
@@ -222,7 +222,7 @@ describe('the shared screen on the host', () => {
     const s = screen(host);
     const a = player(host);
     host.receive(a.id, { type: 'join' });
-    host.pair(a.id, s.code(), 'hemma');
+    host.pair(a.id, s.code(0));
     host.drop(a.id);
     const got: ServerMessage[] = [];
     host.hello(PROTOCOL_VERSION, 'key-1', (m) => got.push(m));
@@ -279,7 +279,7 @@ describe('the shared screen over WebSocket', () => {
     await phone.wait('welcome');
     phone.send({ type: 'join' });
     await phone.wait('joined');
-    phone.send({ type: 'pair', code: code.type === 'screenCode' ? code.code.toLowerCase() : '' });
+    phone.send({ type: 'pair', code: code.type === 'screenCode' ? code.codes[0].toLowerCase() : '' });
     expect(await phone.wait('paired')).toEqual({ type: 'paired', slot: 0 });
     const snap = (await sc.wait('snap', 2)) as Snapshot;
     expect(snap.slot).toBe(0);
@@ -290,7 +290,7 @@ describe('the shared screen over WebSocket', () => {
     sc.send({ type: 'join' });
     await sc.wait('error');
     // Guessing codes: a few tries a minute.
-    for (let i = 0; i < 3; i++) phone.send({ type: 'pair', code: 'ZZZZ' });
+    for (let i = 0; i < 3; i++) phone.send({ type: 'pair', code: 'ZZZZZZ' });
     const errs = async () => phone.got.filter((m) => m.type === 'error').map((m) => (m.type === 'error' ? m.text : ''));
     await phone.wait('error', 3);
     expect(await errs()).toContain(PAIRS_PER_IP);
@@ -305,7 +305,7 @@ describe('the shared screen over WebSocket', () => {
     phone.send({ type: 'hello', version: PROTOCOL_VERSION });
     phone.send({ type: 'join' });
     await phone.wait('joined');
-    phone.send({ type: 'pair', code: code.type === 'screenCode' ? code.code : '' });
+    phone.send({ type: 'pair', code: code.type === 'screenCode' ? code.codes[0] : '' });
     await phone.wait('paired');
     sc.ws.close();
     await phone.wait('unpaired');

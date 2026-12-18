@@ -26,21 +26,22 @@ test('a shared screen with two phones: both boats shown and steered, one picture
   await screen.goto(`./?${SERVER}`);
   await screen.locator('[data-action="sharedScreen"]').click();
   await expect(screen).toHaveURL(/\?delad/);
-  // Both free halves show the code, so that both phones can scan at once.
-  await expect(screen.locator('.sc-code')).toHaveCount(2);
-  const codeEl = screen.locator('.sc-half[data-slot="1"] .sc-code');
-  await expect(codeEl).toHaveText(/^[A-Z2-9]{4}$/);
-  const code = (await codeEl.textContent())!;
+  // Each free half shows its own code, so that both phones can scan at once.
+  const codeOf = (slot: number) => screen.locator(`.sc-half[data-slot="${slot}"] .sc-code`);
+  await expect(codeOf(0)).toHaveText(/^[A-Z2-9]{6}$/);
+  await expect(codeOf(1)).toHaveText(/^[A-Z2-9]{6}$/);
+  const codes = [(await codeOf(0).textContent())!, (await codeOf(1).textContent())!];
+  expect(codes[0]).not.toBe(codes[1]);
   // The QR code carries the phone's address with the code, and the server along.
-  await expect(screen.locator('.sc-url').first()).toContainText(`?skarm=${code}`);
-  await expect(screen.locator('.sc-qr svg').first()).toBeVisible();
+  await expect(screen.locator('.sc-half[data-slot="1"] .sc-url')).toContainText(`?skarm=${codes[1]}`);
+  await expect(screen.locator('.sc-half[data-slot="0"] .sc-qr svg')).toBeVisible();
 
   // Two phones from the QR code: to sea, and they become control desks.
   const phones = [await page(browser, true), await page(browser, true)];
   errors.push(...phones.map(watchErrors));
-  for (const p of phones) {
-    await p.goto(`./?skarm=${code}&${SERVER}`);
-    await expect(p.locator('.screen-note')).toContainText(code);
+  for (const [i, p] of phones.entries()) {
+    await p.goto(`./?skarm=${codes[i]}&${SERVER}`);
+    await expect(p.locator('.screen-note')).toContainText(codes[i]!);
     await toSea(p);
     await expect(p.locator('body')).toHaveClass(/controller/);
   }

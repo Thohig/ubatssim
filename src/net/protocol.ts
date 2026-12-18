@@ -21,7 +21,7 @@ import type { Commands, Telemetry } from '../sim/simulation';
 import type { VesselDef, VesselState } from '../sim/vessel';
 
 /** Raised when a message changes so that an old page and a new server no longer understand each other. */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 // ------------------------------------------------------------ the client to the server
 
@@ -178,8 +178,8 @@ export type ServerMessage =
   /** The world has its four players. */
   | { type: 'full' }
   | { type: 'error'; text: string }
-  /** To a shared screen: its code for the phones, valid `expiresIn` s. */
-  | { type: 'screenCode'; code: string; expiresIn: number }
+  /** To a shared screen: each place's code for the phones ('' for a place with a player). */
+  | { type: 'screenCode'; codes: [string, string] }
   /** To a shared screen: a place got a player (`name`), lost it (null), or the player's boat came or went (`boat`). */
   | { type: 'screenBoat'; slot: Slot; name: string | null; boat: boolean }
   /** To a shared screen: a player's view. */
@@ -277,9 +277,13 @@ export function parseView(x: unknown): ViewInfo | null {
   return x as unknown as ViewInfo;
 }
 
-/** A shared screen's code: four letters and digits that are not easily mistaken for one another. */
+/**
+ * A shared screen's code: six letters and digits that are not easily mistaken for one another. It is all that
+ * keeps others off the screen (a phone may be on any network), so it is long enough that guessing at the
+ * server's pace (`pairsPerMin`) gets nowhere.
+ */
 export const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-export const CODE_LENGTH = 4;
+export const CODE_LENGTH = 6;
 const CODE_RE = new RegExp(`^[${CODE_CHARS}]{${CODE_LENGTH}}$`);
 
 /** A code as a person typed or scanned it (any case, spaces round it), or null. */

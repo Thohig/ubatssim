@@ -1,6 +1,6 @@
 /**
  * A shared screen's connection to the world (docs/multiplayer.md, "Delad skärm"): it says `screen` instead of
- * `hello`, shows a code for the phones, and gets each paired boat's snapshots, log lines and view, marked with the
+ * `hello`, shows a code for each free place, and gets each paired boat's snapshots, log lines and view, marked with the
  * boat's place. Each place has its own `RemoteSession`, made from the place's first snapshot with a boat, as
  * `RemoteGame` makes the player's. The screen sends no orders. No DOM beyond the WebSocket, which the tests replace.
  */
@@ -19,8 +19,8 @@ export interface ScreenPlace {
 }
 
 export interface ScreenHandlers {
-  /** A new code for the phones (empty: the screen is full), valid `expiresIn` s. */
-  code(code: string, expiresIn: number): void;
+  /** New codes for the phones, by place ('' for a place with a player). */
+  code(codes: readonly [string, string]): void;
   /** A place got or lost a player or a boat. */
   place(slot: Slot): void;
   /** A place's view changed. */
@@ -39,7 +39,8 @@ const RECONNECT_EVERY = 2_000;
 
 export class RemoteScreen {
   info: WorldInfo | null = null;
-  code = '';
+  /** Each place's code for the phones ('' for a place with a player). */
+  codes: [string, string] = ['', ''];
   readonly places: [ScreenPlace, ScreenPlace] = [
     { name: null, session: null, view: null },
     { name: null, session: null, view: null },
@@ -148,8 +149,8 @@ export class RemoteScreen {
             this.h.reconnecting(false);
           }
         }
-        this.code = m.code;
-        this.h.code(m.code, m.expiresIn);
+        this.codes = m.codes;
+        this.h.code(m.codes);
         return;
       case 'world': {
         const generation = this.info?.generation;

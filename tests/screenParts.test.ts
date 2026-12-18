@@ -14,13 +14,13 @@ const LOCAL = { origin: 'http://localhost:4173', pathname: '/ubatssim/', search:
 describe('the shared screen’s addresses', () => {
   it('goes to the screen, sends the phones there with the code, and keeps the server', () => {
     expect(screenUrl(HERE)).toBe('https://thohig.github.io/ubatssim/?delad');
-    expect(phoneUrl('K7QM', HERE)).toBe('https://thohig.github.io/ubatssim/?skarm=K7QM');
+    expect(phoneUrl('K7QMH4', HERE)).toBe('https://thohig.github.io/ubatssim/?skarm=K7QMH4');
     expect(startUrl(HERE)).toBe('https://thohig.github.io/ubatssim/');
-    expect(phoneUrl('K7QM', LOCAL)).toContain('server=ws%3A%2F%2F127.0.0.1%3A18801%2Fubatssim');
+    expect(phoneUrl('K7QMH4', LOCAL)).toContain('server=ws%3A%2F%2F127.0.0.1%3A18801%2Fubatssim');
     expect(screenUrl(LOCAL)).toMatch(/\?delad&server=/);
     expect(isScreenPage('?delad')).toBe(true);
-    expect(isScreenPage('?skarm=K7QM')).toBe(false);
-    expect(phoneCode('?skarm=k7qm')).toBe('K7QM');
+    expect(isScreenPage('?skarm=K7QMH4')).toBe(false);
+    expect(phoneCode('?skarm=k7qmh4')).toBe('K7QMH4');
     expect(phoneCode('?skarm=<script>')).toBeNull();
     expect(phoneCode('')).toBeNull();
   });
@@ -28,7 +28,7 @@ describe('the shared screen’s addresses', () => {
 
 describe('the QR code', () => {
   it('has the size of its version and the three finder patterns', () => {
-    const m = qrMatrix('https://thohig.github.io/ubatssim/?skarm=K7QM');
+    const m = qrMatrix('https://thohig.github.io/ubatssim/?skarm=K7QMH4');
     // 46 bytes at level M: version 4, 33 modules.
     expect(m.length).toBe(33);
     expect(m.every((r) => r.length === 33)).toBe(true);
