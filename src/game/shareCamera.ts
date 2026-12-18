@@ -2,9 +2,10 @@
  * The shared screen's common camera (docs/multiplayer.md, "Gemensam kamera"): when both players have the external
  * view and one camera can show both boats clearly, the two halves of the screen become one picture.
  *
- * Whether it can depends on the medium where the camera stands. In the air the boats become too small beyond
- * `AIR_SIGHT`; under the water the fog decides, as the scene draws it (`waterSight`, the distance where the fog lets
- * half the contrast through). The halves go together under `MERGE_AT` of that and apart beyond it, and each state
+ * Whether it can depends on what the camera would see. Each boat must be big enough in the picture: its length at
+ * least `MERGE_SHARE` of the picture's width to go together, and the halves go apart again under `SPLIT_SHARE`
+ * (`boatShare`). Under the water the fog must also let it through, as the scene draws it (`waterSight`, the distance
+ * where the fog lets half the contrast through): together under `MERGE_AT` of that and apart beyond it. Each state
  * lasts at least `HOLD` s, so the screen does not flicker when the boats run side by side at the limit.
  *
  * The camera looks across the line between the boats from the side where player 1 is on the left, as in the split
@@ -51,11 +52,15 @@ export interface ShareState {
   target: [number, number, number];
 }
 
-/** How far a boat can be told from the air [m]: further away it is too small on a half of a television. */
-export const AIR_SIGHT = 500;
+/**
+ * The farther boat's length over the picture's width: together from this share, apart again under `SPLIT_SHARE`.
+ * Two boats 400 m apart on the surface (as two players start) are about a tenth of a 16:9 picture wide.
+ */
+export const MERGE_SHARE = 0.095;
+export const SPLIT_SHARE = 0.075;
 /** Deeper than this [m], a boat is not seen from a camera in the air. */
 export const AIR_VISIBLE_DEPTH = 12;
-/** The halves go together within this share of the sight, and apart beyond all of it. */
+/** Under the water, the halves go together within this share of the fog's sight, and apart beyond all of it. */
 export const MERGE_AT = 0.8;
 /** Least time in the split or the merged state [s]. */
 export const HOLD = 3;
@@ -99,11 +104,18 @@ export function eyeOf(centre: Ned, yaw: number, distance: number, eyeDepth: numb
   return [centre[0] + Math.cos(yaw) * distance, centre[1] + Math.sin(yaw) * distance, eyeDepth];
 }
 
-/** How far the camera is from the farther boat, and how far it may be in its medium. */
-function sight(i: ShareInput, d: ReturnType<typeof desiredCamera>): { far: number; limit: number } {
+/** A boat's length `far` m from the camera, over the picture's width. */
+export function boatShare(far: number, fov: number, aspect: number): number {
+  const across = 2 * far * Math.tan((fov / 2) * DEG) * aspect;
+  return across > 0 ? BOAT_LENGTH / across : 1;
+}
+
+/** How far the camera is from the farther boat, how big that boat is in the picture, and how far the fog lets it see. */
+function sight(i: ShareInput, d: ReturnType<typeof desiredCamera>): { far: number; share: number; limit: number } {
   const eye = eyeOf(d.centre, d.yaw, d.distance, d.eyeDepth);
   const far = Math.max(...[i.a, i.b].map((p) => Math.hypot(p[0] - eye[0], p[1] - eye[1], p[2] - eye[2])));
-  return { far, limit: d.inAir ? AIR_SIGHT : i.waterSight(d.eyeDepth) };
+  // In the air the haze is kilometres off: the size in the picture decides.
+  return { far, share: boatShare(far, i.fov, i.aspect), limit: d.inAir ? Infinity : i.waterSight(d.eyeDepth) };
 }
 
 const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
@@ -111,7 +123,7 @@ const wrap = (x: number) => Math.atan2(Math.sin(x), Math.cos(x));
 /** The next state of the shared camera, from the last one (null at the start). */
 export function shareCamera(i: ShareInput, prev: ShareState | null): ShareState {
   const want = desiredCamera(i, prev?.yaw ?? null);
-  const { far, limit } = sight(i, want);
+  const { far, share, limit } = sight(i, want);
   const k = prev ? 1 - Math.exp(-Math.max(0, i.dt) / TAU) : 1;
   const centre: [number, number, number] = prev ? [0, 1, 2].map((n) => prev.centre[n]! + (want.centre[n]! - prev.centre[n]!) * k) as [number, number, number] : want.centre;
   const yaw = prev ? prev.yaw + wrap(want.yaw - prev.yaw) * k : want.yaw;
@@ -125,8 +137,8 @@ export function shareCamera(i: ShareInput, prev: ShareState | null): ShareState 
     since = i.t;
   };
   const held = i.t - since >= HOLD;
-  const close = far <= MERGE_AT * limit;
-  const apart = far > limit;
+  const close = share >= MERGE_SHARE && far <= MERGE_AT * limit;
+  const apart = share < SPLIT_SHARE || far > limit;
   if (!i.external) {
     // A player in the periscope or the control room gets the half back at once.
     if (mode !== 'split') go('split');

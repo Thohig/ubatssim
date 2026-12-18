@@ -432,18 +432,20 @@ När båda ubåtarna syns från samma kamera slås halvorna ihop till en bild (`
 testad i `tests/shareCamera.test.ts`).
 
 - **När:** båda spelarna har yttervyn (periskopet, bryggan, manöverrummet och genomskärningen är personliga; byter
-  en dit delas skärmen direkt), och kameran står inom siktens längd från båda ubåtarna, beroende på mediet där den
-  står:
-  - **I luften** (båda grundare än 12 m) inom `AIR_SIGHT`, 500 m från kameran. Det motsvarar ungefär 400 m mellan
-    ubåtarna på en skärm i 16:9, så två spelare som just gått till sjöss ser en gemensam bild; i ett 4:3-fönster
-    står kameran längre bort och skärmen förblir delad.
-  - **Under vattnet** ur samma vattendimma som scenen ritar med (`underwaterSight` i `environment.ts`: FogExp2
+  en dit delas skärmen direkt), och den gemensamma kameran skulle se båda ubåtarna tydligt:
+  - **Storleken i bilden** (`boatShare`): den bortre ubåtens längd är minst `MERGE_SHARE` (9,5 %) av bildens bredd.
+    Det motsvarar ungefär 400 m mellan ubåtarna på en skärm i 16:9, så två spelare som just gått till sjöss ser en
+    gemensam bild. Gränsen följer skärmens form: på en smalare skärm blir ubåtarna större i bilden och slås ihop
+    längre isär, på en bredare kortare. I luften (båda grundare än 12 m) avgör storleken ensam; förut var det ett
+    fast avstånd, 500 m från kameran.
+  - **Under vattnet** dessutom ur samma vattendimma som scenen ritar med (`underwaterSight` i `environment.ts`: FogExp2
     släpper igenom hälften av kontrasten vid √(ln 2)/ρ: från ~200 m nära ytan i Atlanten på dagen till ~35 m i Östersjön på natten). Halvorna slås ihop i klart dagsvatten när
     ubåtarna är några tiotal meter isär, men inte i grumligt vatten, där yttervyns eget avstånd redan är längre än
     dimman släpper igenom.
   - **En i ytläge och en neddykt:** kameran står under vattnet ovanför mittpunkten, och syns inte båda därifrån
     förblir skärmen delad.
-- **Hysteres:** ihop under 80 % av gränsen (`MERGE_AT`), isär över 100 %, och varje läge minst 3 s (`HOLD`), så att
+- **Hysteres:** ihop från `MERGE_SHARE` och isär under `SPLIT_SHARE` (7,5 %, ungefär 540 m isär i 16:9); under vattnet
+  ihop under 80 % av dimmans gräns (`MERGE_AT`) och isär över 100 %; varje läge minst 3 s (`HOLD`), så att
   skärmen inte fladdrar när ubåtarna går parallellt vid gränsen.
 - **Kameran:** siktar på mittpunkten, tvärs över linjen mellan ubåtarna, på den sida där spelare 1 hamnar till
   vänster och spelare 2 till höger. Avståndet är (halva avståndet mellan dem + en halv ubåtslängd) /

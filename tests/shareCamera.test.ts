@@ -1,9 +1,9 @@
-// The shared screen's common camera without graphics: the limit in the air and under the water (following the fog),
+// The shared screen's common camera without graphics: the boats' size in the picture, the fog under the water,
 // the hysteresis and the least time, both boats in the picture, player 1 always on the left, and a player in the
 // periscope splitting the screen.
 import { describe, expect, it } from 'vitest';
 import { underwaterSight } from '../src/render/environment';
-import { AIR_SIGHT, GLIDE, HOLD, MERGE_AT, projectShared, shareCamera, type Ned, type ShareInput, type ShareState } from '../src/game/shareCamera';
+import { boatShare, GLIDE, HOLD, MERGE_SHARE, projectShared, shareCamera, SPLIT_SHARE, type Ned, type ShareInput, type ShareState } from '../src/game/shareCamera';
 
 const FOV = 55;
 const ASPECT = 16 / 9;
@@ -11,13 +11,13 @@ const ASPECT = 16 / 9;
 const CLEAR: (depth: number) => number = () => 100;
 
 /** Runs the camera for `seconds` with the boats where `at(t)` puts them; returns every state. */
-function run(at: (t: number) => { a: Ned; b: Ned; external?: boolean }, seconds: number, waterSight: (depth: number) => number = CLEAR, start: ShareState | null = null, t0 = 0) {
+function run(at: (t: number) => { a: Ned; b: Ned; external?: boolean }, seconds: number, waterSight: (depth: number) => number = CLEAR, start: ShareState | null = null, t0 = 0, aspect = ASPECT) {
   const dt = 0.1;
   const out: ShareState[] = [];
   let s = start;
   for (let t = t0; t < t0 + seconds - 1e-9; t += dt) {
     const p = at(t);
-    const i: ShareInput = { a: p.a, b: p.b, external: p.external ?? true, t, dt, fov: FOV, aspect: ASPECT, waterSight };
+    const i: ShareInput = { a: p.a, b: p.b, external: p.external ?? true, t, dt, fov: FOV, aspect, waterSight };
     s = shareCamera(i, s);
     out.push(s);
   }
@@ -41,6 +41,16 @@ describe('the common camera of the shared screen', () => {
   it('stays split for boats on the surface far apart', () => {
     const s = run(surfaced(900), 10);
     expect(s.every((x) => x.mode === 'split')).toBe(true);
+  });
+
+  it('goes by the size of the boats in the picture: in the air no fixed distance, and a wider screen splits sooner', () => {
+    // A boat's length is a tenth of the picture 350 m off on a 16:9 screen, and smaller the farther and the wider.
+    expect(boatShare(350, FOV, ASPECT)).toBeCloseTo(0.108, 2);
+    expect(boatShare(700, FOV, ASPECT)).toBeCloseTo(boatShare(350, FOV, ASPECT) / 2, 6);
+    expect(boatShare(350, FOV, 21 / 9)).toBeLessThan(boatShare(350, FOV, ASPECT));
+    // 450 m apart: together on a 4:3 screen, where the boats are larger in the picture, not on an ultra-wide one.
+    expect(run(surfaced(450), 3, CLEAR, null, 0, 4 / 3).at(-1)!.mode).toBe('merged');
+    expect(run(surfaced(450), 10, CLEAR, null, 0, 21 / 9).every((x) => x.mode === 'split')).toBe(true);
   });
 
   it('under the water follows the fog: close boats go together in clear water, not in murky', () => {
@@ -69,7 +79,7 @@ describe('the common camera of the shared screen', () => {
     const again = back.findIndex((x) => x.mode === 'merging');
     const splitAt = far.at(-1)!.since;
     expect(9 + again * 0.1 - splitAt).toBeGreaterThanOrEqual(HOLD - 1e-6);
-    expect(MERGE_AT * AIR_SIGHT).toBeLessThan(AIR_SIGHT);
+    expect(SPLIT_SHARE).toBeLessThan(MERGE_SHARE);
   });
 
   it('splits at once when a player goes to the periscope', () => {
