@@ -200,6 +200,8 @@ export function startApp(): void {
       },
       unpair() {
         remote?.unpair();
+        // Also when the server never paired it: the phone draws the world itself from now on.
+        setController(null);
       },
       graphicsOk() {
         // A boat that became ready while the graphics were gone starts now.
@@ -214,26 +216,38 @@ export function startApp(): void {
     },
     settings,
   );
-  menu.setScreen({ code: SCREEN_CODE, paired: false });
 
   /**
    * The phone as a control desk for the shared screen: the 3D view is drawn on the big screen, not here (the
    * canvas stays, invisible, for dragging the periscope round), and the sea's sound comes from there. The voice
-   * and the log's sounds stay with the player.
+   * and the log's sounds stay with the player. A phone that came with a screen's code (`?skarm=`) is a desk from
+   * the start, also on the start page and before the boat is on the screen, until the player takes the picture
+   * back (☰ → Koppla från skärmen) or the screen goes.
    */
+  let desk = SCREEN_CODE !== null;
+  let paired: 0 | 1 | null = null;
   let controller = false;
   let viewSent = '';
+  /** What the desk says where the picture would be. */
+  let deskText = 'Gå till sjöss: bilden visas på den delade skärmen.';
+  function showDesk(): void {
+    const on = desk || paired !== null;
+    el('app').dataset.desk = paired !== null ? `Bilden visas på den delade skärmen, ${paired === 0 ? 'vänster' : 'höger'} halva.` : deskText;
+    menu.setScreen({ code: desk ? SCREEN_CODE : null, paired: on });
+    if (on === controller) return;
+    controller = on;
+    document.body.classList.toggle('controller', on);
+    viewSent = '';
+    applySettings();
+    if (on) drawOverlay(null);
+  }
   function setController(slot: 0 | 1 | null): void {
-    const on = slot !== null;
-    if (on !== controller) {
-      controller = on;
-      document.body.classList.toggle('controller', on);
-      viewSent = '';
-      applySettings();
-      if (on) drawOverlay(null);
-      if (remote && session && !demo) session.ctrl.addLog(on ? `Bilden visas på den delade skärmen, ${slot === 0 ? 'vänster' : 'höger'} halva.` : 'Ubåten visas inte längre på den delade skärmen.', 'info');
-    }
-    menu.setScreen({ code: SCREEN_CODE, paired: on });
+    const was = paired;
+    paired = slot;
+    // Off the screen (the player asked, or the screen went): the phone shows the world itself.
+    if (slot === null) desk = false;
+    showDesk();
+    if (slot !== was && remote && session && !demo) session.ctrl.addLog(slot !== null ? `Bilden visas på den delade skärmen, ${slot === 0 ? 'vänster' : 'höger'} halva.` : 'Ubåten visas inte längre på den delade skärmen.', 'info');
   }
 
   /** Into the shared world: connect, and join with a new boat near another. */
@@ -280,7 +294,9 @@ export function startApp(): void {
         failed(text) {
           if (remote !== game) return;
           remote = null;
-          setController(null);
+          // Still the desk of the screen it came for: a new try goes there too.
+          paired = null;
+          showDesk();
           session = attach(demoSession());
           flow.go('menu');
           menu.showOffline(text);
@@ -291,13 +307,22 @@ export function startApp(): void {
         paired(slot) {
           if (remote === game) setController(slot);
         },
+        pairFailed(text) {
+          if (remote !== game || !desk) return;
+          deskText = `${text} Skanna koden i en ledig halva igen, eller ta tillbaka bilden med ☰ → Koppla från skärmen.`;
+          showDesk();
+        },
       },
       undefined,
       undefined,
       settings.expert,
     );
     remote = game;
-    if (SCREEN_CODE) game.pair(SCREEN_CODE);
+    if (SCREEN_CODE && desk) {
+      deskText = 'Kopplar ubåten till den delade skärmen …';
+      showDesk();
+      game.pair(SCREEN_CODE);
+    }
   }
 
   /** Out of the world, back to the start page and its demo. */
@@ -510,6 +535,8 @@ export function startApp(): void {
   // The log and the instrument panel stay above the screen controls (style.css, --helm-h).
   new ResizeObserver(() => document.body.style.setProperty('--helm-h', `${helmEl.offsetHeight}px`)).observe(helmEl);
   const drawOverlay = createViewOverlay(el<HTMLCanvasElement>('view-overlay'));
+  // A phone with a shared screen's code is its control desk from the start page on.
+  showDesk();
   el('menu-btn').addEventListener('click', pause);
 
   window.addEventListener('keydown', (e) => {

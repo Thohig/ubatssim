@@ -633,7 +633,7 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
 body.controller #app { background: radial-gradient(ellipse at 50% 40%, #0a2a3a, #02121c 70%); }
 body.controller #app canvas { opacity: 0; }
 body.controller #app::after {
-  content: 'Bilden visas på den delade skärmen'; position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  content: attr(data-desk); position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
   color: var(--muted); font-size: 13px; text-align: center; pointer-events: none; width: 80%;
 }
 body.controller #view-overlay { display: none; }

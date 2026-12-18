@@ -25,6 +25,8 @@ export interface RemoteHandlers {
   reconnecting(on: boolean): void;
   /** The boat is on a shared screen (the phone becomes its control desk), or no longer is. */
   paired?(slot: Slot | null): void;
+  /** The server would not put the boat on the shared screen (the text says why). */
+  pairFailed?(text: string): void;
 }
 
 /** What opens a connection; the tests give their own. */
@@ -66,6 +68,8 @@ export class RemoteGame {
   private retry: ReturnType<typeof setTimeout> | null = null;
   /** The shared screen's code to pair with when the boat is ready (`?skarm=`), or null. */
   private screenCode: string | null = null;
+  /** A `pair` is out and not yet answered: an error now is its answer. */
+  private pairing = false;
   /** The place on a shared screen, or null. */
   screenSlot: Slot | null = null;
 
@@ -101,7 +105,12 @@ export class RemoteGame {
   /** The boat to the shared screen with this code: now if it is in the world, else when it is ready. */
   pair(code: string): void {
     this.screenCode = code;
-    if (this.session) this.send({ type: 'pair', code });
+    if (this.session) this.sendPair(code);
+  }
+
+  private sendPair(code: string): void {
+    this.pairing = true;
+    this.send({ type: 'pair', code });
   }
 
   /** The boat off the shared screen. */
@@ -236,7 +245,7 @@ export class RemoteGame {
           this.h.ready(this.session);
           this.session.ctrl.receiveLog(this.early.splice(0));
           // A new boat (also after a lost one, or a new environment) keeps its place; the first one asks for it.
-          if (this.screenCode && this.screenSlot === null) this.send({ type: 'pair', code: this.screenCode });
+          if (this.screenCode && this.screenSlot === null) this.sendPair(this.screenCode);
           return;
         }
         this.session?.receive(m, this.now());
@@ -259,6 +268,7 @@ export class RemoteGame {
         this.h.full();
         return;
       case 'paired':
+        this.pairing = false;
         this.screenSlot = m.slot;
         this.h.paired?.(m.slot);
         return;
@@ -271,7 +281,13 @@ export class RemoteGame {
       case 'error':
         // Refused before there is a boat to show it on (e.g. two boats from the same address): the page gives up
         // with the reason, instead of waiting for a `joined` that never comes.
-        if (this.session && !this.joining) this.session.ctrl.addLog(m.text, 'error');
+        if (this.session && !this.joining) {
+          this.session.ctrl.addLog(m.text, 'error');
+          if (this.pairing) {
+            this.pairing = false;
+            this.h.pairFailed?.(m.text);
+          }
+        }
         else {
           this.joining = false;
           this.leave();

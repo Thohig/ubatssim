@@ -360,8 +360,10 @@ determinismtestet står still.
    vanligt och kopplar sedan ubåten till den halvan.
 3. Skärmen delas lodrätt i två halvor, en per ubåt. Varje halva har en rad med namn, djup, kurs och fart, planraden
    och de två senaste loggraderna (`hudLine`, de senaste 8 s).
-4. Telefonen blir ett **kontrollbord** (`body.controller`): skärmkontrollerna, instrumentpanelen, loggen, sjökortet
-   och sonaren, men ingen 3D-bild. Sjökortet och sonaren stannar på telefonen, så att de inte avslöjar något för den
+4. Telefonen är ett **kontrollbord** (`body.controller`) från det att den öppnats med koden, också på startsidan
+   och innan ubåten kommit upp på skärmen: skärmkontrollerna, instrumentpanelen, loggen, sjökortet och sonaren,
+   men aldrig någon 3D-bild av världen. Där bilden skulle vara står vad som händer (kopplar, vilken halva, eller
+   varför servern nekade kopplingen, `pairFailed`). Sjökortet och sonaren stannar på telefonen, så att de inte avslöjar något för den
    andra spelaren, och batteriet räcker längre. Canvasen ligger kvar osynlig, så att en dragning fortfarande vrider
    periskopet eller blicken från bryggan.
 5. Vyknapparna och tangenterna på telefonen (Vy, Per, manöverrummet, genomskärningen) byter vy i spelarens halva av

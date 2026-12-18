@@ -42,6 +42,8 @@ test('a shared screen with two phones: both boats shown and steered, one picture
   for (const [i, p] of phones.entries()) {
     await p.goto(`./?skarm=${codes[i]}&${SERVER}`);
     await expect(p.locator('.screen-note')).toContainText(codes[i]!);
+    // A phone with the screen's code never draws the world, not even on the start page.
+    await expect(p.locator('body')).toHaveClass(/controller/);
     await toSea(p);
     await expect(p.locator('body')).toHaveClass(/controller/);
   }
@@ -66,6 +68,7 @@ test('a shared screen with two phones: both boats shown and steered, one picture
   // A phone that leaves the screen draws its own view again, and its half waits for a phone.
   await phones[1]!.keyboard.press('Escape');
   await phones[1]!.locator('[data-action="unpair"]').click();
+  // Taken back: the phone draws the world itself again.
   await expect(phones[1]!.locator('body')).not.toHaveClass(/controller/);
   await expect(screen.locator('.sc-half[data-slot="1"] .sc-wait')).toBeVisible();
   for (const e of errors) e.check();
