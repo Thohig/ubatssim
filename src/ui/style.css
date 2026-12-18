@@ -653,7 +653,17 @@ body.controller #view-overlay { display: none; }
 .sc-scene canvas { display: block; }
 .sc-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .sc-divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(2, 18, 28, 0.9); transition: opacity 0.6s; pointer-events: none; }
-#screen.merged .sc-divider { opacity: 0; }
+#screen.merged .sc-divider, #screen.solo .sc-divider { opacity: 0; }
+/* One player alone: the boat fills the screen, and the free place's code waits small in its corner. */
+.sc-half.full { left: 0; width: 100%; }
+.sc-half.corner { top: auto; bottom: 60px; width: auto; max-width: 260px; z-index: 4; border-radius: 10px; border: 1px solid var(--panel-border); }
+.sc-half.corner[data-slot='0'] { left: 12px; }
+.sc-half.corner[data-slot='1'] { left: auto; right: 12px; }
+.sc-half.corner .sc-scene, .sc-half.corner .sc-overlay, .sc-half.corner .sc-url, .sc-half.corner .sc-wait p:not(.sc-code) { display: none; }
+.sc-half.corner .sc-wait { position: static; padding: 12px; gap: 6px; background: var(--panel-bg); }
+.sc-half.corner .sc-wait h2 { font-size: 14px; }
+.sc-half.corner .sc-qr { width: 150px; }
+.sc-half.corner .sc-code { font-size: 20px; }
 .sc-wait {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
   gap: 10px; padding: 24px; text-align: center; background: #02121c; z-index: 2;

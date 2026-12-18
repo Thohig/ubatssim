@@ -193,6 +193,25 @@ export function startScreen(): void {
 
   let share: ShareState | null = null;
   let merged = false;
+  /**
+   * One player alone (the other place has no one, or the other player has gone): that boat fills the whole screen,
+   * and the free place's code waits small in its corner. The screen is split again when a second boat comes.
+   */
+  let solo: Half | null = null;
+  const setSolo = (half: Half | null) => {
+    if (half === solo) return;
+    solo = half;
+    root.classList.toggle('solo', half !== null);
+    for (const x of halves) {
+      x.root.classList.toggle('full', x === half);
+      x.root.classList.toggle('corner', half !== null && x !== half);
+      // Alone, its sea is heard from the middle.
+      x.audio.engine.setPan(half ? 0 : x.slot === 0 ? -PAN : PAN);
+    }
+    halves[0].view.resize();
+    halves[1].view.resize();
+  };
+
   /** Into one picture or two halves: the first half's scene takes the whole screen or gives half back. */
   const setMerged = (on: boolean) => {
     if (on === merged) return;
@@ -240,6 +259,9 @@ export function startScreen(): void {
       );
     } else share = null;
     setMerged(share?.mode === 'merged');
+    // Alone: a boat on the screen, and no player in the other place.
+    const alone = halves.filter((x) => x.session);
+    setSolo(alone.length === 1 && screen.places[1 - alone[0]!.slot as 0 | 1].name === null ? alone[0]! : null);
 
     for (const half of halves) {
       const s = half.session;

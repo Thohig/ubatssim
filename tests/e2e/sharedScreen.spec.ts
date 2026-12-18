@@ -71,5 +71,9 @@ test('a shared screen with two phones: both boats shown and steered, one picture
   // Taken back: the phone draws the world itself again.
   await expect(phones[1]!.locator('body')).not.toHaveClass(/controller/);
   await expect(screen.locator('.sc-half[data-slot="1"] .sc-wait')).toBeVisible();
+  // The one left fills the screen, and the free place's code waits in its corner.
+  await expect(screen.locator('.sc-half[data-slot="0"]')).toHaveClass(/full/);
+  await expect(screen.locator('.sc-half[data-slot="1"]')).toHaveClass(/corner/);
+  await expect(screen.locator('.sc-half[data-slot="1"] .sc-qr svg')).toBeVisible();
   for (const e of errors) e.check();
 });

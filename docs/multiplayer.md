@@ -358,7 +358,9 @@ determinismtestet står still.
 2. Varje spelare skannar QR-koden i sin halva med telefonen (`…/ubatssim/?skarm=K7QMH4`), från vilket nätverk som
    helst (wifi eller mobilnätet). Startsidan säger att ubåten visas på den stora skärmen, och Till sjöss går med som
    vanligt och kopplar sedan ubåten till den halvan.
-3. Skärmen delas lodrätt i två halvor, en per ubåt. Varje halva har en rad med namn, djup, kurs och fart, planraden
+3. Med en ubåt fyller den hela skärmen, och den lediga platsens kod väntar i ett hörn (`setSolo` i screenApp.ts).
+   Kommer en andra delas skärmen lodrätt i två halvor, en per ubåt, och försvinner en spelare igen (lämnar skärmen
+   eller världen, eller är borta mer än en minut) får den som är kvar hela skärmen igen. Varje halva har en rad med namn, djup, kurs och fart, planraden
    och de två senaste loggraderna (`hudLine`, de senaste 8 s).
 4. Telefonen är ett **kontrollbord** (`body.controller`) från det att den öppnats med koden, också på startsidan
    och innan ubåten kommit upp på skärmen: skärmkontrollerna, instrumentpanelen, loggen, sjökortet och sonaren,
