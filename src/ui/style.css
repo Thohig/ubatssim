@@ -13,6 +13,9 @@
   font-size: 13px;
 }
 * { box-sizing: border-box; }
+/* No zoom by pinching or double-tapping: zoomed in on a phone, the controls could not zoom it out again
+   (Safari also needs the gesture stopped in app.ts). Elements of their own still say what they take. */
+html { touch-action: pan-x pan-y; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #02121c; color: var(--text); }
 #app { position: fixed; inset: 0; }
 #app canvas { display: block; }

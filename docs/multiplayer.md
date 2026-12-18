@@ -367,7 +367,13 @@ determinismtestet står still.
    andra spelaren, och batteriet räcker längre. Canvasen ligger kvar osynlig, så att en dragning fortfarande vrider
    periskopet eller blicken från bryggan.
 5. Vyknapparna och tangenterna på telefonen (Vy, Per, manöverrummet, genomskärningen) byter vy i spelarens halva av
-   den stora skärmen. ☰ → **Koppla från skärmen** tar tillbaka bilden till telefonen.
+   den stora skärmen. I yttervyn styr telefonens tomma fält kameran i spelarens halva: dra med ett finger för att
+   vrida den runt ubåten, nyp med två för att komma närmare eller längre bort, och dubbeltryck för att ställa den
+   bakom ubåten igen (`ViewState.orbit*`, `ORBIT` i views.ts, med vyn till skärmen som `orbitYaw`, `orbitPitch` och
+   `orbitDist`; skärmen har då inga egna kamerakontroller). När halvorna är ihopslagna ställer den gemensamma
+   kameran in sig själv så att båda ubåtarna syns, och dragningen gäller halvan när de delas igen. I de andra vyerna
+   gör samma dragning det den gör annars (periskopet, blicken). Sidan går inte att zooma (`user-scalable=no`,
+   `touch-action: pan-x pan-y` och Safaris `gesturestart` i app.ts): inzoomad gick telefonen inte att zooma ut. ☰ → **Koppla från skärmen** tar tillbaka bilden till telefonen.
 
 Servern tar två ubåtar från samma adress (`boatsPerIp`), och `startPoint` lägger den andra ubåten 400 m tvärs om
 den första.

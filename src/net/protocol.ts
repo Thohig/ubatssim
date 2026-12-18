@@ -21,7 +21,7 @@ import type { Commands, Telemetry } from '../sim/simulation';
 import type { VesselDef, VesselState } from '../sim/vessel';
 
 /** Raised when a message changes so that an old page and a new server no longer understand each other. */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 // ------------------------------------------------------------ the client to the server
 
@@ -68,6 +68,10 @@ export interface ViewInfo {
   cutPitch: number;
   cutZoom: number;
   cutPan: number;
+  /** The external view's camera from the control desk: direction from the boat [rad] and distance [m] (`ORBIT`). */
+  orbitYaw: number;
+  orbitPitch: number;
+  orbitDist: number;
 }
 
 /** The two places of a shared screen. */
@@ -266,7 +270,7 @@ export function parseEnvironment(x: unknown): Environment | null {
   return { area: area as AreaId, sea: sea as SeaStateId, conditions: conditions as ConditionsId };
 }
 
-const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 'station', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch', 'cutZoom', 'cutPan'] as const;
+const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 'station', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch', 'cutZoom', 'cutPan', 'orbitYaw', 'orbitPitch', 'orbitDist'] as const;
 
 /** A view from outside, or null: exactly the fields of `ViewInfo`, the numbers finite. */
 export function parseView(x: unknown): ViewInfo | null {

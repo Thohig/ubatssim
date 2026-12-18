@@ -50,6 +50,25 @@ export function trainRateFactor(held: number): number {
 /** Cutaway zoom: 1 = the whole boat. */
 export const CUT_ZOOM_MAX = 6;
 
+/**
+ * The external view's camera as the shared screen's control desk steers it (`ViewState.orbit*`): where the eye is
+ * from the boat, in the scene's frame (Three.js, y up; yaw 0 is south of the boat, `orbitOffset` in scene.ts),
+ * and how far. The default is the external view's usual place, behind the boat on the port quarter.
+ */
+export const ORBIT = {
+  yaw: Math.atan2(-55, 45),
+  pitch: Math.asin(18 / Math.hypot(55, 18, 45)),
+  dist: Math.hypot(55, 18, 45),
+  /** From under the boat to nearly straight above [rad]. */
+  minPitch: -1.2,
+  maxPitch: 1.45,
+  /** The orbit controls' limits (scene.ts) [m]. */
+  minDist: 15,
+  maxDist: 600,
+  /** Turn per pixel dragged [rad]. */
+  rate: 0.008,
+} as const;
+
 export class ViewState {
   mode: ViewMode = 'external';
   bridgeYaw = 0;
@@ -73,6 +92,14 @@ export class ViewState {
   station = 0;
   controlYaw = 0;
   controlPitch = 0;
+  /**
+   * The external view's camera, steered from the shared screen's control desk (`orbitShared`): its direction from
+   * the boat and its distance (`ORBIT`). Otherwise the orbit controls on the 3D view steer it, and these are unused.
+   */
+  orbitShared = false;
+  orbitYaw: number = ORBIT.yaw;
+  orbitPitch: number = ORBIT.pitch;
+  orbitDist: number = ORBIT.dist;
   private listeners: ((m: ViewMode) => void)[] = [];
 
   onChange(fn: (m: ViewMode) => void): void {
@@ -162,6 +189,25 @@ export class ViewState {
     this.notify();
   }
 
+  /** External view on the control desk: a drag turns the camera round the boat. */
+  orbitDrag(dx: number, dy: number): void {
+    this.orbitYaw = wrap(this.orbitYaw - dx * ORBIT.rate);
+    this.orbitPitch = clamp(this.orbitPitch + dy * ORBIT.rate, ORBIT.minPitch, ORBIT.maxPitch);
+  }
+
+  /** External view on the control desk: closer (factor above 1, a pinch outwards) or further away. */
+  zoomOrbit(factor: number): void {
+    this.orbitDist = clamp(this.orbitDist / factor, ORBIT.minDist, ORBIT.maxDist);
+  }
+
+  /** External view on the control desk: the usual place again, behind the boat whatever its heading [rad]. */
+  resetOrbit(heading: number): void {
+    // The boat's stern points to yaw = −heading in the scene's frame (coords.ts).
+    this.orbitYaw = wrap(ORBIT.yaw - heading);
+    this.orbitPitch = ORBIT.pitch;
+    this.orbitDist = ORBIT.dist;
+  }
+
   private notify(): void {
     for (const fn of this.listeners) fn(this.mode);
   }
@@ -202,7 +248,7 @@ export class ViewState {
     }
     if (this.mode === 'control') return { mode: 'control', station: this.station, yaw: this.controlYaw, pitch: this.controlPitch };
     if (this.mode === 'cutaway') return { mode: 'cutaway', plan: this.cutPlan, yaw: this.cutYaw, pitch: this.cutPitch, zoom: this.cutZoom, pan: this.cutPan };
-    return { mode: 'external' };
+    return this.orbitShared ? { mode: 'external', orbit: { yaw: this.orbitYaw, pitch: this.orbitPitch, dist: this.orbitDist } } : { mode: 'external' };
   }
 }
 
@@ -216,13 +262,19 @@ export function availableViews(ctrl: BoatView): Record<ViewMode, boolean> {
  * periscope, look round the control room or turn the cutaway (the orbit
  * controls are off in those views). In the cutaway a wheel or a two-finger
  * pinch zooms. In the cutaway and the control room a tap (a press that
- * hardly moves) calls `onTap` with the screen point.
+ * hardly moves) calls `onTap` with the screen point. On the shared screen's
+ * control desk (`views.orbitShared`) the external view is steered here too:
+ * a drag turns the camera round the boat, a pinch or the wheel zooms, and a
+ * double tap puts it behind the boat again (`heading`).
  */
-export function bindViewPointer(canvas: HTMLElement, views: ViewState, onTap?: (x: number, y: number) => void): void {
+export function bindViewPointer(canvas: HTMLElement, views: ViewState, onTap?: (x: number, y: number) => void, heading: () => number = () => 0): void {
   const pointers = new Map<number, { x: number; y: number; x0: number; y0: number }>();
   let pinch: number | null = null;
+  let lastTap = { t: -1e9, x: 0, y: 0 };
+  /** The orbit controls have the external view, except on the control desk. */
+  const ours = () => views.mode !== 'external' || views.orbitShared;
   canvas.addEventListener('pointerdown', (e) => {
-    if (views.mode === 'external') return;
+    if (!ours()) return;
     pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY });
     try {
       canvas.setPointerCapture(e.pointerId);
@@ -233,17 +285,21 @@ export function bindViewPointer(canvas: HTMLElement, views: ViewState, onTap?: (
   });
   canvas.addEventListener('pointermove', (e) => {
     const p = pointers.get(e.pointerId);
-    if (!p || views.mode === 'external') return;
-    if (pointers.size === 2 && views.mode === 'cutaway') {
+    if (!p || !ours()) return;
+    if (pointers.size === 2 && (views.mode === 'cutaway' || views.mode === 'external')) {
       const [a, b] = [...pointers.values()];
       p.x = e.clientX;
       p.y = e.clientY;
       const d = Math.hypot(a!.x - b!.x, a!.y - b!.y);
-      if (pinch !== null && d > 0) views.zoomCut(d / pinch);
+      if (pinch !== null && d > 0) {
+        if (views.mode === 'cutaway') views.zoomCut(d / pinch);
+        else views.zoomOrbit(d / pinch);
+      }
       pinch = d;
       return;
     }
-    views.drag(e.clientX - p.x, e.clientY - p.y);
+    if (views.mode === 'external') views.orbitDrag(e.clientX - p.x, e.clientY - p.y);
+    else views.drag(e.clientX - p.x, e.clientY - p.y);
     p.x = e.clientX;
     p.y = e.clientY;
   });
@@ -251,13 +307,26 @@ export function bindViewPointer(canvas: HTMLElement, views: ViewState, onTap?: (
     const p = pointers.get(e.pointerId);
     pointers.delete(e.pointerId);
     if (pointers.size < 2) pinch = null;
-    if (p && e.type === 'pointerup' && (views.mode === 'cutaway' || views.mode === 'control') && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6) onTap?.(e.clientX, e.clientY);
+    const tap = !!p && e.type === 'pointerup' && pointers.size === 0 && Math.hypot(e.clientX - p.x0, e.clientY - p.y0) < 6;
+    if (tap && (views.mode === 'cutaway' || views.mode === 'control')) onTap?.(e.clientX, e.clientY);
+    if (tap && views.mode === 'external' && views.orbitShared) {
+      // A double tap: behind the boat again.
+      if (e.timeStamp - lastTap.t < 350 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40) {
+        views.resetOrbit(heading());
+        lastTap.t = -1e9;
+      } else lastTap = { t: e.timeStamp, x: e.clientX, y: e.clientY };
+    }
   };
   canvas.addEventListener('pointerup', end);
   canvas.addEventListener('pointercancel', end);
   canvas.addEventListener(
     'wheel',
     (e) => {
+      if (views.mode === 'external' && views.orbitShared) {
+        e.preventDefault();
+        views.zoomOrbit(Math.exp(-e.deltaY * 0.0015));
+        return;
+      }
       if (views.mode !== 'cutaway') return;
       e.preventDefault();
       views.zoomCut(Math.exp(-e.deltaY * 0.0015));

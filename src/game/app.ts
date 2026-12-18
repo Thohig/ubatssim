@@ -63,6 +63,9 @@ export function startApp(): void {
   const audio = new AudioDirector();
   // Browsers start sound only after a user gesture.
   for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => audio.unlock(), { capture: true });
+  // The page never zooms: zoomed in on a phone, the controls could not be reached to zoom out again. Safari leaves
+  // `user-scalable=no` and `touch-action` to the page, so its pinch gesture is stopped here.
+  for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
   let settings: Settings = loadSettings();
   const flow = new GameFlow();
@@ -236,6 +239,7 @@ export function startApp(): void {
     menu.setScreen({ code: desk ? SCREEN_CODE : null, paired: on });
     if (on === controller) return;
     controller = on;
+    views.orbitShared = on;
     document.body.classList.toggle('controller', on);
     viewSent = '';
     applySettings();
@@ -481,7 +485,7 @@ export function startApp(): void {
     const p = view.pickCut(x, y);
     const id = p ? spaceAt(SUBMARINE, p) : null;
     views.select(id, id ? spaceCentre(SUBMARINE, id) : undefined);
-  });
+  }, () => session.sim.kinematics().heading);
   // The cutaway frames the boat between the panels: measured when they change size, not every frame.
   const measureSafeArea = () => {
     const c = view.renderer.domElement.getBoundingClientRect();

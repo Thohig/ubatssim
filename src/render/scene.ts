@@ -57,7 +57,8 @@ export interface RenderState {
  *               or from above (top); `pan` [m] along the boat, `zoom` ≥ 1
  */
 export type CameraView =
-  | { mode: 'external' }
+  /** With `orbit`, the camera is placed from outside (the shared screen's control desk, `ORBIT` in views.ts). */
+  | { mode: 'external'; orbit?: { yaw: number; pitch: number; dist: number } }
   | { mode: 'bridge'; yaw: number; pitch: number }
   | { mode: 'periscope'; bearing: number; fov: number; shake: number }
   | { mode: 'cutaway'; plan: CutPlan; yaw: number; pitch: number; zoom: number; pan: number }
@@ -438,7 +439,20 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
         if (!wantCutaway) camera.clearViewOffset();
       }
 
-      if (view.mode === 'external') {
+      if (view.mode === 'external' && view.orbit) {
+        // Steered from the control desk: no orbit controls here, the camera where the phone puts it.
+        const o = view.orbit;
+        controls.enabled = false;
+        setFov(EXTERNAL_FOV);
+        initialised = true;
+        orbitOffset.set(o.dist * Math.cos(o.pitch) * Math.sin(o.yaw), o.dist * Math.sin(o.pitch), o.dist * Math.cos(o.pitch) * Math.cos(o.yaw));
+        camera.position.copy(subPos).add(orbitOffset);
+        controls.target.copy(subPos);
+        camera.lookAt(subPos);
+        lastTarget.copy(subPos);
+        // Back to the orbit controls: from here, as after another view.
+        wasExternal = false;
+      } else if (view.mode === 'external') {
         controls.enabled = true;
         setFov(EXTERNAL_FOV);
         // OrbitControls target follows the submarine; the camera keeps its offset.

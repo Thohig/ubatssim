@@ -6,7 +6,7 @@ import { isScreenPage, phoneCode, phoneUrl, screenUrl, startUrl } from '../src/g
 import { followView, hudLine, viewInfo } from '../src/game/wiring';
 import { parseView } from '../src/net/protocol';
 import { qrMatrix } from '../src/ui/qr';
-import { ViewState } from '../src/ui/views';
+import { ORBIT, ViewState } from '../src/ui/views';
 
 const HERE = { origin: 'https://thohig.github.io', pathname: '/ubatssim/', search: '' };
 const LOCAL = { origin: 'http://localhost:4173', pathname: '/ubatssim/', search: '?server=ws%3A%2F%2F127.0.0.1%3A18801%2Fubatssim' };
@@ -68,6 +68,41 @@ describe('the view between the phone and the screen', () => {
     expect(Math.abs(screen.periscopeBearing)).toBeGreaterThan(3.1);
     for (let i = 0; i < 50; i++) followView(screen, info, 0.02);
     expect(screen.periscopeBearing).toBeCloseTo(3.1, 3);
+  });
+
+  it('steers the external camera from the control desk: drag, pinch, limits, behind the boat again, and over to the screen', () => {
+    const phone = new ViewState();
+    expect(phone.camera(0, 1)).toEqual({ mode: 'external' });
+    phone.orbitShared = true;
+    expect(phone.camera(0, 1)).toEqual({ mode: 'external', orbit: { yaw: ORBIT.yaw, pitch: ORBIT.pitch, dist: ORBIT.dist } });
+    // A drag to the left turns the camera the other way round the boat, upwards tilts it down onto the boat.
+    phone.orbitDrag(-100, 50);
+    expect(phone.orbitYaw).toBeCloseTo(ORBIT.yaw + 0.8, 6);
+    expect(phone.orbitPitch).toBeCloseTo(ORBIT.pitch + 0.4, 6);
+    phone.orbitDrag(0, 10_000);
+    expect(phone.orbitPitch).toBe(ORBIT.maxPitch);
+    phone.orbitDrag(0, -20_000);
+    expect(phone.orbitPitch).toBe(ORBIT.minPitch);
+    // A pinch outwards comes closer, within the orbit controls' limits.
+    phone.zoomOrbit(2);
+    expect(phone.orbitDist).toBeCloseTo(ORBIT.dist / 2, 6);
+    phone.zoomOrbit(100);
+    expect(phone.orbitDist).toBe(ORBIT.minDist);
+    phone.zoomOrbit(1e-3);
+    expect(phone.orbitDist).toBe(ORBIT.maxDist);
+    // Behind the boat: heading north the usual place, heading east turned a quarter round.
+    phone.resetOrbit(0);
+    expect(phone.orbitYaw).toBeCloseTo(ORBIT.yaw, 9);
+    expect([phone.orbitPitch, phone.orbitDist]).toEqual([ORBIT.pitch, ORBIT.dist]);
+    phone.resetOrbit(Math.PI / 2);
+    expect(phone.orbitYaw).toBeCloseTo(ORBIT.yaw - Math.PI / 2, 6);
+    phone.orbitDist = 200;
+    const info = viewInfo(phone);
+    expect(parseView(JSON.parse(JSON.stringify(info)))).toEqual(info);
+    const screen = new ViewState();
+    for (let i = 0; i < 100; i++) followView(screen, info, 0.02);
+    expect(screen.orbitYaw).toBeCloseTo(phone.orbitYaw, 3);
+    expect(screen.orbitDist).toBeCloseTo(200, 3);
   });
 
   it('gives a half its line: name, depth, course and speed', () => {

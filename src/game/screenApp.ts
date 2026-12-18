@@ -142,6 +142,8 @@ export function startScreen(): void {
   const attach = (half: Half, s: RemoteSession | null) => {
     half.session = s;
     half.views = new ViewState();
+    // The external camera too comes from the phone.
+    half.views.orbitShared = true;
     half.cut = null;
     showWait(half);
     if (!s) {

@@ -132,10 +132,13 @@ export function viewInfo(v: ViewState): ViewInfo {
     cutPitch: v.cutPitch,
     cutZoom: v.cutZoom,
     cutPan: v.cutPan,
+    orbitYaw: v.orbitYaw,
+    orbitPitch: v.orbitPitch,
+    orbitDist: v.orbitDist,
   };
 }
 
-const ANGLES = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch'] as const;
+const ANGLES = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch', 'orbitYaw', 'orbitPitch'] as const;
 
 /**
  * The shared screen's copy of a player's view, `dt` s on towards what the phone last said: the mode and the
@@ -153,6 +156,7 @@ export function followView(v: ViewState, to: ViewInfo, dt: number): void {
   }
   v.cutZoom += (to.cutZoom - v.cutZoom) * k;
   v.cutPan += (to.cutPan - v.cutPan) * k;
+  v.orbitDist += (to.orbitDist - v.orbitDist) * k;
 }
 
 const KN = 3600 / 1852;

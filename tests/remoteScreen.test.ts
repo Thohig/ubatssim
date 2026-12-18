@@ -24,6 +24,9 @@ const VIEW: ViewInfo = {
   cutPitch: 0,
   cutZoom: 1,
   cutPan: 0,
+  orbitYaw: 0.5,
+  orbitPitch: 0.2,
+  orbitDist: 80,
 };
 
 function bench() {
