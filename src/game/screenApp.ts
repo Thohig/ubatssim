@@ -115,25 +115,26 @@ export function startScreen(): void {
     half.wait.hidden = half.session !== null;
     half.hud.hidden = half.session === null;
     if (half.session) return;
-    const firstFree = screen.places.findIndex((p) => p.name === null);
+    // Every free half shows the code, so that both phones can scan at once; the first to pair gets the first free place.
+    const bothFree = screen.places.every((p) => p.name === null);
     const player = `Spelare ${half.slot + 1}`;
     if (failed !== null) {
       const again = h('button', { type: 'button', class: 'sc-btn' }, 'Försök igen');
       again.addEventListener('click', () => location.reload());
       half.wait.replaceChildren(h('h2', null, 'Ingen förbindelse'), h('p', null, failed), again);
     } else if (place.name) half.wait.replaceChildren(h('h2', null, place.name), h('p', null, 'Ubåten är inte till sjöss just nu. Den visas här när spelaren går till sjöss igen.'));
-    else if (half.slot === firstFree && screen.code) {
+    else if (screen.code) {
       const url = phoneUrl(screen.code, location);
       const qr = h('div', { class: 'sc-qr', 'aria-label': `QR-kod till ${url}` });
       qr.append(qrSvg(url));
       half.wait.replaceChildren(
-        h('h2', null, `${player}: skanna med telefonen`),
+        h('h2', null, bothFree ? 'Skanna med telefonen' : `${player}: skanna med telefonen`),
         qr,
         h('p', { class: 'sc-code' }, screen.code),
         h('p', { class: 'sc-url' }, url),
         h('p', null, 'Telefonen blir ditt kontrollbord och bilden visas här. Telefonen och skärmen ska vara på samma wifi.'),
       );
-    } else if (screen.code || !screen.answered) half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, screen.answered ? 'Väntar på en telefon.' : 'Ansluter …'));
+    } else if (!screen.answered) half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Ansluter …'));
     else half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Väntar.'));
   };
 

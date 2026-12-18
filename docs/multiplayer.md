@@ -354,9 +354,10 @@ determinismtestet står still.
 ### För spelarna
 
 1. På datorn väljer man **Delad skärm** på startsidan. Sidan blir skärmen (`?delad`), som visar en kod och en
-   QR-kod.
+   QR-kod i varje ledig halva (samma kod), så att båda kan skanna samtidigt.
 2. Varje spelare skannar QR-koden med sin telefon (`…/ubatssim/?skarm=K7QM`). Startsidan säger att ubåten visas på
-   den stora skärmen, och Till sjöss går med som vanligt och kopplar sedan ubåten till skärmen.
+   den stora skärmen, och Till sjöss går med som vanligt och kopplar sedan ubåten till skärmen. Först då tar
+   ubåten en plats: den första lediga, oavsett vilken halvas kod telefonen skannade.
 3. Skärmen delas lodrätt i två halvor, en per ubåt. Varje halva har en rad med namn, djup, kurs och fart, planraden
    och de två senaste loggraderna (`hudLine`, de senaste 8 s).
 4. Telefonen blir ett **kontrollbord** (`body.controller`): skärmkontrollerna, instrumentpanelen, loggen, sjökortet
