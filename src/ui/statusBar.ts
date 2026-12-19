@@ -7,10 +7,12 @@
  */
 import { formatSimTime } from '../control/controller';
 import type { Telemetry } from '../sim/simulation';
+import { getLang, tr } from '../i18n/lang';
 import { h } from './dom';
 
 const KN = 3600 / 1852;
-const f1 = (v: number) => v.toFixed(1).replace('.', ',');
+/** One decimal, with a decimal comma in Swedish. */
+const f1 = (v: number) => (getLang() === 'sv' ? v.toFixed(1).replace('.', ',') : v.toFixed(1));
 
 /** The water under the keel shows below this [m]. */
 const KEEL_SHOWN = 300;
@@ -37,22 +39,25 @@ export function statusFields(t: Telemetry): {
 } {
   const kn = t.u * KN;
   const kg = t.netBuoyancy / 9.80665;
-  const trim = t.submergedFraction <= 0.999 ? 'Ytläge' : kg < -TRIM_NEUTRAL_KG ? 'Tung' : kg > TRIM_NEUTRAL_KG ? 'Lätt' : 'Neutral';
+  const surfaced = t.submergedFraction <= 0.999;
+  const heavy = !surfaced && kg < -TRIM_NEUTRAL_KG;
+  const light = !surfaced && !heavy && kg > TRIM_NEUTRAL_KG;
+  const trim = surfaced ? tr`Ytläge` : heavy ? tr`Tung` : light ? tr`Lätt` : tr`Neutral`;
   return {
     // Minutes and seconds in the first hour: the bar is narrow.
     time: t.t < 3600 ? formatSimTime(t.t).slice(3) : formatSimTime(t.t),
-    speed: kn < -0.05 ? `back ${f1(-kn)} kn` : `${f1(Math.max(0, kn))} kn`,
+    speed: kn < -0.05 ? `${tr`back`} ${f1(-kn)} kn` : `${f1(Math.max(0, kn))} kn`,
     // The water under the keel only where it matters (the bar is narrow).
-    keel: t.grounded ? 'GRUND!' : t.depthUnderKeel < KEEL_SHOWN ? `köl ${Math.round(Math.max(0, t.depthUnderKeel))} m` : '',
+    keel: t.grounded ? tr`GRUND!` : t.depthUnderKeel < KEEL_SHOWN ? tr`köl ${Math.round(Math.max(0, t.depthUnderKeel))} m` : '',
     trim,
     battery: `${Math.round(t.battery * 100)} %${t.batteryPower < -1000 ? '↑' : ''}`,
     leak: (() => {
       const water = t.compartments.reduce((s, x) => s + x.water, 0);
       const open = t.compartments.some((x) => x.holeArea > 0);
-      return open || water > 0.05 ? `LÄCKA ${water.toFixed(1).replace('.', ',')} m³` : '';
+      return open || water > 0.05 ? tr`LÄCKA ${water.toFixed(1).replace('.', ',')} m³` : '';
     })(),
     keelAlarm: t.grounded || t.depthUnderKeel < 5,
-    trimWarn: trim === 'Tung' || trim === 'Lätt',
+    trimWarn: heavy || light,
     batteryWarn: t.battery < 0.3,
   };
 }
@@ -63,9 +68,12 @@ export function createStatusBar(el: HTMLButtonElement, onTap: () => void): Statu
   const speed = h('span', { class: 'st-speed' });
   const keel = h('span', { class: 'st-keel' });
   const trim = h('span', { class: 'st-trim' });
-  const battery = h('span', { class: 'st-battery', title: 'Batteriets laddning' });
+  const battery = h('span', { class: 'st-battery', title: tr`Batteriets laddning` });
   const leak = h('span', { class: 'st-leak' });
   el.replaceChildren(time, speed, keel, trim, battery, leak, h('span', { class: 'st-more', 'aria-hidden': 'true' }, '▾'));
+  // The page's markup has the Swedish text.
+  el.title = tr`Visa alla instrument`;
+  el.setAttribute('aria-label', tr`Visa alla instrument`);
   el.addEventListener('click', onTap);
   const set = (n: HTMLElement, s: string) => {
     if (n.textContent !== s) n.textContent = s;

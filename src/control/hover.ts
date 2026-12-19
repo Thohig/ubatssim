@@ -26,6 +26,7 @@
  */
 import { ENVIRONMENT } from '../sim/config/environment';
 import type { Controller } from './controller';
+import { T } from '../i18n/mark';
 
 const KNOT = 1852 / 3600;
 
@@ -187,8 +188,8 @@ export class Hover {
       if (!this.arrived && news) {
         this.said = goal;
         this.saidAt = sim.t;
-        c.addLog(`Ingen fart: besättningen svävar mot ${this.target} m med kompenseringen.`, 'info', 'assist');
-        if (!c.ap.speed && err < -20) c.addLog('Ingen fart: djuprodren biter inte. Ge fart framåt för att stiga fortare, eller Nödblåsning.', 'info', 'assist');
+        c.addLog(T`Ingen fart: besättningen svävar mot ${this.target} m med kompenseringen.`, 'info', 'assist');
+        if (!c.ap.speed && err < -20) c.addLog(T`Ingen fart: djuprodren biter inte. Ge fart framåt för att stiga fortare, eller Nödblåsning.`, 'info', 'assist');
       }
     }
     const w = k.depthRate; // positive: sinking
@@ -224,7 +225,7 @@ export class Hover {
     this.settledFor = Math.abs(err) < HOVER.reached && Math.abs(w) < 0.02 ? this.settledFor + dt : 0;
     if (this.settledFor >= HOVER.settle && !this.arrived) {
       this.arrived = true;
-      c.addLog(`Svävar på ${this.target} m.`, 'info', 'assist');
+      c.addLog(T`Svävar på ${this.target} m.`, 'info', 'assist');
     }
     return true;
   }

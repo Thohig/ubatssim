@@ -9,6 +9,7 @@
  *
  * There is no end and no tally: the game goes on until the player leaves or the boat is lost.
  */
+import { T } from '../i18n/mark';
 import type { AreaId } from '../sim/config/areas';
 import { DT } from '../sim/simulation';
 import type { VesselDef } from '../sim/vessel';
@@ -84,7 +85,7 @@ export class Patrol {
       const before = this.conditions;
       this.conditions = light;
       this.world.night = light === 'night' || light === 'dusk';
-      this.log(light === 'dusk' ? (before === 'day' ? 'Det skymmer.' : 'Det gryr.') : light === 'night' ? 'Det är natt.' : 'Det är dag.');
+      this.log(light === 'dusk' ? (before === 'day' ? T`Det skymmer.` : T`Det gryr.`) : light === 'night' ? T`Det är natt.` : T`Det är dag.`);
     }
 
     if (this.live) this.newTraffic(t);

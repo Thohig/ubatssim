@@ -2,6 +2,7 @@
 // the shared server (docs/gemensam-server.md in the server repo): only the given Origin, limits per IP address
 // (IPv6 per /64), X-Forwarded-For only from 127.0.0.1, no accounts, drawn names, no free text between players,
 // and IP addresses only in memory.
+import { T } from '../src/i18n/mark';
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
@@ -77,13 +78,13 @@ export interface RunningServer {
   close(): Promise<void>;
 }
 
-export const TOO_MANY = 'För många förbindelser från samma adress.';
-export const BOATS_PER_IP = 'Högst två ubåtar från samma adress.';
-export const PROPOSALS_PER_IP = 'För många förslag från samma adress. Försök igen senare.';
-export const BAD_MESSAGE = 'Meddelandet förstods inte.';
-export const SLOW_DOWN = 'För många meddelanden.';
-export const PAIRS_PER_IP = 'För många försök att koppla till en skärm. Vänta en minut.';
-export const SCREENS_PER_IP = 'Högst två delade skärmar från samma adress.';
+export const TOO_MANY = T`För många förbindelser från samma adress.`;
+export const BOATS_PER_IP = T`Högst två ubåtar från samma adress.`;
+export const PROPOSALS_PER_IP = T`För många förslag från samma adress. Försök igen senare.`;
+export const BAD_MESSAGE = T`Meddelandet förstods inte.`;
+export const SLOW_DOWN = T`För många meddelanden.`;
+export const PAIRS_PER_IP = T`För många försök att koppla till en skärm. Vänta en minut.`;
+export const SCREENS_PER_IP = T`Högst två delade skärmar från samma adress.`;
 
 /** Counts events per key within a window. */
 function limiter(windowMs: number, now: () => number) {

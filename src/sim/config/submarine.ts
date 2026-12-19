@@ -21,6 +21,7 @@
  * symmetric part of the linear damping matrix is positive definite); tests
  * check both.
  */
+import { T } from '../../i18n/mark';
 import type { Vec3 } from '../math/vec3';
 
 export type TankKind = 'mainBallast' | 'trim' | 'compensating';
@@ -89,7 +90,7 @@ export const FREE_SURFACE = {
 } as const;
 
 export const SUBMARINE = {
-  name: 'Generisk dieselelektrisk ubåt',
+  name: T`Generisk dieselelektrisk ubåt`,
 
   hull: {
     /** Length overall [m]. */
@@ -255,27 +256,27 @@ export const SUBMARINE = {
 
   tanks: [
     {
-      id: 'mbt_fwd', name: 'Huvudballast för', kind: 'mainBallast',
+      id: 'mbt_fwd', name: T`Huvudballast för`, kind: 'mainBallast',
       position: [24, 0, 0], shape: { type: 'cylinder', length: 6, radius: 2.8 },
       volume: 110, initialFill: 0,
     },
     {
-      id: 'mbt_aft', name: 'Huvudballast akter', kind: 'mainBallast',
+      id: 'mbt_aft', name: T`Huvudballast akter`, kind: 'mainBallast',
       position: [-23.5, 0, 0], shape: { type: 'cylinder', length: 7, radius: 2.4 },
       volume: 110, initialFill: 0,
     },
     {
-      id: 'trim_fwd', name: 'Trimtank för', kind: 'trim',
+      id: 'trim_fwd', name: T`Trimtank för`, kind: 'trim',
       position: [18, 0, 2.0], shape: { type: 'box', size: [3, 2.5, 1.0] },
       volume: 7.5, initialFill: 0.5,
     },
     {
-      id: 'trim_aft', name: 'Trimtank akter', kind: 'trim',
+      id: 'trim_aft', name: T`Trimtank akter`, kind: 'trim',
       position: [-17, 0, 2.0], shape: { type: 'box', size: [3, 2.5, 1.0] },
       volume: 7.5, initialFill: 0.5,
     },
     {
-      id: 'comp', name: 'Kompenseringstank', kind: 'compensating',
+      id: 'comp', name: T`Kompenseringstank`, kind: 'compensating',
       position: [0, 0, 2.3], shape: { type: 'box', size: [6, 3, 1.2] },
       // Starts 0.6 m³ above the design fill: the boat is trimmed slightly
       // heavy for diving, as is normal practice.
@@ -289,17 +290,17 @@ export const SUBMARINE = {
    * under the floors. Layout typical of a 60 m diesel-electric boat. APPROX.
    */
   compartments: [
-    { id: 'fore', name: 'Förrum', xRange: [13, 21], decks: [{ name: 'Förrumsdäck', floor: 1.2 }] },
+    { id: 'fore', name: T`Förrum`, xRange: [13, 21], decks: [{ name: T`Förrumsdäck`, floor: 1.2 }] },
     {
-      id: 'control', name: 'Manöverrum', xRange: [3, 13],
-      decks: [{ name: 'Övre däck: manövercentral, sonar och radio', floor: -0.3 }, { name: 'Nedre däck: pumprum och HP-luft', floor: 1.7 }],
+      id: 'control', name: T`Manöverrum`, xRange: [3, 13],
+      decks: [{ name: T`Övre däck: manövercentral, sonar och radio`, floor: -0.3 }, { name: T`Nedre däck: pumprum och HP-luft`, floor: 1.7 }],
     },
     {
-      id: 'living', name: 'Bostäder och batterier', xRange: [-6, 3],
-      decks: [{ name: 'Övre däck: mäss, kabyss och kojer', floor: -0.3 }, { name: 'Nedre däck: batterirum', floor: 1.7 }],
+      id: 'living', name: T`Bostäder och batterier`, xRange: [-6, 3],
+      decks: [{ name: T`Övre däck: mäss, kabyss och kojer`, floor: -0.3 }, { name: T`Nedre däck: batterirum`, floor: 1.7 }],
     },
-    { id: 'engine', name: 'Maskinrum', xRange: [-14, -6], decks: [{ name: 'Maskindäck', floor: 1.2 }] },
-    { id: 'motor', name: 'Elmotorrum', xRange: [-20, -14], decks: [{ name: 'Motordäck', floor: 1.2 }] },
+    { id: 'engine', name: T`Maskinrum`, xRange: [-14, -6], decks: [{ name: T`Maskindäck`, floor: 1.2 }] },
+    { id: 'motor', name: T`Elmotorrum`, xRange: [-20, -14], decks: [{ name: T`Motordäck`, floor: 1.2 }] },
   ] satisfies CompartmentDef[],
 
   /** High-pressure air system (isothermal, Boyle's law). */

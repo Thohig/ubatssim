@@ -5,6 +5,7 @@
  * values a few times a second; they only read.
  */
 import type { StationPanel } from './controlRoom.data';
+import { shown, tr } from '../i18n/lang';
 
 /** A decimal number with the Swedish decimal comma, as in the rest of the game. */
 const dec = (x: number, digits: number): string => x.toFixed(digits).replace('.', ',');
@@ -137,9 +138,9 @@ export class ControlScreens {
       g.font = '600 18px monospace';
       g.fillText(goal, x, 96);
     };
-    cell(14, 'DJUP m', dec(m.depth, 1), `→ ${m.depthGoal.toFixed(0)}`, m.underKeel < 15);
-    cell(196, 'FART kn', dec(m.speed, 1), m.speedGoal === null ? 'varv' : `→ ${m.speedGoal.toFixed(0)}`);
-    cell(370, 'KURS °', String(Math.round(m.heading) % 360).padStart(3, '0'), `→ ${String(Math.round(m.headingGoal) % 360).padStart(3, '0')}`);
+    cell(14, tr`DJUP m`, shown(dec(m.depth, 1)), `→ ${m.depthGoal.toFixed(0)}`, m.underKeel < 15);
+    cell(196, tr`FART kn`, shown(dec(m.speed, 1)), m.speedGoal === null ? tr`varv` : `→ ${m.speedGoal.toFixed(0)}`);
+    cell(370, tr`KURS °`, String(Math.round(m.heading) % 360).padStart(3, '0'), `→ ${String(Math.round(m.headingGoal) % 360).padStart(3, '0')}`);
     // Rudder and stern planes: the ordered angle (outline) and the real one (bar).
     const gauge = (y: number, label: string, angle: number, cmd: number, max: number) => {
       const x0 = 120;
@@ -163,8 +164,8 @@ export class ControlScreens {
       g.font = '600 16px monospace';
       g.fillText(`${angle >= 0 ? '+' : ''}${angle.toFixed(0)}°`, x1 + 10, y);
     };
-    gauge(138, 'RODER', m.rudder, m.rudderCmd, 30);
-    gauge(174, 'DJUPRODER', m.planes, m.planesCmd, 30);
+    gauge(138, tr`RODER`, m.rudder, m.rudderCmd, 30);
+    gauge(174, tr`DJUPRODER`, m.planes, m.planesCmd, 30);
     // The inclinometer: a bubble in a curved tube, the pitch (bow up to the left).
     const cx = w - 70;
     const cy = 214;
@@ -180,9 +181,9 @@ export class ControlScreens {
     g.fill();
     g.fillStyle = DIM;
     g.font = '600 14px monospace';
-    g.fillText(`STAMP ${m.pitch >= 0 ? '+' : ''}${dec(m.pitch, 1)}°`, 14, h - 20);
-    g.fillText(`KRÄNG ${m.roll >= 0 ? '+' : ''}${dec(m.roll, 1)}°`, 190, h - 20);
-    g.fillText(`UNDER KÖL ${m.underKeel > 999 ? '>999' : m.underKeel.toFixed(0)} m`, 340, h - 20);
+    g.fillText(`${tr`STAMP`} ${m.pitch >= 0 ? '+' : ''}${shown(dec(m.pitch, 1))}°`, 14, h - 20);
+    g.fillText(`${tr`KRÄNG`} ${m.roll >= 0 ? '+' : ''}${shown(dec(m.roll, 1))}°`, 190, h - 20);
+    g.fillText(`${tr`UNDER KÖL`} ${m.underKeel > 999 ? '>999' : m.underKeel.toFixed(0)} m`, 340, h - 20);
   }
 
   private ballast(s: ControlScreensState): void {
@@ -204,7 +205,7 @@ export class ControlScreens {
       g.fillRect(x + 2, 30 + 88 * (1 - f), bw - 4, 88 * f);
       g.fillStyle = INK;
       g.font = '600 13px monospace';
-      g.fillText(shortName(tk.name), x, 14);
+      g.fillText(shown(shortName(tk.name)), x, 14);
       const lamp = (lx: number, on: boolean, color: string, label: string) => {
         g.fillStyle = on ? color : '#1b2c34';
         g.beginPath();
@@ -234,12 +235,12 @@ export class ControlScreens {
       g.fillStyle = v < 0.2 ? BAD : v < 0.35 ? WARN : OK;
       g.fillRect(x + 2, y + 2, 116 * Math.max(0, Math.min(1, v)), 10);
     };
-    bar(30, 'HP-LUFT', b.air);
-    bar(78, 'BATTERI', b.battery);
+    bar(30, tr`HP-LUFT`, b.air);
+    bar(78, tr`BATTERI`, b.battery);
     const open = b.doors.some((d) => d < 0.99);
     g.fillStyle = open ? WARN : OK;
     g.font = '600 13px monospace';
-    g.fillText(open ? 'DÖRRAR ÖPPNA' : 'DÖRRAR STÄNGDA', w - 132, 128);
+    g.fillText(open ? tr`DÖRRAR ÖPPNA` : tr`DÖRRAR STÄNGDA`, w - 132, 128);
   }
 
   private sonar(s: ControlScreensState): void {
@@ -269,9 +270,9 @@ export class ControlScreens {
     g.stroke();
     g.fillStyle = DIM;
     g.font = '600 12px monospace';
-    g.fillText('AKTER', 4, 10);
-    g.fillText('FÖR', w / 2 - 12, 10);
-    g.fillText('AKTER', w - 44, 10);
+    g.fillText(tr`AKTER`, 4, 10);
+    g.fillText(tr`FÖR`, w / 2 - 12, 10);
+    g.fillText(tr`AKTER`, w - 44, 10);
     g.fillStyle = INK;
     for (const k of s.sonar.contacts) if (!k.bio) g.fillText(k.label, Math.min(w - 26, Math.max(2, xOf(k.bearing) - 8)), top + 8);
   }

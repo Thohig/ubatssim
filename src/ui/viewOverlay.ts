@@ -6,6 +6,7 @@
  *               band outside the eyepiece: below it when there is room above
  *               the screen controls, else above it (`periscopeLayout`)
  */
+import { getLang, shown, tr } from '../i18n/lang';
 import { PERISCOPE_ZOOM, type ViewMode } from './views';
 
 export interface OverlayState {
@@ -67,10 +68,12 @@ export function periscopeLayout(w: number, h: number, clearBottom: number, clear
 const ACCENT = '#5fd3ff';
 const WARN = '#ffb347';
 const POINTS = ['N', 'NO', 'O', 'SO', 'S', 'SV', 'V', 'NV'];
+/** The compass points in English (not in the catalogue: a lone V or O elsewhere must stay as it is). */
+const POINTS_EN = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 
 const label = (deg: number) => {
   const d = ((Math.round(deg) % 360) + 360) % 360;
-  return d % 45 === 0 ? POINTS[d / 45]! : String(d).padStart(3, '0');
+  return d % 45 === 0 ? (getLang() === 'sv' ? POINTS : POINTS_EN)[d / 45]! : String(d).padStart(3, '0');
 };
 
 /** Signed difference a − b in degrees, in (−180, 180]. */
@@ -217,10 +220,10 @@ export function createViewOverlay(
     ctx.font = 'bold 14px ui-monospace, Menlo, monospace';
     ctx.textAlign = 'center';
     ctx.fillStyle = ACCENT;
-    ctx.fillText(`${PERISCOPE_ZOOM[s.zoom]!.label}`, cx + r * 0.7, cy - r * 0.7);
+    ctx.fillText(shown(PERISCOPE_ZOOM[s.zoom]!.label), cx + r * 0.7, cy - r * 0.7);
     if (s.underwater) {
       ctx.fillStyle = WARN;
-      ctx.fillText('PERISKOPET ÄR UNDER VATTEN', cx, cy - r * 0.5);
+      ctx.fillText(tr`PERISKOPET ÄR UNDER VATTEN`, cx, cy - r * 0.5);
     }
     ctx.restore();
   };

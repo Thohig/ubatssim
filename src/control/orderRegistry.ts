@@ -8,6 +8,7 @@ import { STAGED_BLOW_DEPTH, type Controller } from './controller';
 import { AXES, CREW_NOUN, CREW_SYSTEMS, MAX_DIVE_DEPTH, swedishList, type CrewDuties } from './crew';
 import type { Order, OrderKind, OrderOf, TankGroup } from './orders';
 import { LIMITS } from './parser';
+import { T } from '../i18n/mark';
 
 const DEG = Math.PI / 180;
 const KNOT = 1852 / 3600;
@@ -40,7 +41,7 @@ export interface OrderRule<O extends Order> {
 /** Any depth under water, for refusing a dive during an emergency blow. */
 const DIVE_REFUSE_DEPTH = 30;
 /** Said when the safety net holds a depth target to `MAX_DIVE_DEPTH`. */
-export const MAX_DIVE_TEXT = `Största dykdjup är ${MAX_DIVE_DEPTH} m med skyddsnätet på: besättningen går dit.`;
+export const MAX_DIVE_TEXT = T`Största dykdjup är ${MAX_DIVE_DEPTH} m med skyddsnätet på: besättningen går dit.`;
 
 /** The depth target an `adjustDepth` order gives [m]: from the present target (or depth), within the limits. */
 function adjustedDepth(c: Controller, delta: number, k: Kinematics): number {
@@ -136,7 +137,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       if (o.action === 'blow' && c.ap.depth && sim.kinematics().depth > 1 && c.setpoints.depth > 0) {
         c.setpoints.depth = 0;
         c.resetDepthLoops();
-        c.afterAck.push('Djupstyraren tar ubåten till ytan.');
+        c.afterAck.push(T`Djupstyraren tar ubåten till ytan.`);
       }
       if (o.action === 'flood') sim.setVents(true, ids);
       else if (o.action === 'blow' && ids === undefined && sim.kinematics().depth > STAGED_BLOW_DEPTH) {
@@ -144,7 +145,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
         const delay = Math.round(c.stagedBlowDelay(sim.y[2]!));
         sim.setBlow(true, groupIds('fwd'));
         c.aftBlowAt = sim.t + c.stagedBlowDelay(sim.y[2]!);
-        c.afterAck.push(`Huvudballasten för blåses först, så att fören kommer upp. Akter om ${delay} s.`);
+        c.afterAck.push(T`Huvudballasten för blåses först, så att fören kommer upp. Akter om ${delay} s.`);
       } else if (o.action === 'blow') sim.setBlow(true, ids);
       else {
         sim.setVents(false, ids);
@@ -176,7 +177,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
             // planes do: the surface is the target, not the depth it happens to pass (it stayed at "200 m").
             const rising = c.mainBallastHoldsAir() && k.depth > 1;
             c.setpoints.depth = rising ? 0 : Math.round(k.depth);
-            if (rising) c.afterAck.push('Huvudballasten är blåst: besättningen tar ubåten till ytan.');
+            if (rising) c.afterAck.push(T`Huvudballasten är blåst: besättningen tar ubåten till ytan.`);
             c.resetDepthLoops();
           } else if (axis === 'heading') {
             c.setpoints.heading = Math.round(k.heading / DEG) % 360;
@@ -224,7 +225,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
     apply: (c, _o, k) => {
       // Under an emergency blow the depth held is the surface: the present depth fought the rise.
       c.setpoints.depth = c.blowCommitted ? 0 : Math.round(k.depth);
-      if (c.blowCommitted) c.afterAck.push('Nödblåsning pågår: djupmålet är ytan.');
+      if (c.blowCommitted) c.afterAck.push(T`Nödblåsning pågår: djupmålet är ytan.`);
       c.setpoints.heading = Math.round(k.heading / DEG) % 360;
       c.resetDepthLoops();
       c.autopilot.headingPid.reset();
@@ -249,7 +250,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
   surface: {
     apply: (c) => {
       const delay = Math.round(c.stagedBlowDelay(c.sim.y[2]!));
-      if (c.blowMainBallast()) c.afterAck.push(`Huvudballasten för blåses först, så att fören kommer upp. Akter om ${delay} s.`);
+      if (c.blowMainBallast()) c.afterAck.push(T`Huvudballasten för blåses först, så att fören kommer upp. Akter om ${delay} s.`);
       if (c.ap.depth) c.setpoints.depth = 0;
     },
   },
@@ -258,7 +259,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       c.sim.commands.periscopeUp = o.up;
       // The head reaches over the water down to ~14 m: deeper, raising it shows nothing.
       const depth = c.sim.kinematics().depth;
-      if (o.up && depth > PERISCOPE_REACH) c.afterAck.push(`På ${Math.round(depth)} m når periskopet inte över ytan. Gå till periskopdjup, 13 m.`);
+      if (o.up && depth > PERISCOPE_REACH) c.afterAck.push(T`På ${Math.round(depth)} m når periskopet inte över ytan. Gå till periskopdjup, 13 m.`);
     },
   },
   snorkel: {
@@ -273,10 +274,10 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
     },
   },
   radar: {
-    refuse: (c, o) => (o.on && !c.sim.commands.radarUp ? 'Radarmasten är nere. Hissa den först.' : null),
+    refuse: (c, o) => (o.on && !c.sim.commands.radarUp ? T`Radarmasten är nere. Hissa den först.` : null),
     apply: (c, o) => {
       c.radar.transmitting = o.on;
-      if (o.on && c.radar.antennaHeight() <= 0) c.afterAck.push('Radarn sänder när antennen är över vattnet.');
+      if (o.on && c.radar.antennaHeight() <= 0) c.afterAck.push(T`Radarn sänder när antennen är över vattnet.`);
     },
   },
   doors: {
@@ -287,7 +288,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
     },
   },
   drain: {
-    refuse: (c, o) => (o.compartment !== null && !c.sim.systems.flooding.compartments.some((x) => x.id === o.compartment) ? `Det finns ingen avdelning ${o.compartment}.` : null),
+    refuse: (c, o) => (o.compartment !== null && !c.sim.systems.flooding.compartments.some((x) => x.id === o.compartment) ? T`Det finns ingen avdelning ${o.compartment}.` : null),
     apply: (c, o) => {
       c.sim.systems.flooding.drainTarget = o.compartment;
     },
@@ -295,14 +296,14 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
   ping: {
     refuse: (c) => {
       const wait = c.sonar.pingWait();
-      return wait > 0 ? `Sonaren kan pinga igen om ${Math.ceil(wait)} s.` : null;
+      return wait > 0 ? T`Sonaren kan pinga igen om ${Math.ceil(wait)} s.` : null;
     },
     apply: (c) => c.sonar.ping(),
   },
   diesel: {
     effects: () => ({ charging: false }),
     refuse: (c, o) =>
-      o.on && c.sim.systems.flooding.fill('engine') > c.sim.cfg.damage.disableFill ? 'Maskinrummet är vattenfyllt. Dieslarna kan inte startas.' : null,
+      o.on && c.sim.systems.flooding.fill('engine') > c.sim.cfg.damage.disableFill ? T`Maskinrummet är vattenfyllt. Dieslarna kan inte startas.` : null,
     apply: (c, o) => {
       c.sim.commands.diesel = o.on;
       if (o.on && !c.sim.systems.electrics.airAtInduction()) c.plant.dieselNeedsAir = true;
@@ -311,8 +312,8 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
   bridge: {
     refuse: (c, o) => {
       if (!o.manned) return null;
-      if (c.sim.bodyPointDepth(c.sim.cfg.bridge.deck) > -BRIDGE_FREEBOARD) return 'Bryggan är under vatten. Gå till ytläge först.';
-      if (c.sim.tanks.some((t) => t.ventOpen)) return 'Ubåten dyker: ventilerna till huvudballasten är öppna.';
+      if (c.sim.bodyPointDepth(c.sim.cfg.bridge.deck) > -BRIDGE_FREEBOARD) return T`Bryggan är under vatten. Gå till ytläge först.`;
+      if (c.sim.tanks.some((t) => t.ventOpen)) return T`Ubåten dyker: ventilerna till huvudballasten är öppna.`;
       return null;
     },
     apply: (c, o) => {
@@ -328,12 +329,12 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       for (const x of systems) c.setDuty(x, o.crew);
       // "Besättningen sköter allt, ja" with the depth and the trim locked to the player said too much.
       const locked = o.system === 'all' ? CREW_SYSTEMS.filter((x) => c.options.locks[x] !== undefined) : [];
-      if (locked.length) c.afterAck.push(`Utom ${swedishList(locked.map((x) => (x === 'safetyNet' ? 'skyddsnätet' : CREW_NOUN[x])))}, som scenariot låser.`);
+      if (locked.length) c.afterAck.push(T`Utom ${swedishList(locked.map((x) => (x === 'safetyNet' ? T`skyddsnätet` : CREW_NOUN[x])))}, som scenariot låser.`);
     },
   },
   reportBearing: {
     // Nothing to see: refused, instead of the error and then "Bäring 063, ja".
-    refuse: (c) => (bearingLookout(c) ? null : 'Ingen utkik: hissa periskopet eller bemanna bryggan för att se något.'),
+    refuse: (c) => (bearingLookout(c) ? null : T`Ingen utkik: hissa periskopet eller bemanna bryggan för att se något.`),
     apply: (c, o) => {
       const sim = c.sim;
       const contacts: Record<string, number> = {};

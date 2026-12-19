@@ -20,6 +20,7 @@
  * plays, give their place to a player who comes into a full world, come back
  * when there is room, and do not vote.
  */
+import { T } from '../i18n/mark';
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import { Simulation, areaAcousticGround, areaGround, type InitialConditions } from '../sim/simulation';
@@ -107,7 +108,7 @@ export interface Vote {
 export function environmentText(e: Environment): string {
   const light = CONDITIONS.find((c) => c.id === e.conditions)?.title ?? e.conditions;
   const sea = SEA_CHOICES.find((c) => c.id === e.sea)?.title ?? e.sea;
-  return `${AREA_INFO[e.area].title}, ${light.toLowerCase()}, ${sea.toLowerCase()}`;
+  return T`${AREA_INFO[e.area].title}, ${light.toLowerCase()}, ${sea.toLowerCase()}`;
 }
 
 /** Where a new boat starts, and the line that says so. */
@@ -208,7 +209,7 @@ export class SharedWorld {
     }
     const { sim, ctrl } = this.boat(name, false);
     const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null };
-    for (const other of this.players) other.ctrl.addLog(`${name} (spelare) har kommit in i området.`, 'info');
+    for (const other of this.players) other.ctrl.addLog(T`${name} (spelare) har kommit in i området.`, 'info');
     this.players.push(p);
     this.fillBots();
     return p;
@@ -230,7 +231,7 @@ export class SharedWorld {
       const index = this.botCount++;
       const { sim, ctrl } = this.boat(name, false);
       const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index, have) };
-      for (const other of this.players) other.ctrl.addLog(`${name} (bot) har kommit in i området.`, 'info');
+      for (const other of this.players) other.ctrl.addLog(T`${name} (bot) har kommit in i området.`, 'info');
       this.players.push(p);
       this.watchBot(p);
       have++;
@@ -262,7 +263,7 @@ export class SharedWorld {
     this.players.splice(i, 1);
     this.botLost.delete(p);
     this.world.removeSub(p.sim);
-    for (const other of this.players) other.ctrl.addLog(`${p.name} (${p.bot ? 'bot' : 'spelare'}) har lämnat området.`, 'info');
+    for (const other of this.players) other.ctrl.addLog(T`${p.name} (${p.bot ? T`bot` : T`spelare`}) har lämnat området.`, 'info');
   }
 
   /** A new boat at the next start point, in the world, the crew handling everything (and expert mode as given). */
@@ -302,14 +303,14 @@ export class SharedWorld {
    */
   propose(id: string, env: Environment): string | null {
     const p = this.player(id);
-    if (!p || p.bot) return 'Du är inte med i världen.';
-    if (this.vote) return 'Det finns redan ett förslag att rösta om.';
+    if (!p || p.bot) return T`Du är inte med i världen.`;
+    if (this.vote) return T`Det finns redan ett förslag att rösta om.`;
     const e = this.env;
-    if (env.area === e.area && env.sea === e.sea && env.conditions === this.conditions) return 'Det är redan så.';
-    if (this.t - p.proposedAt < VOTE.cooldown) return `Du kan föreslå igen om ${Math.ceil((VOTE.cooldown - (this.t - p.proposedAt)) / 60)} min.`;
+    if (env.area === e.area && env.sea === e.sea && env.conditions === this.conditions) return T`Det är redan så.`;
+    if (this.t - p.proposedAt < VOTE.cooldown) return T`Du kan föreslå igen om ${Math.ceil((VOTE.cooldown - (this.t - p.proposedAt)) / 60)} min.`;
     p.proposedAt = this.t;
     this.vote = { by: id, env, yes: [id], no: [], endsAt: this.t + VOTE.time, changeAt: null };
-    this.logAll(`${p.name} föreslår ${environmentText(env)}. Rösta i menyn inom ${VOTE.time} s.`);
+    this.logAll(T`${p.name} föreslår ${environmentText(env)}. Rösta i menyn inom ${VOTE.time} s.`);
     this.count();
     return null;
   }
@@ -331,10 +332,10 @@ export class SharedWorld {
     const n = this.humans.length;
     if (v.yes.length * 2 > n) {
       v.changeAt = this.t + VOTE.delay;
-      this.logAll(`Förslaget gick igenom. Om ${VOTE.delay} s: ${environmentText(v.env)}.`);
+      this.logAll(T`Förslaget gick igenom. Om ${VOTE.delay} s: ${environmentText(v.env)}.`);
     } else if ((n - v.no.length) * 2 <= n) {
       this.vote = null;
-      this.logAll('Förslaget röstades ned.');
+      this.logAll(T`Förslaget röstades ned.`);
     }
   }
 
@@ -344,7 +345,7 @@ export class SharedWorld {
     if (!v) return;
     if (v.changeAt === null && this.t >= v.endsAt) {
       this.vote = null;
-      this.logAll('Förslaget fick ingen majoritet.');
+      this.logAll(T`Förslaget fick ingen majoritet.`);
     } else if (v.changeAt !== null && this.t >= v.changeAt) {
       this.vote = null;
       this.change(v.env);
@@ -365,7 +366,7 @@ export class SharedWorld {
     let slot = 0;
     for (const p of players) {
       const { sim, ctrl } = this.boat(p.name, p.ctrl.options.expert);
-      ctrl.addLog(`Ny miljö: ${environmentText(env)}.`, 'info');
+      ctrl.addLog(T`Ny miljö: ${environmentText(env)}.`, 'info');
       p.sim = sim;
       p.ctrl = ctrl;
       if (p.bot) {
@@ -419,10 +420,10 @@ export class SharedWorld {
     const k = p.sim.kinematics();
     const [n0, e0] = [p.sim.y[0]!, p.sim.y[1]!];
     const sides: [number, string][] = [
-      [Math.PI / 2, 'styrbord om'],
-      [-Math.PI / 2, 'babord om'],
-      [Math.PI, 'akter om'],
-      [0, 'för om'],
+      [Math.PI / 2, T`styrbord om`],
+      [-Math.PI / 2, T`babord om`],
+      [Math.PI, T`akter om`],
+      [0, T`för om`],
     ];
     for (const r of SHARED.startRanges) {
       for (const [side, where] of sides) {
@@ -432,7 +433,7 @@ export class SharedWorld {
         if (!this.startFree(n, e, k.heading, ground)) continue;
         return {
           initial: { north: n, east: e, heading: k.heading },
-          text: `Ubåten ligger i ytläge, ${r} m ${where} ${p.name}.`,
+          text: T`Ubåten ligger i ytläge, ${r} m ${where} ${p.name}.`,
         };
       }
     }

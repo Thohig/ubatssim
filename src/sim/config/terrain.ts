@@ -8,6 +8,8 @@
  * sea towards the Skagerrak 100–400 m). Units: metres; world frame NED
  * (north, east). The coast runs north–south east of the start position.
  */
+import { T } from '../../i18n/mark';
+
 export const TERRAIN = {
   /** Sea bed depth far offshore at the western edge of the transition [m]. */
   offshoreDepth: 300,
@@ -175,7 +177,7 @@ export const SHELF_TERRAIN = {
   ] as readonly SeamountDef[],
   wrecks: [
     { name: 'D/S Kvitholmen', at: [1400, 3100], heading: 0.6, length: 78, beam: 11, height: 9, list: 0.35 },
-    { name: 'trålaren Senja', at: [-2600, 4300], heading: 2.3, length: 34, beam: 7, height: 6, list: -0.6 },
+    { name: T`trålaren Senja`, at: [-2600, 4300], heading: 2.3, length: 34, beam: 7, height: 6, list: -0.6 },
   ] as readonly WreckDef[],
 };
 

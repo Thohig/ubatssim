@@ -13,6 +13,7 @@
  */
 import type { BoatView } from '../control/boatView';
 import { formatSimTime, type LogEntry, type LogKind } from '../control/controller';
+import { shown, tr } from '../i18n/lang';
 
 /** Lines kept for the history (it scrolls); room for the whole "hjälp" list and what came before. */
 export const MAX_KEPT = 100;
@@ -56,11 +57,11 @@ export function bindLog(el: HTMLElement, ctrl: BoatView): void {
     const time = document.createElement('span');
     time.className = 'time';
     time.textContent = `[${formatSimTime(e.t)}]`;
-    div.append(time, document.createTextNode(e.text));
+    div.append(time, document.createTextNode(shown(e.text)));
     if (e.source === 'keyboard' || e.source === 'touch') {
       const src = document.createElement('span');
       src.className = 'src';
-      src.textContent = e.source === 'keyboard' ? 'tgb' : 'pek';
+      src.textContent = e.source === 'keyboard' ? tr`tgb` : tr`pek`;
       div.append(src);
     }
     el.append(div);

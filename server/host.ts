@@ -1,6 +1,7 @@
 // The shared world on the server, without the network: who is connected, their boats, the reconnection within a
 // minute, the acknowledgements, a lost boat, and what each is sent. `server/app.ts` puts WebSocket around it; the
 // tests drive it directly with made-up clients.
+import { T } from '../src/i18n/mark';
 import type { LogEntry } from '../src/control/controller';
 import { BOAT_LOST, HULL_COLLAPSED } from '../src/control/plantWatch';
 import { SharedWorld, type Environment, type Player } from '../src/control/sharedWorld';
@@ -33,8 +34,8 @@ export interface HostConfig {
 /** Boats on one shared screen. */
 export const SCREEN_SLOTS = 2;
 
-export const NO_SCREEN = 'Ingen ledig plats på en delad skärm har den koden. Skanna koden i en ledig halva igen.';
-export const PAIR_NO_BOAT = 'Gå till sjöss innan ubåten kopplas till skärmen.';
+export const NO_SCREEN = T`Ingen ledig plats på en delad skärm har den koden. Skanna koden i en ledig halva igen.`;
+export const PAIR_NO_BOAT = T`Gå till sjöss innan ubåten kopplas till skärmen.`;
 
 /** Random code characters, hard to guess. */
 function randomCode(): string {
@@ -60,11 +61,11 @@ export const LOST_STAYS = 30;
 /** Steps the server catches up at most in one call (a slow machine makes the world go slower, not jump). */
 const MAX_STEPS = 25;
 
-export const OLD_PAGE = 'Sidan är äldre än servern. Ladda om sidan.';
-export const NEW_PAGE = 'Servern är äldre än sidan. Försök igen om en stund.';
+export const OLD_PAGE = T`Sidan är äldre än servern. Ladda om sidan.`;
+export const NEW_PAGE = T`Servern är äldre än sidan. Försök igen om en stund.`;
 const LOST_TEXT: Record<string, string> = {
-  [HULL_COLLAPSED]: 'Skrovet kollapsade under krossdjupet.',
-  [BOAT_LOST]: 'Ubåten tog in mer vatten än huvudballasten kan bära upp och sjönk.',
+  [HULL_COLLAPSED]: T`Skrovet kollapsade under krossdjupet.`,
+  [BOAT_LOST]: T`Ubåten tog in mer vatten än huvudballasten kan bära upp och sjönk.`,
 };
 
 /** Expert mode on or off, as `GameSession.setExpert`: off, the crew takes the manoeuvre back with ordinary orders. */

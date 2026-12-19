@@ -71,6 +71,7 @@
   "tests/sharedWorld.test.ts": 25.9,
   "tests/sharedWorldFixes.test.ts": 3.4,
   "tests/envModel.test.ts": 0,
+  "tests/i18n.test.ts": 1,
   "tests/roomModel.test.ts": 0,
   "tests/shipModel.test.ts": 0,
   "tests/simWorldFixes.test.ts": 5.9,

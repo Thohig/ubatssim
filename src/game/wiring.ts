@@ -10,6 +10,7 @@ import { IDX_SHAFT, type Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
 import type { ViewMode, ViewState } from '../ui/views';
 import type { SessionView } from '../control/boatView';
+import { shown, tr } from '../i18n/lang';
 import type { CutawayState } from '../render/cutaway';
 import type { ViewInfo } from '../net/protocol';
 
@@ -179,7 +180,8 @@ const KN = 3600 / 1852;
 export function hudLine(name: string, s: SessionView): string {
   const t = s.sim.telemetry();
   const kn = t.u * KN;
-  const speed = kn < -0.05 ? `back ${(-kn).toFixed(1)} kn` : `${Math.max(0, kn).toFixed(1)} kn`;
+  const dec = (v: number) => shown(v.toFixed(1).replace('.', ','));
+  const speed = kn < -0.05 ? `${tr`back`} ${dec(-kn)} kn` : `${dec(Math.max(0, kn))} kn`;
   const course = String(Math.round((t.heading * 180) / Math.PI) % 360).padStart(3, '0');
-  return `${name} · ${Math.max(0, t.depth).toFixed(0)} m · ${course}° · ${speed.replace('.', ',')}`;
+  return `${name} · ${Math.max(0, t.depth).toFixed(0)} m · ${course}° · ${speed}`;
 }

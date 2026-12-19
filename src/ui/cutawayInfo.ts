@@ -5,6 +5,7 @@
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Telemetry } from '../sim/simulation';
 import { OUTSIDE, spaces } from '../render/interior';
+import { shown, tr } from '../i18n/lang';
 
 export interface CutawayInfo {
   title: string;
@@ -15,7 +16,7 @@ export interface CutawayInfo {
 
 const DEG = 180 / Math.PI;
 const f = (v: number, d = 0) => v.toFixed(d).replace('.', ',');
-const litres = (m3: number) => `${f(Math.abs(m3) * 1000)} l`;
+const litres = (m3: number) => `${shown(f(Math.abs(m3) * 1000))} l`;
 
 /** What the box says about a space (interior.ts ids), or null for an unknown id. */
 export function cutawayInfo(
@@ -29,47 +30,47 @@ export function cutawayInfo(
   const lines: string[] = [];
   const tank = t.tanks.find((x) => x.id === id);
   if (tank) {
-    lines.push(`Fylld ${f(tank.fill * 100)} %: ${tank.volume >= 50 ? `${f(tank.water, 1)} av ${f(tank.volume)} m³` : `${litres(tank.water)} av ${litres(tank.volume)}`}`);
-    if (tank.ventOpen) lines.push('Ventilerna är öppna: vatten strömmar in, luften går ut.');
-    if (tank.blowOpen) lines.push('Blåses med tryckluft.');
-    if (tank.kind === 'trim' && t.trimRemaining !== 0) lines.push(`Trimpumpen går: ${litres(t.trimRemaining)} kvar ${t.trimRemaining > 0 ? 'förut' : 'akterut'}.`);
-    if (tank.kind === 'compensating' && t.compRemaining !== 0) lines.push(`Kompenseringspumpen går: ${litres(t.compRemaining)} kvar ${t.compRemaining > 0 ? 'in' : 'ut'}.`);
+    lines.push(tr`Fylld ${f(tank.fill * 100)} %: ${tank.volume >= 50 ? `${shown(f(tank.water, 1))} ${tr`av`} ${shown(f(tank.volume))} m³` : `${litres(tank.water)} ${tr`av`} ${litres(tank.volume)}`}`);
+    if (tank.ventOpen) lines.push(tr`Ventilerna är öppna: vatten strömmar in, luften går ut.`);
+    if (tank.blowOpen) lines.push(tr`Blåses med tryckluft.`);
+    if (tank.kind === 'trim' && t.trimRemaining !== 0) lines.push(tr`Trimpumpen går: ${litres(t.trimRemaining)} kvar ${t.trimRemaining > 0 ? tr`förut` : tr`akterut`}.`);
+    if (tank.kind === 'compensating' && t.compRemaining !== 0) lines.push(tr`Kompenseringspumpen går: ${litres(t.compRemaining)} kvar ${t.compRemaining > 0 ? tr`in` : tr`ut`}.`);
   } else if (space.kind === 'compartment') {
     // Sea pressure on the pressure hull: about 1 bar per 10 m.
-    lines.push(`Tryck på skrovet: ${f(1 + Math.max(0, t.depth) * 0.1, 1)} bar (${f(t.depth)} m djup).`);
+    lines.push(tr`Tryck på skrovet: ${f(1 + Math.max(0, t.depth) * 0.1, 1)} bar (${f(t.depth)} m djup).`);
     const flood = t.compartments.find((c) => c.id === id);
-    if (flood && flood.holeArea > 0) lines.push(`Läckage: ${f(flood.inflow * 1000)} l/s strömmar in. Besättningen tätar.`);
-    if (flood && flood.water > 0.001) lines.push(`Vatten i rummet: ${f(flood.water, 1)} m³ (${f((flood.water / flood.volume) * 100)} %).${t.drainPumpRunning ? ' Länspumpen går.' : ''}`);
+    if (flood && flood.holeArea > 0) lines.push(tr`Läckage: ${f(flood.inflow * 1000)} l/s strömmar in. Besättningen tätar.`);
+    if (flood && flood.water > 0.001) lines.push(tr`Vatten i rummet: ${f(flood.water, 1)} m³ (${f((flood.water / flood.volume) * 100)} %).${t.drainPumpRunning ? tr` Länspumpen går.` : ''}`);
     if (id === 'control') {
-      lines.push(`HP-luft: ${f(t.airPressure / 1e5)} bar.`);
-      if (t.trimRemaining !== 0 || t.compRemaining !== 0) lines.push('Pumparna går.');
+      lines.push(tr`HP-luft: ${f(t.airPressure / 1e5)} bar.`);
+      if (t.trimRemaining !== 0 || t.compRemaining !== 0) lines.push(tr`Pumparna går.`);
     }
     if (id === 'living') {
       const p = t.batteryPower;
-      lines.push(`Batteriet: ${f(t.battery * 100)} %, ${p < -1000 ? `laddas med ${f(-p / 1000)} kW` : `${f(p / 1000)} kW ut`}.`);
+      lines.push(tr`Batteriet: ${f(t.battery * 100)} %, ${p < -1000 ? tr`laddas med ${f(-p / 1000)} kW` : tr`${f(p / 1000)} kW ut`}.`);
     }
     if (id === 'engine') {
       lines.push(
         t.dieselRunning
-          ? `Dieslarna går: ${f(t.generatorPower / 1000)} kW till batteriet och motorn.`
+          ? tr`Dieslarna går: ${f(t.generatorPower / 1000)} kW till batteriet och motorn.`
           : t.dieselOrdered
-            ? 'Dieslarna väntar på luft: hissa snorkeln eller gå till ytläge.'
-            : 'Dieslarna står still.',
+            ? tr`Dieslarna väntar på luft: hissa snorkeln eller gå till ytläge.`
+            : tr`Dieslarna står still.`,
       );
-      lines.push(`Snorkeln: ${t.snorkel > 0.99 ? (t.inductionAir ? 'uppe, luft kommer in' : 'uppe, huvudventilen stängd') : t.snorkel < 0.01 ? 'nere' : `${f(t.snorkel * 100)} % uppe`}.`);
+      lines.push(t.snorkel > 0.99 ? (t.inductionAir ? tr`Snorkeln: uppe, luft kommer in.` : tr`Snorkeln: uppe, huvudventilen stängd.`) : t.snorkel < 0.01 ? tr`Snorkeln: nere.` : tr`Snorkeln: ${f(t.snorkel * 100)} % uppe.`);
     }
-    if (id === 'motor') lines.push(`Huvudmotorn: ${f(t.rps * 60)} rpm, ${f(t.shaftPower / 1000)} kW.`);
+    if (id === 'motor') lines.push(tr`Huvudmotorn: ${f(t.rps * 60)} rpm, ${f(t.shaftPower / 1000)} kW.`);
   } else if (id === 'sail') {
-    lines.push(`Periskopet: ${t.periscope > 0.99 ? 'uppe' : t.periscope < 0.01 ? 'nere' : `${f(t.periscope * 100)} % uppe`}.`);
-    lines.push(`Snorkeln: ${t.snorkel > 0.99 ? 'uppe' : t.snorkel < 0.01 ? 'nere' : `${f(t.snorkel * 100)} % uppe`}.`);
-    lines.push(`Bryggan: ${extra.bridgeManned ? 'bemannad' : 'utrymd'}.`);
+    lines.push(t.periscope > 0.99 ? tr`Periskopet: uppe.` : t.periscope < 0.01 ? tr`Periskopet: nere.` : tr`Periskopet: ${f(t.periscope * 100)} % uppe.`);
+    lines.push(t.snorkel > 0.99 ? tr`Snorkeln: uppe.` : t.snorkel < 0.01 ? tr`Snorkeln: nere.` : tr`Snorkeln: ${f(t.snorkel * 100)} % uppe.`);
+    lines.push(extra.bridgeManned ? tr`Bryggan: bemannad.` : tr`Bryggan: utrymd.`);
   } else if (id === 'aftPeak') {
-    lines.push(`Roder: ${f(t.rudder * DEG, 1)}°, djuproder: ${f(t.sternPlanes * DEG, 1)}°.`);
-    lines.push(`Propellern: ${f(t.rps * 60)} rpm.`);
+    lines.push(tr`Roder: ${f(t.rudder * DEG, 1)}°, djuproder: ${f(t.sternPlanes * DEG, 1)}°.`);
+    lines.push(tr`Propellern: ${f(t.rps * 60)} rpm.`);
   } else if (id in OUTSIDE) {
-    lines.push('Fritt flödande: fylls med vatten när ubåten dyker.');
+    lines.push(tr`Fritt flödande: fylls med vatten när ubåten dyker.`);
   }
-  return { title: space.name, description: space.description, lines };
+  return { title: shown(space.name), description: shown(space.description), lines };
 }
 
 /** Body x [m] to centre the cutaway on for a space. */

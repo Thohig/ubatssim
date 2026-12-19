@@ -22,6 +22,7 @@ import { strength } from '../control/sonar';
 import { cavitationSpeed } from '../sim/acoustics';
 import { AREAS, type AreaId } from '../sim/config/areas';
 import { heightFunction, seabedDepth } from '../sim/terrain';
+import { getLang, shown, tr } from '../i18n/lang';
 import { h } from './dom';
 
 export type NavMode = 'chart' | 'sonar';
@@ -36,7 +37,7 @@ export interface NavContext {
 
 /** An other submarine's label on the chart: its name and who steers it. */
 export function otherSubLabel(o: { name: string; bot: boolean }): string {
-  return `${o.name} (${o.bot ? 'bot' : 'spelare'})`;
+  return `${o.name} (${o.bot ? tr`bot` : tr`spelare`})`;
 }
 
 /** Half the chart's width [m] at each zoom step. */
@@ -167,17 +168,17 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
     b.addEventListener('click', () => set(m));
     return b;
   };
-  const tabs = { chart: tab('chart', 'Sjökort'), sonar: tab('sonar', 'Sonar') };
-  const zoomOut = h('button', { type: 'button', class: 'helm-tab', title: 'Visa större område', 'aria-label': 'Zooma ut' }, '−');
-  const zoomIn = h('button', { type: 'button', class: 'helm-tab', title: 'Visa mindre område', 'aria-label': 'Zooma in' }, '+');
+  const tabs = { chart: tab('chart', tr`Sjökort`), sonar: tab('sonar', tr`Sonar`) };
+  const zoomOut = h('button', { type: 'button', class: 'helm-tab', title: tr`Visa större område`, 'aria-label': tr`Zooma ut` }, '−');
+  const zoomIn = h('button', { type: 'button', class: 'helm-tab', title: tr`Visa mindre område`, 'aria-label': tr`Zooma in` }, '+');
   zoomOut.addEventListener('click', () => (zoom = Math.min(chartScales.length - 1, zoom + 1)));
   zoomIn.addEventListener('click', () => (zoom = Math.max(0, zoom - 1)));
   const zoomBox = h('span', { class: 'nav-zoom' }, zoomOut, zoomIn);
-  const pingBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: 'En ping med den aktiva sonaren (A). Ger avståndet till kontakterna.' }, 'Ping');
+  const pingBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: tr`En ping med den aktiva sonaren (A). Ger avståndet till kontakterna.` }, tr`Ping`);
   pingBtn.addEventListener('click', () => actions?.ping());
-  const radarBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: 'Radarn: sänd eller tyst (X). Hissar radarmasten.' }, 'Radar');
+  const radarBtn = h('button', { type: 'button', class: 'helm-tab nav-action', title: tr`Radarn: sänd eller tyst (X). Hissar radarmasten.` }, tr`Radar`);
   radarBtn.addEventListener('click', () => actions?.radar());
-  const close = h('button', { type: 'button', class: 'helm-panel-close', 'aria-label': 'Stäng' }, '✕');
+  const close = h('button', { type: 'button', class: 'helm-panel-close', 'aria-label': tr`Stäng` }, '✕');
   close.addEventListener('click', () => set(null));
   const canvas = h('canvas', { class: 'nav-canvas' });
   const info = h('div', { class: 'nav-info' });
@@ -351,7 +352,8 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
           const [x, y] = pt([k.vessel.state.north, k.vessel.state.east]);
           g.fillStyle = '#ffd08a';
           g.fillRect(x - 3, y - 3, 6, 6);
-          g.fillText(k.vessel.def.name, x + 5, placeLabel(labels, x + 5, y - 4, g.measureText(k.vessel.def.name).width));
+          const name = shown(k.vessel.def.name);
+          g.fillText(name, x + 5, placeLabel(labels, x + 5, y - 4, g.measureText(name).width));
         }
       }
       // The other submarines in sight, with who steers them.
@@ -408,15 +410,16 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       g.fillText(bar >= 1000 ? `${bar / 1000} km` : `${bar} m`, 8, H - 16);
     }
     const t = sim.telemetry();
-    const lines: (string | [string, string])[] = [`Djup under kölen ${Math.max(0, t.depthUnderKeel).toFixed(0)} m · botten ${Math.max(0, t.seabedDepth).toFixed(0)} m`];
+    const lines: (string | [string, string])[] = [tr`Djup under kölen ${Math.max(0, t.depthUnderKeel).toFixed(0)} m · botten ${Math.max(0, t.seabedDepth).toFixed(0)} m`];
     if (ctx.waypoint) {
       const dn = ctx.waypoint[0] - pos[0];
       const de = ctx.waypoint[1] - pos[1];
-      lines.push(`Bojen: ${Math.round(Math.hypot(dn, de))} m, bäring ${String(Math.round(((Math.atan2(de, dn) / DEG) + 360) % 360) % 360).padStart(3, '0')}°`);
+      lines.push(tr`Bojen: ${Math.round(Math.hypot(dn, de))} m, bäring ${String(Math.round(((Math.atan2(de, dn) / DEG) + 360) % 360) % 360).padStart(3, '0')}°`);
     }
-    const mast = t.radar > 0.99 ? (t.radarHeadDepth < 0 ? 'uppe' : 'uppe, under vattnet') : t.radar > 0.01 ? 'rör sig' : 'nere';
-    lines.push(c.radar.active ? `Radarn sänder (${c.radar.echoes.length} ekon).` : `Radarn tyst, masten ${mast}.`);
-    lines.push('Streckat: bäringar från sonaren. Rutor: fartyg i sikte. Kryss: radarekon. Ringar: ekon från pingen.');
+    // Whole sentences: a lone "uppe" stands for something else in the crew's lines.
+    const silent = t.radar > 0.99 ? (t.radarHeadDepth < 0 ? tr`Radarn tyst, masten uppe.` : tr`Radarn tyst, masten uppe, under vattnet.`) : t.radar > 0.01 ? tr`Radarn tyst, masten rör sig.` : tr`Radarn tyst, masten nere.`;
+    lines.push(c.radar.active ? tr`Radarn sänder (${c.radar.echoes.length} ekon).` : silent);
+    lines.push(tr`Streckat: bäringar från sonaren. Rutor: fartyg i sikte. Kryss: radarekon. Ringar: ekon från pingen.`);
     setInfo(lines);
   }
 
@@ -435,7 +438,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       g.fillStyle = '#7fa3b3';
       g.font = '10px system-ui, sans-serif';
       g.textAlign = 'center';
-      for (const [rel, label] of [[-180, ''], [-90, 'BB'], [0, 'För'], [90, 'SB'], [180, '']] as const) {
+      for (const [rel, label] of [[-180, ''], [-90, tr`BB`], [0, tr`För`], [90, tr`SB`], [180, '']] as const) {
         g.beginPath();
         g.moveTo(x(rel), top);
         g.lineTo(x(rel), H);
@@ -472,27 +475,27 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
     }
     const t = c.sim.telemetry();
     const kn = Math.abs(t.u) / KN;
-    const loud = s.ownLevel > 135 ? 'hög' : s.ownLevel > 120 ? 'medel' : 'låg';
+    const loud = s.ownLevel > 135 ? tr`hög` : s.ownLevel > 120 ? tr`medel` : tr`låg`;
     const reasons = [
-      kn > cavitationSpeed(t.depth) ? 'kavitation' : '',
-      t.dieselRunning ? 'dieslarna' : '',
-      t.snorkel > 0.99 && t.snorkelHeadDepth < 0 ? 'snorkeln syns' : '',
-      t.periscope > 0.99 && t.periscopeHeadDepth < 0 ? 'periskopet syns' : '',
+      kn > cavitationSpeed(t.depth) ? tr`kavitation` : '',
+      t.dieselRunning ? tr`dieslarna` : '',
+      t.snorkel > 0.99 && t.snorkelHeadDepth < 0 ? tr`snorkeln syns` : '',
+      t.periscope > 0.99 && t.periscopeHeadDepth < 0 ? tr`periskopet syns` : '',
     ].filter(Boolean);
     const lines: (string | [string, string])[] = [];
-    lines.push(`Egen ljudnivå: ${loud}${reasons.length ? ` (${reasons.join(', ')})` : ''}`);
-    if (s.contacts.length === 0) lines.push('Inga kontakter.');
+    lines.push(`${tr`Egen ljudnivå:`} ${loud}${reasons.length ? ` (${reasons.join(', ')})` : ''}`);
+    if (s.contacts.length === 0) lines.push(tr`Inga kontakter.`);
     for (const k of s.contacts) {
-      const text = `${k.label} · ${String(Math.round(k.bearing) % 360).padStart(3, '0')}° · ${strength(k.excess)}${k.classified ? (k.bio ? ` · biologisk, ${k.classified}` : k.blades ? ` · ${k.classified}, ${k.blades} blad, ${k.rpm} rpm` : ` · ${k.classified}, ingen propeller`) : ' · klassas …'}`;
+      const text = `${k.label} · ${String(Math.round(k.bearing) % 360).padStart(3, '0')}° · ${shown(strength(k.excess))}${k.classified ? (k.bio ? tr` · biologisk, ${k.classified}` : k.blades ? tr` · ${k.classified}, ${k.blades} blad, ${k.rpm} rpm` : tr` · ${k.classified}, ingen propeller`) : tr` · klassas …`}`;
       lines.push(text);
     }
     const age = c.sim.t - s.lastPing;
     if (age < ECHO_LIFE) {
-      const echoes = s.echoes.map((e) => `${e.label ?? (e.what ? `eko (${e.what})` : 'eko')} ${String(Math.round(e.bearing) % 360).padStart(3, '0')}° ${(e.range / 1000).toFixed(1).replace('.', ',')} km`);
-      lines.push(['nav-warn', `Ping för ${Math.round(age)} s sedan: ${echoes.length ? echoes.join(', ') : 'inget eko'}.`]);
+      const echoes = s.echoes.map((e) => `${e.label ?? (e.what ? tr`eko (${e.what})` : tr`eko`)} ${String(Math.round(e.bearing) % 360).padStart(3, '0')}° ${getLang() === 'sv' ? (e.range / 1000).toFixed(1).replace('.', ',') : (e.range / 1000).toFixed(1)} km`);
+      lines.push(['nav-warn', `${tr`Ping för ${Math.round(age)} s sedan:`} ${echoes.length ? echoes.join(', ') : tr`inget eko`}.`]);
     }
     const wait = s.pingWait();
-    lines.push(wait > 0 ? `Pingen är klar om ${Math.ceil(wait)} s.` : 'Ping (A) ger avstånd till kontakterna.');
+    lines.push(wait > 0 ? tr`Pingen är klar om ${Math.ceil(wait)} s.` : tr`Ping (A) ger avstånd till kontakterna.`);
     setInfo(lines);
   }
 
@@ -524,7 +527,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       const on = ctx.ctrl.radar.transmitting;
       if (radarBtn.classList.contains('on') !== on) {
         radarBtn.classList.toggle('on', on);
-        radarBtn.textContent = on ? 'Radar sänder' : 'Radar';
+        radarBtn.textContent = on ? tr`Radar sänder` : tr`Radar`;
       }
       if (mode === 'chart') drawChart(ctx);
       else if (mode === 'sonar') drawSonar(ctx);

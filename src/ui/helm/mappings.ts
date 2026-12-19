@@ -4,6 +4,7 @@
  */
 import { HELM_MAX_DEPTH, PERISCOPE_DEPTH, TELEGRAPH } from '../../control/crew';
 import type { Telemetry } from '../../sim/simulation';
+import { getLang } from '../../i18n/lang';
 
 export const DEG = 180 / Math.PI;
 
@@ -43,6 +44,10 @@ export function bandFraction(bearing: number, centre: number): number | null {
 
 export const bearing3 = (b: number): string => String(Math.round(((b % 360) + 360) % 360) % 360).padStart(3, '0');
 export const COMPASS_POINTS: Record<number, string> = { 0: 'N', 45: 'NO', 90: 'O', 135: 'SO', 180: 'S', 225: 'SV', 270: 'V', 315: 'NV' };
+/** The compass points in English (not in the catalogue: a lone V or O elsewhere must stay as it is). */
+const COMPASS_POINTS_EN: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
+/** The compass point at a bearing [deg] in the page's language, if it is one. */
+export const compassPoint = (n: number): string | undefined => (getLang() === 'sv' ? COMPASS_POINTS : COMPASS_POINTS_EN)[n];
 
 /** True bearing [deg] from the boat to a point. */
 export const bearingTo = (t: Telemetry, p: [number, number]): number => ((Math.atan2(p[1] - t.position[1], p[0] - t.position[0]) * DEG) + 360) % 360;
@@ -52,8 +57,11 @@ export function angleText(a: number, positive: string, negative: string): string
   return a === 0 ? '0°' : `${Math.abs(a)}° ${a > 0 ? positive : negative}`;
 }
 
-/** One decimal with a decimal comma. */
-export const fmt = (v: number): string => String(Math.round(v * 10) / 10).replace('.', ',');
+/** One decimal with a decimal comma (a point in English). */
+export const fmt = (v: number): string => {
+  const s = String(Math.round(v * 10) / 10);
+  return getLang() === 'sv' ? s.replace('.', ',') : s;
+};
 
 export function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;

@@ -10,6 +10,7 @@
  * before there could be more: the boat, its contact with the ships, the
  * ships, the animals, the trawls.
  */
+import { T } from '../i18n/mark';
 import { COLLISION } from './config/collision';
 import { SNAG } from './config/hazards';
 import { mat3MulVec } from './math/mat';
@@ -128,7 +129,7 @@ export class World {
   }
 
   /** A submarine comes into the world, at the world's time; stepped after those already in it. Its name is for the others' log. */
-  addSub(sim: Simulation, name = 'ubåten'): void {
+  addSub(sim: Simulation, name = T`ubåten`): void {
     if (this.slots.some((x) => x.sim === sim)) return;
     if (sim.acousticGround !== this.acousticGround) throw new Error('World.addSub: a submarine from another area');
     sim.t = this.t;
@@ -374,7 +375,7 @@ export class World {
       const comp = this.compartmentAt(s.sim, r.x);
       if (hole > 0) s.sim.systems.flooding.damage(comp.id, hole, 'collision');
       const other = this.slots.find((x) => x.id === o.id);
-      s.events.push({ kind: 'subCollision', subId: o.id, name: other?.name ?? 'ubåten', energy, hole, compartment: hole > 0 ? comp.id : null });
+      s.events.push({ kind: 'subCollision', subId: o.id, name: other?.name ?? T`ubåten`, energy, hole, compartment: hole > 0 ? comp.id : null });
     });
   }
 

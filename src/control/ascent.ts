@@ -27,6 +27,7 @@ import type { Controller } from './controller';
 import type { SonarContact } from './sonar';
 import { TELEGRAPH } from './crew';
 import { HOVER } from './hover';
+import { T } from '../i18n/mark';
 
 const DEG = Math.PI / 180;
 const KNOT = 1852 / 3600;
@@ -64,10 +65,10 @@ export const ASCENT = {
 } as const;
 
 /** Logged when a shallow target is ordered deep down without way on and the player handling the speed. */
-export const STILL_HINT = `Du sköter farten, och utan fart lyfter djuprodren inte ubåten. Tryck på telegrafen, så tar besättningen farten, och ge djupmålet igen: då stiger den i ${ASCENT.riseSpeed} knop.`;
+export const STILL_HINT = T`Du sköter farten, och utan fart lyfter djuprodren inte ubåten. Tryck på telegrafen, så tar besättningen farten, och ge djupmålet igen: då stiger den i ${ASCENT.riseSpeed} knop.`;
 
 /** Logged when the ascent is cut short. */
-export const CANCELLED = 'Stigningen avbruten.';
+export const CANCELLED = T`Stigningen avbruten.`;
 
 export type AscentPhase ='rise' | 'listen' | 'hold' | 'final';
 
@@ -146,7 +147,7 @@ export class Ascent {
     if (depth <= ASCENT.startBelow) return;
     this.target = target;
     this.phase = 'rise';
-    c.afterAck.push(`Stigning i ${this.speedGoal(c.setpoints.speed)!} knop. Besättningen planar ut på ${ASCENT.levelDepth} m och lyssnar innan den går upp.`);
+    c.afterAck.push(T`Stigning i ${this.speedGoal(c.setpoints.speed)!} knop. Besättningen planar ut på ${ASCENT.levelDepth} m och lyssnar innan den går upp.`);
   }
 
   /**
@@ -162,8 +163,8 @@ export class Ascent {
       this.end(false);
       return;
     }
-    const where = this.target < 5 ? 'uppe' : 'på målet';
-    c.afterAck.push(`Stigningen fortsätter i ${kn(this.speedGoal(v)!)} knop. Maskinen går till ${kn(v)} knop ${where}.`);
+    const where = this.target < 5 ? T`uppe` : T`på målet`;
+    c.afterAck.push(T`Stigningen fortsätter i ${kn(this.speedGoal(v)!)} knop. Maskinen går till ${kn(v)} knop ${where}.`);
   }
 
   /** Cuts the ascent short without a word (the main ballast blown: the blow says so). */
@@ -193,7 +194,7 @@ export class Ascent {
       this.phase = 'listen';
       this.listenUntil = sim.t + ASCENT.listenTime;
       this.listenHeading = (Math.round(k.heading / DEG) + ASCENT.listenTurn) % 360;
-      c.addLog(`Planar ut på ${ASCENT.levelDepth} m i ${ASCENT.listenSpeed} knop och lyssnar runt.`, 'info');
+      c.addLog(T`Planar ut på ${ASCENT.levelDepth} m i ${ASCENT.listenSpeed} knop och lyssnar runt.`, 'info');
       return;
     }
     if (this.phase === 'hold' && sim.t >= this.nextCheck) {
@@ -201,7 +202,7 @@ export class Ascent {
       if (!this.near().length) {
         this.phase = 'final';
         this.settled = 0;
-        c.addLog(`Sonar: ingen kontakt nära längre. Går upp ${this.target < 5 ? 'till ytan' : `till ${this.target} m`} i ${this.finalKnots()} knop.`, 'info');
+        c.addLog(T`Sonar: ingen kontakt nära längre. Går upp ${this.target < 5 ? T`till ytan` : T`till ${this.target} m`} i ${this.finalKnots()} knop.`, 'info');
       }
       return;
     }
@@ -210,8 +211,8 @@ export class Ascent {
       if (near.length) {
         this.phase = 'hold';
         this.nextCheck = sim.t + ASCENT.holdRecheck;
-        const b = near.map((x) => `${x.label} i ${String(Math.round(x.bearing) % 360).padStart(3, '0')}°`).join(', ');
-        c.addLog(`Sonar: stark kontakt ${b}. Besättningen stannar på ${ASCENT.levelDepth} m tills den har passerat. Ge en djuporder för att gå upp ändå.`, 'error');
+        const b = near.map((x) => T`${x.label} i ${String(Math.round(x.bearing) % 360).padStart(3, '0')}°`).join(', ');
+        c.addLog(T`Sonar: stark kontakt ${b}. Besättningen stannar på ${ASCENT.levelDepth} m tills den har passerat. Ge en djuporder för att gå upp ändå.`, 'error');
         return;
       }
       this.go(true);
@@ -242,8 +243,8 @@ export class Ascent {
   private go(listened: boolean): void {
     this.phase = 'final';
     this.settled = 0;
-    const where = this.target < 5 ? 'till ytan' : `till ${this.target} m`;
-    this.ctrl.addLog(listened ? `Inga kontakter nära. Går upp ${where} i ${this.finalKnots()} knop.` : `Går upp ${where} i ${this.finalKnots()} knop.`, 'info');
+    const where = this.target < 5 ? T`till ytan` : T`till ${this.target} m`;
+    this.ctrl.addLog(listened ? T`Inga kontakter nära. Går upp ${where} i ${this.finalKnots()} knop.` : T`Går upp ${where} i ${this.finalKnots()} knop.`, 'info');
   }
 
   /**
@@ -256,7 +257,7 @@ export class Ascent {
     this.phase = null;
     if (!done && !quiet) c.addLog(CANCELLED, 'info');
     if (done && c.ap.speed && c.setpoints.speed !== this.finalKnots()) {
-      c.addLog(`Maskinen går tillbaka till ${kn(c.setpoints.speed)} knop.`, 'info');
+      c.addLog(T`Maskinen går tillbaka till ${kn(c.setpoints.speed)} knop.`, 'info');
     }
   }
 }

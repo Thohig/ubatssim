@@ -23,6 +23,8 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? 'github' : 'list',
   use: {
+    // The tests read the Swedish texts; the page is English for a browser not set to Swedish (src/i18n).
+    locale: 'sv-SE',
     baseURL: `http://localhost:${PORT}/ubatssim/`,
     trace: 'retain-on-failure',
   },

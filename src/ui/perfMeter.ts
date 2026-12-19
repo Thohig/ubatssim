@@ -6,6 +6,8 @@
  * card holds (geometries, textures, shader programs): it should not grow
  * when a game is started again.
  */
+import { tr } from '../i18n/lang';
+
 export interface PerfMeter {
   begin(): void;
   mark(part: 'sim' | 'render' | 'ui'): void;
@@ -51,7 +53,7 @@ export function createPerfMeter(enabled: boolean): PerfMeter {
       if (now - windowStart < 1000) return;
       const f = (x: number) => (x / frames).toFixed(1);
       const perStep = stepCount ? ((sum.sim / stepCount) * 1000).toFixed(0) : '–';
-      el.textContent = `${(frames / ((now - windowStart) / 1000)).toFixed(0)} bilder/s · fysik ${f(sum.sim)} ms (${perStep} µs/steg) · grafik ${f(sum.render)} ms (max ${maxRender.toFixed(0)}) · UI ${f(sum.ui)} ms`;
+      el.textContent = tr`${(frames / ((now - windowStart) / 1000)).toFixed(0)} bilder/s · fysik ${f(sum.sim)} ms (${perStep} µs/steg) · grafik ${f(sum.render)} ms (max ${maxRender.toFixed(0)}) · UI ${f(sum.ui)} ms`;
       const m = readMemory?.();
       if (m) el.textContent += ` · GPU ${m.geometries} geom, ${m.textures} tex, ${m.programs} prog`;
       sum.sim = sum.render = sum.ui = 0;

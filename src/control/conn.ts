@@ -28,6 +28,7 @@ import { PERISCOPE_DEPTH, TELEGRAPH } from './crew';
 import { HOVER } from './hover';
 import { ASSIST } from './trimAssist';
 import type { Kinematics } from './orderRegistry';
+import { T } from '../i18n/mark';
 
 const DEG = Math.PI / 180;
 const KNOT = 1852 / 3600;
@@ -151,20 +152,20 @@ export type Manoeuvre =
   | 'holding';
 
 export const MANOEUVRE_NAME: Record<Manoeuvre, string> = {
-  hand: 'Handstyrning',
-  surfaced: 'Ytläge',
-  diving: 'Dykning',
-  surfacing: 'Upp till ytan',
-  emergency: 'Nödblåsning',
-  ascent: 'Stigning',
-  hovering: 'Svävar',
-  stopping: 'Stopp',
-  coasting: 'Saktar in',
-  astern: 'Back',
-  boost: 'Fart för rodren',
-  changeDepth: 'Djupbyte',
-  periscope: 'Periskopdjup',
-  holding: 'Håller',
+  hand: T`Handstyrning`,
+  surfaced: T`Ytläge`,
+  diving: T`Dykning`,
+  surfacing: T`Upp till ytan`,
+  emergency: T`Nödblåsning`,
+  ascent: T`Stigning`,
+  hovering: T`Svävar`,
+  stopping: T`Stopp`,
+  coasting: T`Saktar in`,
+  astern: T`Back`,
+  boost: T`Fart för rodren`,
+  changeDepth: T`Djupbyte`,
+  periscope: T`Periskopdjup`,
+  holding: T`Håller`,
 };
 
 export interface Plan {
@@ -315,7 +316,7 @@ export class Conn {
     if (v === c.setpoints.speed) return null;
     const phase = c.ascent.phase;
     const reason =
-      phase === 'listen' ? 'lyssnar' : phase === 'hold' ? 'håller djupet' : phase ? 'stiger' : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? 'djupbyte' : 'för djuprodren') : this.shoalCapped(this.uncapped()) ? 'grunt förut' : this.asternCapped(this.uncapped()) ? 'back neddykt' : this.seawayHeld && v === CONN.seawaySpeed ? 'sjögången' : 'periskopdjup';
+      phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? T`back neddykt` : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
     return { knots: v, reason };
   }
 
@@ -357,7 +358,7 @@ export class Conn {
     this.boostEndedAt = null;
     this.boostSettled = 0;
     c.resetDepthLoops();
-    c.afterAck.push(`Djupbyte på ${Math.round(Math.abs(target - depth))} m: maskinen går ${CONN.changeSpeed} knop tills djupet är nått.`);
+    c.afterAck.push(T`Djupbyte på ${Math.round(Math.abs(target - depth))} m: maskinen går ${CONN.changeSpeed} knop tills djupet är nått.`);
   }
 
   // ------------------------------------------------------------- each step
@@ -472,7 +473,7 @@ export class Conn {
         // The depth and pitch integrals hold a bow angle for the old speed.
         c.resetDepthLoops();
         if (c.ap.speed && sp.speed < this.boostKnots && !newSpeed) {
-          c.addLog(`${reached ? 'Djupet nått. ' : ''}Maskinen går tillbaka till ${kn(sp.speed)} knop.`, 'info');
+          c.addLog(T`${reached ? T`Djupet nått. ` : ''}Maskinen går tillbaka till ${kn(sp.speed)} knop.`, 'info');
         }
       }
     }
@@ -497,7 +498,7 @@ export class Conn {
     if (stopped && !c.options.crew.trim) {
       if (sim.t - this.lastStallHint > CONN.stallHintEvery) {
         this.lastStallHint = sim.t;
-        c.addLog('Ubåten har ingen fart, så djuprodren verkar inte. Ändra djupet med In och Ut i panelen Trim, eller öka farten.', 'error');
+        c.addLog(T`Ubåten har ingen fart, så djuprodren verkar inte. Ändra djupet med In och Ut i panelen Trim, eller öka farten.`, 'error');
       }
     } else if (c.ap.speed && sp.speed >= 0 && sp.speed < CONN.planesSpeed) {
       if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.planesSpeed)) return;
@@ -509,19 +510,19 @@ export class Conn {
       c.resetDepthLoops();
       c.addLog(
         this.boostHeld
-          ? `Djuprodren orkar inte heller nu. Maskinen håller ${CONN.planesSpeed} knop tills djup eller fart ändras.`
-          : `Djuprodren orkar inte vid den här farten. Maskinen ökar till ${CONN.planesSpeed} knop tills djupet är nått.`,
+          ? T`Djuprodren orkar inte heller nu. Maskinen håller ${CONN.planesSpeed} knop tills djup eller fart ändras.`
+          : T`Djuprodren orkar inte vid den här farten. Maskinen ökar till ${CONN.planesSpeed} knop tills djupet är nått.`,
         'info',
       );
     } else if (!c.ap.speed && k.u < CONN.planesSpeed * KNOT && sim.t - this.lastStallHint > CONN.stallHintEvery) {
       // Only the player's own speed can be too low here: the crew already has at least 4 knots ordered and
       // may still be speeding up (or backing off from Stopp), and was told to "increase" it.
       this.lastStallHint = sim.t;
-      c.addLog(`Djuprodren orkar inte vid den här farten. Öka till minst ${CONN.planesSpeed} knop.`, 'error');
+      c.addLog(T`Djuprodren orkar inte vid den här farten. Öka till minst ${CONN.planesSpeed} knop.`, 'error');
     } else if (k.u >= CONN.planesSpeed * KNOT && !c.options.crew.trim && sim.t - this.lastStallHint > CONN.stallHintEvery) {
       // With way on the planes still do not hold it: the boat is out of trim, and the player has the trim.
       this.lastStallHint = sim.t;
-      c.addLog('Djuprodren orkar inte trots farten: ubåten är ur trim. Kompensera med In eller Ut i panelen Trim.', 'error');
+      c.addLog(T`Djuprodren orkar inte trots farten: ubåten är ur trim. Kompensera med In eller Ut i panelen Trim.`, 'error');
     }
   }
 
@@ -552,10 +553,10 @@ export class Conn {
       this.boostSettled = 0;
       this.sinkBoost = true;
       c.resetDepthLoops();
-      c.addLog(`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`, 'error');
+      c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`, 'error');
     } else if (sim.t - this.lastSinkHint > CONN.stallHintEvery) {
       this.lastSinkHint = sim.t;
-      c.addLog(`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Ge fart framåt, minst ${CONN.planesSpeed} knop, eller blås huvudballasten.`, 'error');
+      c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Ge fart framåt, minst ${CONN.planesSpeed} knop, eller blås huvudballasten.`, 'error');
     }
   }
 
@@ -576,7 +577,7 @@ export class Conn {
     this.boostEndedAt = null;
     this.boostSettled = 0;
     c.resetDepthLoops();
-    c.addLog(`Maskinen går ${CONN.diveSpeed} knop under dykningen, så att djuprodren biter.`, 'info');
+    c.addLog(T`Maskinen går ${CONN.diveSpeed} knop under dykningen, så att djuprodren biter.`, 'info');
   }
 
   // ------------------------------------------------------------- the plan
@@ -590,8 +591,8 @@ export class Conn {
     const details: string[] = [];
     const hand = (['depth', 'heading', 'speed'] as const).filter((a) => !c.ap[a]);
     const goal = this.depthGoal;
-    const target = sp.depth < CONN.diveTargetDepth ? 'ytan' : sp.depth <= PERISCOPE_DEPTH + CONN.periscopeBand && sp.depth >= CONN.diveTargetDepth ? 'periskopdjup' : `${Math.round(sp.depth)} m`;
-    const speedNow = `${kn(Math.abs(k.u) / KNOT)} knop`;
+    const target = sp.depth < CONN.diveTargetDepth ? T`ytan` : sp.depth <= PERISCOPE_DEPTH + CONN.periscopeBand && sp.depth >= CONN.diveTargetDepth ? T`periskopdjup` : `${Math.round(sp.depth)} m`;
+    const speedNow = kn(Math.abs(k.u) / KNOT);
     const turning = c.ap.heading && Math.abs((((c.ascent.headingGoal() ?? sp.heading) - k.heading / DEG + 540) % 360) - 180) > 5;
     const blowing = sim.tanks.some((t) => t.blowOpen);
     const venting = sim.tanks.some((t) => t.ventOpen);
@@ -601,32 +602,32 @@ export class Conn {
 
     if (hand.length === 3) {
       mode = 'hand';
-      text = 'Du styr roder, djuproder och varvtal själv.';
+      text = T`Du styr roder, djuproder och varvtal själv.`;
     } else if (c.blowCommitted) {
       mode = 'emergency';
-      text = this.blowStopped ? 'Nödblåsning: upp till ytan, maskinen stoppad.' : 'Nödblåsning: upp till ytan.';
-      if (this.blowStopped) details.push('Luften lyfter ubåten. Med fart i den snabba stigningen går fören ned, så maskinen står still tills ubåten är uppe.');
+      text = this.blowStopped ? T`Nödblåsning: upp till ytan, maskinen stoppad.` : T`Nödblåsning: upp till ytan.`;
+      if (this.blowStopped) details.push(T`Luften lyfter ubåten. Med fart i den snabba stigningen går fören ned, så maskinen står still tills ubåten är uppe.`);
     } else if (blowing || c.blowingOnRise) {
       mode = 'surfacing';
-      text = blowing ? 'Blåser huvudballasten för ytläge.' : `Stiger på djuprodren, blåser på ${15} m.`;
+      text = blowing ? T`Blåser huvudballasten för ytläge.` : T`Stiger på djuprodren, blåser på ${15} m.`;
     } else if (c.ascent.phase) {
       mode = 'ascent';
       const p = c.ascent.phase;
       text =
         p === 'rise'
-          ? `Stiger mot 35 m i ${kn(this.runSpeed())} knop.`
+          ? T`Stiger mot 35 m i ${kn(this.runSpeed())} knop.`
           : p === 'listen'
-            ? 'Lyssnar på 35 m och girar för att höra akterut.'
+            ? T`Lyssnar på 35 m och girar för att höra akterut.`
             : p === 'hold'
-              ? 'Stark kontakt: väntar på 35 m.'
-              : `Går upp till ${target} i ${kn(this.runSpeed())} knop.`;
-      details.push('Från djupet: upp till 35 m, under de största fartygens köl, lyssna runt och sedan upp.');
+              ? T`Stark kontakt: väntar på 35 m.`
+              : T`Går upp till ${target} i ${kn(this.runSpeed())} knop.`;
+      details.push(T`Från djupet: upp till 35 m, under de största fartygens köl, lyssna runt och sedan upp.`);
     } else if (venting && k.depth < 15 && sp.depth >= CONN.diveTargetDepth) {
       mode = 'diving';
-      text = `Dyker: fyller huvudballasten, mot ${target}.`;
+      text = T`Dyker: fyller huvudballasten, mot ${target}.`;
     } else if (this.surfaceHold) {
       mode = 'surfaced';
-      text = c.ap.speed && sp.speed !== 0 ? `I ytläge, ${sp.speed < 0 ? 'back ' : ''}${kn(Math.abs(sp.speed))} knop.` : 'I ytläge.';
+      text = c.ap.speed && sp.speed !== 0 ? (sp.speed < 0 ? T`I ytläge, back ${kn(Math.abs(sp.speed))} knop.` : T`I ytläge, ${kn(Math.abs(sp.speed))} knop.`) : T`I ytläge.`;
     } else if (this.hovering) {
       mode = 'hovering';
       const left = Math.abs(Math.max(goal, HOVER.minDepth) - k.depth);
@@ -634,52 +635,56 @@ export class Conn {
       const minutes = Math.round(left / 6);
       text =
         left > 1
-          ? `Svävar mot ${Math.round(Math.max(goal, HOVER.minDepth))} m med kompenseringen${minutes >= 2 ? `, ungefär ${minutes} min` : ''}.`
-          : `Svävar på ${Math.round(k.depth)} m.`;
-      details.push('Utan fart verkar inte djuprodren: djupet ändras med vatten i kompenseringstanken.');
-      if (left > CONN.bigChange) details.push(`Med fart går det fortare: med Sakta fram går besättningen ${CONN.changeSpeed} knop till djupet.`);
+          ? T`Svävar mot ${Math.round(Math.max(goal, HOVER.minDepth))} m med kompenseringen${minutes >= 2 ? T`, ungefär ${minutes} min` : ''}.`
+          : T`Svävar på ${Math.round(k.depth)} m.`;
+      details.push(T`Utan fart verkar inte djuprodren: djupet ändras med vatten i kompenseringstanken.`);
+      if (left > CONN.bigChange) details.push(T`Med fart går det fortare: med Sakta fram går besättningen ${CONN.changeSpeed} knop till djupet.`);
     } else if (this.crashStopping) {
       mode = 'stopping';
-      text = `Stopp: full back tills farten är av (${speedNow}).`;
+      text = T`Stopp: full back tills farten är av (${speedNow} knop).`;
     } else if (this.shoalBraking) {
       mode = 'stopping';
-      text = `Grunt förut: full back ned till ${kn(ASSIST.shoalSpeed)} knop (${speedNow}).`;
+      text = T`Grunt förut: full back ned till ${kn(ASSIST.shoalSpeed)} knop (${speedNow} knop).`;
     } else if (this.coasting) {
       mode = 'coasting';
-      text = `Låter farten avta mot ${kn(this.runSpeed())} knop.`;
-      details.push('Propellern backar inte: det är tystare och sparar batteriet. Med grunt förut bromsar besättningen med back.');
+      text = T`Låter farten avta mot ${kn(this.runSpeed())} knop.`;
+      details.push(T`Propellern backar inte: det är tystare och sparar batteriet. Med grunt förut bromsar besättningen med back.`);
     } else if (c.ap.speed && sp.speed < 0) {
       mode = 'astern';
-      text = `Back ${kn(-sp.speed)} knop.`;
-      details.push('Akterut verkar rodren omvänt, och djupbyten görs med liten vinkel.');
+      text = T`Back ${kn(-sp.speed)} knop.`;
+      details.push(T`Akterut verkar rodren omvänt, och djupbyten görs med liten vinkel.`);
     } else if (this.depthBoost && this.changeBoost) {
       mode = 'changeDepth';
-      text = `${goal > k.depth ? 'Går ned' : 'Går upp'} till ${target} i ${kn(this.boostKnots)} knop.`;
-      details.push(`Ett stort djupbyte går fortare med fart: besättningen går ${kn(this.boostKnots)} knop tills djupet är nått och sedan ${kn(sp.speed)} knop igen.`);
+      text = goal > k.depth ? T`Går ned till ${target} i ${kn(this.boostKnots)} knop.` : T`Går upp till ${target} i ${kn(this.boostKnots)} knop.`;
+      details.push(T`Ett stort djupbyte går fortare med fart: besättningen går ${kn(this.boostKnots)} knop tills djupet är nått och sedan ${kn(sp.speed)} knop igen.`);
     } else if (this.depthBoost) {
       mode = 'boost';
-      text = `Ökar till ${kn(this.boostKnots)} knop så att djuprodren biter, mot ${target}.`;
+      text = T`Ökar till ${kn(this.boostKnots)} knop så att djuprodren biter, mot ${target}.`;
     } else if (Math.abs(goal - k.depth) > 1.5 && c.ap.depth) {
       mode = 'changeDepth';
-      text = `${goal > k.depth ? 'Går ned' : 'Går upp'} till ${target}.`;
+      text = goal > k.depth ? T`Går ned till ${target}.` : T`Går upp till ${target}.`;
     } else if (c.ap.depth && goal >= CONN.diveTargetDepth && goal <= PERISCOPE_DEPTH + CONN.periscopeBand) {
       mode = 'periscope';
-      text = 'På periskopdjup.';
+      text = T`På periskopdjup.`;
     } else {
       mode = 'holding';
       // On Hand nobody holds anything: "Håller." stood there while the player drifted 15 m.
-      text = c.ap.depth ? `Håller ${Math.round(goal)} m.` : `Djuprodret för hand, ${Math.round(k.depth)} m.`;
+      text = c.ap.depth ? T`Håller ${Math.round(goal)} m.` : T`Djuprodret för hand, ${Math.round(k.depth)} m.`;
     }
     if (turning && mode !== 'hand' && !(mode === 'ascent' && c.ascent.phase === 'listen')) {
-      text = `${text.replace(/\.$/, '')}, girar till ${deg3(c.ascent.headingGoal() ?? sp.heading)}°.`;
+      text = T`${text.replace(/\.$/, '')}, girar till ${deg3(c.ascent.headingGoal() ?? sp.heading)}°.`;
     }
-    if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
-    if (cs?.reason === 'grunt förut') details.push(`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
-    if (cs?.reason === 'back neddykt') details.push(`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
-    if (cs?.reason === 'sjögången') details.push(`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
-    if (cs?.reason === 'periskopdjup') details.push(`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
-    if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push('Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.');
-    if (hand.length > 0 && hand.length < 3) details.push(`Du styr ${hand.map((a) => (a === 'depth' ? 'djuprodret' : a === 'heading' ? 'rodret' : 'varvtalet')).join(' och ')} själv.`);
+    if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
+    if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
+    if (cs?.reason === 'back neddykt') details.push(T`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
+    if (cs?.reason === 'sjögången') details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
+    if (cs?.reason === 'periskopdjup') details.push(T`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
+    if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push(T`Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.`);
+    if (hand.length > 0 && hand.length < 3) {
+      // One or two of the three: a template each, so that the English finds the names.
+      const names = hand.map((a) => (a === 'depth' ? T`djuprodret` : a === 'heading' ? T`rodret` : T`varvtalet`));
+      details.push(names.length === 1 ? T`Du styr ${names[0]!} själv.` : T`Du styr ${names[0]!} och ${names[1]!} själv.`);
+    }
     return { mode, text, details };
   }
 }

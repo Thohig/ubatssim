@@ -10,6 +10,7 @@
  * what lies on the centre line is shown cut in two.
  */
 import type { SubmarineConfig } from '../sim/config/submarine';
+import { T } from '../i18n/mark';
 import { hullRadius } from '../sim/hull';
 import type { Vec3 } from '../sim/math/vec3';
 
@@ -44,23 +45,23 @@ export interface Space {
 
 /** Spaces outside the pressure hull [x range along the body, m]. */
 export const OUTSIDE = {
-  sonar: { name: 'Sonardom', xRange: [26.5, 30] as [number, number], description: 'Fritt flödande för. Bogsonarens hydrofoner lyssnar efter fartyg.' },
-  sail: { name: 'Tornet', xRange: [4.5, 11.5] as [number, number], description: 'Fritt flödande torn med periskopmast, snorkel- och antennmaster och den öppna bryggan överst.' },
-  aftPeak: { name: 'Akterpik', xRange: [-30, -27] as [number, number], description: 'Fritt flödande akter med styrmaskinerna för roder och djuproder och axelgenomföringen.' },
+  sonar: { name: T`Sonardom`, xRange: [26.5, 30] as [number, number], description: T`Fritt flödande för. Bogsonarens hydrofoner lyssnar efter fartyg.` },
+  sail: { name: T`Tornet`, xRange: [4.5, 11.5] as [number, number], description: T`Fritt flödande torn med periskopmast, snorkel- och antennmaster och den öppna bryggan överst.` },
+  aftPeak: { name: T`Akterpik`, xRange: [-30, -27] as [number, number], description: T`Fritt flödande akter med styrmaskinerna för roder och djuproder och axelgenomföringen.` },
 } as const;
 
 const COMPARTMENT_TEXT: Record<string, string> = {
-  fore: 'Bogsonarens elektronik i skåp längs sidorna, förråd och lastlucka. Trimtanken för ligger under durken.',
-  control: 'Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, sonar- och radiohytt. Nedre däck: pumprummet och HP-luftflaskorna.',
-  living: 'Övre däck: mäss, kabyss och kojer. Nedre däck: batterirummet med cellerna som driver huvudmotorn. Kompenseringstanken ligger under.',
-  engine: 'Två dieselmotorer med generatorer som laddar batteriet vid snorkling.',
-  motor: 'Huvudmotorn (elmotor), ställverket och axeln akterut. Trimtanken akter ligger under durken.',
+  fore: T`Bogsonarens elektronik i skåp längs sidorna, förråd och lastlucka. Trimtanken för ligger under durken.`,
+  control: T`Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, sonar- och radiohytt. Nedre däck: pumprummet och HP-luftflaskorna.`,
+  living: T`Övre däck: mäss, kabyss och kojer. Nedre däck: batterirummet med cellerna som driver huvudmotorn. Kompenseringstanken ligger under.`,
+  engine: T`Två dieselmotorer med generatorer som laddar batteriet vid snorkling.`,
+  motor: T`Huvudmotorn (elmotor), ställverket och axeln akterut. Trimtanken akter ligger under durken.`,
 };
 
 const TANK_TEXT: Record<string, string> = {
-  mainBallast: 'Huvudballasttank utanför tryckskrovet. Fylls genom att ventilerna öppnas och blåses tom med tryckluft.',
-  trim: 'Trimtank under durken. Vatten pumpas mellan för och akter för att trimma stampvinkeln.',
-  compensating: 'Kompenseringstank. Vatten pumpas in från havet eller ut för att göra ubåten neutral.',
+  mainBallast: T`Huvudballasttank utanför tryckskrovet. Fylls genom att ventilerna öppnas och blåses tom med tryckluft.`,
+  trim: T`Trimtank under durken. Vatten pumpas mellan för och akter för att trimma stampvinkeln.`,
+  compensating: T`Kompenseringstank. Vatten pumpas in från havet eller ut för att göra ubåten neutral.`,
 };
 
 /** Every space, for taps and the information box. */

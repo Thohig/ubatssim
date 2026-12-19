@@ -7,6 +7,7 @@
  *
  * Deterministic: the errors are fixed functions of time.
  */
+import { T } from '../i18n/mark';
 import { SENSORS } from '../sim/config/sensors';
 import { aboveWater } from '../sim/world';
 import type { Controller } from './controller';
@@ -98,9 +99,9 @@ export class Radar {
     this.echoes = echoes;
     if (!this.announced) {
       this.announced = true;
-      c.addLog(echoes.length ? `Radar: ${echoes.length} ${echoes.length === 1 ? 'eko' : 'ekon'}, närmast ${km(Math.min(...echoes.map((e) => e.range)))}.` : 'Radar: inga ekon.', 'info');
+      c.addLog(echoes.length ? T`Radar: ${echoes.length} ${echoes.length === 1 ? T`eko` : T`ekon`}, närmast ${km(Math.min(...echoes.map((e) => e.range)))}.` : T`Radar: inga ekon.`, 'info');
     }
   }
 }
 
-const km = (m: number) => (m >= 1000 ? `${(m / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(m)} m`);
+const km = (m: number) => (m >= 1000 ? T`${(m / 1000).toFixed(1).replace('.', ',')} km` : T`${Math.round(m)} m`);

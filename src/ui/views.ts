@@ -21,6 +21,8 @@ import type { CutPlan } from '../render/cutaway';
 import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, controlStations, walkPath, walkSpace, walkStep, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
 import { SUBMARINE } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
+import { tr, shown } from '../i18n/lang';
+import { T } from '../i18n/mark';
 import { COMPACT_QUERY, isCompact } from './compact';
 
 export type ViewMode = 'external' | 'bridge' | 'periscope' | 'control' | 'cutaway';
@@ -29,7 +31,7 @@ const DEG = Math.PI / 180;
 
 /** Periscope magnifications and the matching vertical field of view [deg]. */
 export const PERISCOPE_ZOOM = [
-  { label: '1,5×', fov: 32 },
+  { label: T`1,5×`, fov: 32 },
   { label: '6×', fov: 8 },
 ] as const;
 
@@ -38,7 +40,7 @@ const TRAIN_RATE = 40 * DEG;
 const BRIDGE_YAW_LIMIT = 160 * DEG;
 const BRIDGE_PITCH_LIMIT = 40 * DEG;
 
-export const VIEW_NAME: Record<ViewMode, string> = { external: 'Yttre vy', bridge: 'Bryggan', periscope: 'Periskop', control: 'Manöverrum', cutaway: 'Genomskärning' };
+export const VIEW_NAME: Record<ViewMode, string> = { external: T`Yttre vy`, bridge: T`Bryggan`, periscope: T`Periskop`, control: T`Manöverrum`, cutaway: T`Genomskärning` };
 
 const CUT_YAW_LIMIT = 60 * DEG;
 const CUT_PITCH_LIMIT = 45 * DEG;
@@ -278,7 +280,7 @@ export class ViewState {
 
   /** The control room station's name. */
   stationName(): string {
-    return STATION_NAME[STATION_ORDER[this.station] ?? 'periscope'];
+    return shown(STATION_NAME[STATION_ORDER[this.station] ?? 'periscope']);
   }
 
   toggleZoom(): void {
@@ -508,7 +510,7 @@ export function cycleView(ctrl: BoatView, views: ViewState, source: OrderSource)
 }
 
 /** Said when the view cycle passes the periscope while it is being raised. */
-export const PERISCOPE_RISING = 'Periskopet hissas. Vyn öppnas när det är uppe.';
+export const PERISCOPE_RISING = T`Periskopet hissas. Vyn öppnas när det är uppe.`;
 
 /** True bearing [deg] the bridge look or the periscope points at. */
 export function viewBearing(ctrl: BoatView, views: ViewState): number {
@@ -570,18 +572,18 @@ export function bindViewButtons(
   dock?: HTMLElement,
 ): (ctrl: BoatView) => void {
   root.innerHTML = `
-    <button type="button" data-v="menu" class="views-menu" title="Vyer, sjökort och sonar" aria-label="Vyer, sjökort och sonar" aria-expanded="false">Vyer ▾</button>
-    <button type="button" data-v="view" class="icon" title="Byt vy (V)" aria-label="Byt vy">${icon('view')}</button>
-    <button type="button" data-v="periscope" class="icon" title="Periskop upp/ned (P)" aria-label="Periskop upp eller ned">${icon('periscope')}</button>
-    <button type="button" data-v="snorkel" class="icon" title="Snorkel upp/ned (N)" aria-label="Snorkel upp eller ned">${icon('snorkel')}</button>
-    <button type="button" data-v="radar" class="icon" title="Radarmast upp/ned (Y)" aria-label="Radarmast upp eller ned">${icon('radar')}</button>
-    <button type="button" data-v="zoom" title="Förstoring (Z)" aria-label="Förstoring">Zoom</button>
-    <button type="button" data-v="bearing" title="Rapportera bäringen (B)" aria-label="Rapportera bäringen">Brg</button>
-    <button type="button" data-v="plan" title="Snittet från sidan eller ovanifrån (Z)" aria-label="Snittet från sidan eller ovanifrån">Ovan</button>
-    <button type="button" data-v="whole" title="Hela ubåten" aria-label="Visa hela ubåten">Hela</button>
-    <button type="button" data-v="station" title="Nästa plats i manöverrummet (←/→)" aria-label="Nästa plats i manöverrummet">Plats</button>
-    <button type="button" data-v="chart" class="icon" title="Sjökortet (K)" aria-label="Sjökortet">${icon('chart')}</button>
-    <button type="button" data-v="sonar" class="icon" title="Sonaren (H)" aria-label="Sonaren">${icon('sonar')}</button>`;
+    <button type="button" data-v="menu" class="views-menu" title="${tr`Vyer, sjökort och sonar`}" aria-label="${tr`Vyer, sjökort och sonar`}" aria-expanded="false">${tr`Vyer ▾`}</button>
+    <button type="button" data-v="view" class="icon" title="${tr`Byt vy (V)`}" aria-label="${tr`Byt vy`}">${icon('view')}</button>
+    <button type="button" data-v="periscope" class="icon" title="${tr`Periskop upp/ned (P)`}" aria-label="${tr`Periskop upp eller ned`}">${icon('periscope')}</button>
+    <button type="button" data-v="snorkel" class="icon" title="${tr`Snorkel upp/ned (N)`}" aria-label="${tr`Snorkel upp eller ned`}">${icon('snorkel')}</button>
+    <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}</button>
+    <button type="button" data-v="zoom" title="${tr`Förstoring (Z)`}" aria-label="${tr`Förstoring`}">${tr`Zoom`}</button>
+    <button type="button" data-v="bearing" title="${tr`Rapportera bäringen (B)`}" aria-label="${tr`Rapportera bäringen`}">${tr`Brg`}</button>
+    <button type="button" data-v="plan" title="${tr`Snittet från sidan eller ovanifrån (Z)`}" aria-label="${tr`Snittet från sidan eller ovanifrån`}">${tr`Ovan`}</button>
+    <button type="button" data-v="whole" title="${tr`Hela ubåten`}" aria-label="${tr`Visa hela ubåten`}">${tr`Hela`}</button>
+    <button type="button" data-v="station" title="${tr`Nästa plats i manöverrummet (←/→)`}" aria-label="${tr`Nästa plats i manöverrummet`}">${tr`Plats`}</button>
+    <button type="button" data-v="chart" class="icon" title="${tr`Sjökortet (K)`}" aria-label="${tr`Sjökortet`}">${icon('chart')}</button>
+    <button type="button" data-v="sonar" class="icon" title="${tr`Sonaren (H)`}" aria-label="${tr`Sonaren`}">${icon('sonar')}</button>`;
   const all = [...root.querySelectorAll<HTMLButtonElement>('button')];
   const view = root.querySelector<HTMLButtonElement>('[data-v="view"]')!;
   const per = root.querySelector<HTMLButtonElement>('[data-v="periscope"]')!;
@@ -605,7 +607,7 @@ export function bindViewButtons(
     plan.hidden = !inCut;
     whole.hidden = !inCut;
     station.hidden = views.mode !== 'control';
-    plan.textContent = views.cutPlan === 'side' ? 'Ovan' : 'Sida';
+    plan.textContent = views.cutPlan === 'side' ? tr`Ovan` : tr`Sida`;
     per.hidden = deep;
     snork.hidden = deep;
     radarBtn.hidden = deep;
@@ -618,7 +620,7 @@ export function bindViewButtons(
   const fold = (open: boolean) => {
     root.classList.toggle('open', open);
     menu.setAttribute('aria-expanded', String(open));
-    menu.textContent = open ? 'Vyer ▴' : 'Vyer ▾';
+    menu.textContent = open ? tr`Vyer ▴` : tr`Vyer ▾`;
   };
   // Computers: the view buttons in the column at the right edge; phones: all under Vyer ▾, in their order.
   const place = () => {

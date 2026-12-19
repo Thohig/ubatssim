@@ -9,6 +9,7 @@ import type { Settings } from './settings';
 import type { ConditionsId } from '../control/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
 import type { AreaId } from '../sim/config/areas';
+import { tr } from '../i18n/lang';
 import { html, mount } from './dom';
 import { ORDERS, SCREENS, type MenuState, type PauseInfo, type Screen, type WorldView } from './menuScreens';
 
@@ -249,7 +250,7 @@ export class Menu {
     const area = this.root.querySelector<HTMLTextAreaElement>('.error-report');
     const button = this.root.querySelector<HTMLButtonElement>('[data-action="copyError"]');
     const done = (ok: boolean) => {
-      if (button) button.textContent = ok ? 'Kopierad' : 'Markera och kopiera texten';
+      if (button) button.textContent = ok ? tr`Kopierad` : tr`Markera och kopiera texten`;
       if (!ok) area?.select();
     };
     try {
@@ -270,6 +271,7 @@ export class Menu {
     if (name === 'voice') s.voice = value === 'true';
     if (name === 'music') s.music = value === 'true';
     if (name === 'musicVolume') s.musicVolume = Number(value) / 100;
+    if (name === 'language' && (value === 'auto' || value === 'sv' || value === 'en')) s.language = value;
     this.settings = s;
     this.h.settingsChanged(s);
   }

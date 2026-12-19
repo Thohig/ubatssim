@@ -12,6 +12,7 @@
  *
  * The levels come from the sonar equation in src/sim/acoustics.ts.
  */
+import { T } from '../i18n/mark';
 import { terrainBlocks } from '../sim/seabed';
 import { subReceiverNoise, subSignalExcess, subSourceLevel, transmissionLoss, vesselSourceLevel } from '../sim/acoustics';
 import { ACOUSTICS } from '../sim/config/acoustics';
@@ -39,12 +40,12 @@ export const BIO_LOSE_AFTER = 320;
 export const REMEMBER = 1800;
 /** Seconds of waterfall history kept. */
 export const HISTORY = 180;
-export const CLASS_NAME: Record<VesselKind, string> = { freighter: 'lastfartyg', ferry: 'färja', fishing: 'fiskebåt', sail: 'segelbåt' };
+export const CLASS_NAME: Record<VesselKind, string> = { freighter: T`lastfartyg`, ferry: T`färja`, fishing: T`fiskebåt`, sail: T`segelbåt` };
 
 /** What the sonar operator calls a creature once classified. */
-export const BIO_NAME = { clicks: 'kaskelot', song: 'knölval', pulse: 'vikval', whistle: 'späckhuggare', frt: 'sillstim' } as const;
+export const BIO_NAME = { clicks: T`kaskelot`, song: T`knölval`, pulse: T`vikval`, whistle: T`späckhuggare`, frt: T`sillstim` } as const;
 /** How it sounds, for the classification line. */
-const BIO_SOUND = { clicks: 'klickljud', song: 'sång', pulse: 'låga pulståg', whistle: 'visslingar', frt: 'tickande ljud' } as const;
+const BIO_SOUND = { clicks: T`klickljud`, song: T`sång`, pulse: T`låga pulståg`, whistle: T`visslingar`, frt: T`tickande ljud` } as const;
 
 /** The wrecks on the sea bed of an area (part of its terrain). */
 export function areaWrecks(c: Controller): readonly WreckDef[] {
@@ -79,7 +80,7 @@ export interface SonarSample {
 }
 
 /** "stark", "medel", "svag" for a signal excess [dB]. */
-export const strength = (excess: number): string => (excess > 25 ? 'stark' : excess > 10 ? 'medel' : 'svag');
+export const strength = (excess: number): string => (excess > 25 ? T`stark` : excess > 10 ? T`medel` : T`svag`);
 
 /** An echo of the boat's own ping. */
 export interface PingEcho {
@@ -144,8 +145,8 @@ export class Sonar {
       if (!contact.classified && now - contact.firstHeard >= CLASSIFY_AFTER) {
         contact.classified = CLASS_NAME[v.def.kind];
         // A ship lying stopped (the depot ship) has no propeller to count: it used to be "4 blad, 0 rpm".
-        const propeller = contact.blades && contact.rpm ? `${contact.blades} blad, ${contact.rpm} rpm` : contact.blades ? 'propellern står still, bara maskinljud' : 'inget propellerljud, bara skrovet i vattnet';
-        c.addLog(`Sonar: ${contact.label} är troligen ${article(contact.classified)} (${propeller}).`, 'info');
+        const propeller = contact.blades && contact.rpm ? T`${contact.blades} blad, ${contact.rpm} rpm` : contact.blades ? T`propellern står still, bara maskinljud` : T`inget propellerljud, bara skrovet i vattnet`;
+        c.addLog(T`Sonar: ${contact.label} är troligen ${article(contact.classified)} (${propeller}).`, 'info');
       }
       marks.push({ relative: wrap180(bearing - heading), excess });
     }
@@ -156,7 +157,7 @@ export class Sonar {
 
     const gone = (x: SonarContact) => now - x.lastHeard > (x.bio ? BIO_LOSE_AFTER : LOSE_AFTER);
     for (const x of this.contacts.filter(gone)) {
-      c.addLog(`Sonar: ${x.label} tappad.`, 'info');
+      c.addLog(T`Sonar: ${x.label} tappad.`, 'info');
       this.lost.set(x.vesselId, { label: x.label, classified: x.classified, at: now });
     }
     this.contacts = this.contacts.filter((x) => !gone(x));
@@ -228,23 +229,23 @@ export class Sonar {
       const e = echoOf(cr.state.north, cr.state.east, Math.max(1, cr.state.depth), cr.targetStrength, k.range, cr.def.id.length * 11);
       if (!e) continue;
       const label = this.contacts.find((x) => x.vesselId === cr.def.id)?.label ?? null;
-      echoes.push({ vesselId: cr.def.id, label, what: cr.def.kind === 'school' ? 'fiskstim?' : 'val?', ...e });
+      echoes.push({ vesselId: cr.def.id, label, what: cr.def.kind === 'school' ? T`fiskstim?` : T`val?`, ...e });
     }
     for (const w of areaWrecks(c)) {
       const top = sim.acousticGround(w.at[0], w.at[1]) - w.height;
       const range = Math.hypot(w.at[0] - here[0], w.at[1] - here[1]);
       const e = echoOf(w.at[0], w.at[1], top, P.wreckStrength, range, w.name.length * 5);
-      if (e) echoes.push({ vesselId: '', label: null, what: 'vrak?', ...e });
+      if (e) echoes.push({ vesselId: '', label: null, what: T`vrak?`, ...e });
     }
     echoes.sort((a, b) => a.range - b.range);
     this.echoes = echoes;
     const text = echoes
       .slice(0, 4)
-      .map((e) => `${e.label ?? (e.what ? `okänt (${e.what})` : 'okänt')} ${deg3(e.bearing)} ${e.range >= 1000 ? `${(e.range / 1000).toFixed(1).replace('.', ',')} km` : `${Math.round(e.range)} m`}`)
+      .map((e) => `${e.label ?? (e.what ? T`okänt (${e.what})` : T`okänt`)} ${deg3(e.bearing)} ${e.range >= 1000 ? T`${(e.range / 1000).toFixed(1).replace('.', ',')} km` : T`${Math.round(e.range)} m`}`)
       .join(', ');
-    c.afterAck.push(echoes.length ? `Sonar: ${echoes.length === 1 ? 'ett eko' : `${echoes.length} ekon`}: ${text}.` : 'Sonar: inget eko.');
+    c.afterAck.push(echoes.length ? T`Sonar: ${echoes.length === 1 ? T`ett eko` : T`${echoes.length} ekon`}: ${text}.` : T`Sonar: inget eko.`);
     const layer = this.scatteringLayer();
-    if (layer !== null) c.afterAck.push(`Sonar: diffust eko från spridningsskiktet på ${Math.round(layer)} m.`);
+    if (layer !== null) c.afterAck.push(T`Sonar: diffust eko från spridningsskiktet på ${Math.round(layer)} m.`);
   }
 
   /** A new contact, or a lost one heard again (its old label and classification). */
@@ -265,7 +266,7 @@ export class Sonar {
       rpm,
     };
     this.contacts.push(contact);
-    this.ctrl.addLog(again ? `Sonar: ${contact.label} hörs igen, bäring ${deg3(bearing)}.` : `Sonar: ny kontakt ${contact.label}, bäring ${deg3(bearing)}.`, 'info');
+    this.ctrl.addLog(again ? T`Sonar: ${contact.label} hörs igen, bäring ${deg3(bearing)}.` : T`Sonar: ny kontakt ${contact.label}, bäring ${deg3(bearing)}.`, 'info');
     return contact;
   }
 
@@ -289,9 +290,9 @@ export class Sonar {
     contact.lastHeard = now;
     contact.rpm = rpm;
     if (!contact.classified && now - contact.firstHeard >= CLASSIFY_AFTER) {
-      contact.classified = 'ubåt';
-      const propeller = rpm ? `${contact.blades} blad, ${rpm} rpm` : o.dieselRunning ? 'dieslar, propellern står still' : 'svagt maskinljud';
-      c.addLog(`Sonar: ${contact.label} är troligen en ubåt (${propeller}).`, 'info');
+      contact.classified = T`ubåt`;
+      const propeller = rpm ? T`${contact.blades} blad, ${rpm} rpm` : o.dieselRunning ? T`dieslar, propellern står still` : T`svagt maskinljud`;
+      c.addLog(T`Sonar: ${contact.label} är troligen en ubåt (${propeller}).`, 'info');
     }
     marks.push({ relative: wrap180(bearing - heading), excess });
   }
@@ -314,7 +315,7 @@ export class Sonar {
     contact.lastHeard = now;
     if (!contact.classified && now - contact.firstHeard >= CLASSIFY_AFTER) {
       contact.classified = BIO_NAME[cr.def.sound];
-      c.addLog(`Sonar: ${contact.label} är biologisk, troligen ${cr.def.kind === 'school' ? 'ett' : cr.def.sound === 'whistle' ? 'en flock' : 'en'} ${contact.classified} (${BIO_SOUND[cr.def.sound]}).`, 'info');
+      c.addLog(T`Sonar: ${contact.label} är biologisk, troligen ${cr.def.kind === 'school' ? T`ett` : cr.def.sound === 'whistle' ? T`en flock` : T`en`} ${contact.classified} (${BIO_SOUND[cr.def.sound]}).`, 'info');
     }
     marks.push({ relative: wrap180(bearing - heading), excess });
   }
@@ -358,7 +359,7 @@ export class Sonar {
 const deg3 = (b: number) => `${String(Math.round(b) % 360).padStart(3, '0')}°`;
 const wrap180 = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 /** "ett lastfartyg", "en färja". */
-const article = (name: string) => (name === 'färja' || name === 'fiskebåt' || name === 'segelbåt' ? `en ${name}` : `ett ${name}`);
+const article = (name: string) => (name === 'färja' || name === 'fiskebåt' || name === 'segelbåt' ? T`en ${name}` : T`ett ${name}`);
 /** A fixed phase per vessel id. */
 function hash(s: string): number {
   let h = 0;

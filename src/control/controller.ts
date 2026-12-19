@@ -20,6 +20,7 @@ import { Ascent } from './ascent';
 import { Sonar } from './sonar';
 import { World } from '../sim/world';
 import { LIMITS } from './parser';
+import { T } from '../i18n/mark';
 
 const DEG = Math.PI / 180;
 /** Depth targets from this depth [m] need flooded main ballast. */
@@ -105,15 +106,15 @@ export interface AutopilotState {
 
 /** Logged when a manual order takes a system over from the crew. */
 const TAKEN_OVER: Partial<Record<CrewSystem, string>> = {
-  ballast: 'Du sköter ballasten och bryggan nu.',
-  charging: 'Du sköter laddningen nu: starta och stoppa dieslarna själv.',
-  trim: 'Trimassistenten avlöst. Du sköter trimmet nu.',
+  ballast: T`Du sköter ballasten och bryggan nu.`,
+  charging: T`Du sköter laddningen nu: starta och stoppa dieslarna själv.`,
+  trim: T`Trimassistenten avlöst. Du sköter trimmet nu.`,
 };
 
 /** Logged when an ordinary order shifts the speed: [to the crew, to the player]. */
 export const SPEED_DUTY: [string, string] = [
-  'Besättningen sköter farten nu: maskinen följer telegrafen.',
-  'Du sköter farten nu: du styr propellervarvet. Telegrafen lämnar farten till besättningen.',
+  T`Besättningen sköter farten nu: maskinen följer telegrafen.`,
+  T`Du sköter farten nu: du styr propellervarvet. Telegrafen lämnar farten till besättningen.`,
 ];
 
 export class Controller {
@@ -294,7 +295,7 @@ export class Controller {
       const { source } = queued;
       // A number that is not a number would poison the whole simulation (setDepth NaN grounded it at once).
       if (Object.values(queued.order).some((v) => typeof v === 'number' && !Number.isFinite(v))) {
-        this.addLog('Ogiltig order: värdet är inte ett tal.', 'error', source);
+        this.addLog(T`Ogiltig order: värdet är inte ett tal.`, 'error', source);
         continue;
       }
       const order = normalizeOrder(queued.order);
@@ -347,7 +348,7 @@ export class Controller {
     if (this.aftBlowAt !== null && sim.t >= this.aftBlowAt) {
       this.aftBlowAt = null;
       sim.setBlow(true, this.mainBallastIds(false));
-      this.addLog('Huvudballasten akter blåses.', 'info');
+      this.addLog(T`Huvudballasten akter blåses.`, 'info');
     }
   }
 
@@ -366,12 +367,12 @@ export class Controller {
       if (least > 0.999 || (least > 0.98 && sim.y[2]! > 15)) {
         sim.setVents(false);
         this.shutVentsWhenFull = false;
-        this.addLog('Huvudballasten är full. Ventilerna stängda.', 'info');
+        this.addLog(T`Huvudballasten är full. Ventilerna stängda.`, 'info');
       }
     }
     if (this.bridgeManned && sim.bodyPointDepth(sim.cfg.bridge.deck) > sim.cfg.bridge.coaming) {
       this.bridgeManned = false;
-      this.addLog('Vatten över bryggan! Bryggan är utrymd.', 'error');
+      this.addLog(T`Vatten över bryggan! Bryggan är utrymd.`, 'error');
     }
     const headUp = sim.actuators.periscope > 0.99 && sim.bodyPointDepth(sim.periscopeHead()) < 0;
     this.periscopeExposure = headUp ? this.periscopeExposure + DT : 0;
@@ -382,10 +383,10 @@ export class Controller {
     // A boat scraping along the bottom touches again and again: one line, then quiet for a while.
     if (grounded && !this.grounded && sim.t - this.lastGroundingLog >= GROUNDING_LOG_QUIET) {
       this.lastGroundingLog = sim.t;
-      this.addLog(`Grundstötning! Fart ${(Math.abs(sim.y[7]!) / KNOT).toFixed(1).replace('.', ',')} knop.`, 'error');
+      this.addLog(T`Grundstötning! Fart ${(Math.abs(sim.y[7]!) / KNOT).toFixed(1).replace('.', ',')} knop.`, 'error');
       // The crew stops the engine instead of driving on into the land.
       if (this.ap.speed && this.setpoints.speed > 0) {
-        this.addLog('Stopp i maskin efter grundstötningen.', 'info');
+        this.addLog(T`Stopp i maskin efter grundstötningen.`, 'info');
         this.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
       }
     }
@@ -433,8 +434,12 @@ export class Controller {
         const bearing = String(Math.round(((Math.atan2(de, dn) / DEG) % 360 + 360) % 360)).padStart(3, '0');
         const clear = Math.ceil(v.def.draft + COLLISION.clearance - (sim.cfg.hull.sail.position[2] - sim.cfg.hull.sail.height / 2));
         // A ship lying still (the depot ship) does not come near: we do.
-        const what = v.state.speed < 0.3 ? `vi går nära ${v.def.name}, som ligger still,` : `${v.def.name} kommer nära,`;
-        this.addLog(`Varning: ${what} ${range} m i ${bearing}°. Gå djupare än ${clear} m eller gir undan.`, 'error');
+        this.addLog(
+          v.state.speed < 0.3
+            ? T`Varning: vi går nära ${v.def.name}, som ligger still, ${range} m i ${bearing}°. Gå djupare än ${clear} m eller gir undan.`
+            : T`Varning: ${v.def.name} kommer nära, ${range} m i ${bearing}°. Gå djupare än ${clear} m eller gir undan.`,
+          'error',
+        );
       } else if (!close && this.closingWarned.has(id) && (tc <= 0 || cpa > 2 * COLLISION.cpa + v.def.length)) {
         this.closingWarned.delete(id);
       }
@@ -445,29 +450,29 @@ export class Controller {
   private watchWorld(): void {
     this.watchCollision();
     for (const e of this.world.drainEvents(this.sim)) {
-      if (e.kind === 'sunk') this.addLog(`${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)} har sjunkit.`, 'info');
+      if (e.kind === 'sunk') this.addLog(T`${`${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)}`} har sjunkit.`, 'info');
       else if (e.kind === 'snagged') {
-        this.addLog(`Vi har fastnat i trålen efter ${e.vessel}! Back i 12 s för att komma loss.`, 'error');        // The crew backs out of it when it handles the speed.
+        this.addLog(T`Vi har fastnat i trålen efter ${e.vessel}! Back i 12 s för att komma loss.`, 'error');        // The crew backs out of it when it handles the speed.
         if (this.ap.speed) {
           this.speedBeforeSnag = this.setpoints.speed;
-          this.addLog('Maskin back för att komma loss.', 'info');
+          this.addLog(T`Maskin back för att komma loss.`, 'info');
           this.submit({ kind: 'setSpeed', knots: -3 }, 'assist');
         }
       } else if (e.kind === 'collision') {
         // One line per blow, and what it did.
         this.collidedWith ??= e.vessel;
-        this.addLog(`Kollision med ${e.vessel}!`, 'error', undefined, e.energy);
-        if (e.hole === 0) this.addLog('Skrovet höll. Ingen läcka.', 'info');
+        this.addLog(T`Kollision med ${e.vessel}!`, 'error', undefined, e.energy);
+        if (e.hole === 0) this.addLog(T`Skrovet höll. Ingen läcka.`, 'info');
         const v = this.world.vessels.find((x) => x.def.id === e.vesselId);
         const name = `${e.vessel[0]!.toUpperCase()}${e.vessel.slice(1)}`;
-        if (e.sinks) this.addLog(`${name} tar in vatten och sjunker.`, 'info');
-        else if (v?.stop) this.addLog(`${name} backar och stannar.`, 'info');
+        if (e.sinks) this.addLog(T`${name} tar in vatten och sjunker.`, 'info');
+        else if (v?.stop) this.addLog(T`${name} backar och stannar.`, 'info');
       } else if (e.kind === 'subCollision') {
         this.collidedWith ??= e.name;
-        this.addLog(`Kollision med ${e.name}!`, 'error', undefined, e.energy);
-        if (e.hole === 0) this.addLog('Skrovet höll. Ingen läcka.', 'info');
+        this.addLog(T`Kollision med ${e.name}!`, 'error', undefined, e.energy);
+        if (e.hole === 0) this.addLog(T`Skrovet höll. Ingen läcka.`, 'info');
       } else if (e.kind === 'freed') {
-        this.addLog('Trålen har släppt. Vi är loss.', 'info');
+        this.addLog(T`Trålen har släppt. Vi är loss.`, 'info');
         if (this.speedBeforeSnag !== null && this.ap.speed && this.setpoints.speed === -3) this.submit({ kind: 'setSpeed', knots: Math.max(0, this.speedBeforeSnag) }, 'assist');
         this.speedBeforeSnag = null;
       }
@@ -498,10 +503,10 @@ export class Controller {
     if (!this.bridgeManned) return null;
     if (this.options.crew.ballast) {
       this.bridgeManned = false;
-      this.addLog('Klart bryggan. Bryggan är utrymd inför dykningen.', 'info');
+      this.addLog(T`Klart bryggan. Bryggan är utrymd inför dykningen.`, 'info');
       return null;
     }
-    return 'Bryggan är bemannad. Tryck Klart bryggan i panelen Ballast (eller skriv "klart bryggan") innan ubåten dyker.';
+    return T`Bryggan är bemannad. Tryck Klart bryggan i panelen Ballast (eller skriv "klart bryggan") innan ubåten dyker.`;
   }
 
   /** True while the crew changes or holds the depth without speed, with the compensating tank (hover.ts). */
@@ -532,12 +537,12 @@ export class Controller {
     this.aftBlowAt = null;
     sim.setBlow(false);
     const bar = Math.round(sim.air.bottlePV / sim.cfg.air.bottleVolume / 1e5);
-    const head = `Tryckluften räcker inte för att blåsa på ${Math.round(depth)} m (${bar} bar).`;
+    const head = T`Tryckluften räcker inte för att blåsa på ${Math.round(depth)} m (${bar} bar).`;
     if (!this.ap.depth) {
-      this.addLog(`${head} Gå upp på djuprodren med fart.`, 'error');
+      this.addLog(T`${head} Gå upp på djuprodren med fart.`, 'error');
       return;
     }
-    this.addLog(`${head} Besättningen går upp på djuprodren.`, 'error', 'assist');
+    this.addLog(T`${head} Besättningen går upp på djuprodren.`, 'error', 'assist');
     if (this.ap.speed && this.setpoints.speed < BLOW_SPENT_SPEED) this.submit({ kind: 'setSpeed', knots: BLOW_SPENT_SPEED }, 'assist');
     this.submit({ kind: 'setDepth', depth: 0 }, 'assist');
   }
@@ -622,7 +627,7 @@ export class Controller {
     this.awash = stuck ? this.awash + DT : 0;
     if (this.awash >= AWASH_TIME && sim.t - this.lastAwashHint >= AWASH_HINT_EVERY) {
       this.lastAwashHint = sim.t;
-      this.addLog('Ubåten ligger kvar i ytan: luft i huvudballasten. Tryck Fyll igen i panelen Ballast och stäng vid 100 %, eller mer djuproder.', 'error');
+      this.addLog(T`Ubåten ligger kvar i ytan: luft i huvudballasten. Tryck Fyll igen i panelen Ballast och stäng vid 100 %, eller mer djuproder.`, 'error');
     }
   }
 
@@ -646,16 +651,16 @@ export class Controller {
     if (this.options.crew.ballast) {
       if (this.bridgeManned) {
         this.bridgeManned = false;
-        this.addLog('Klart bryggan. Bryggan är utrymd inför dykningen.', 'info');
+        this.addLog(T`Klart bryggan. Bryggan är utrymd inför dykningen.`, 'info');
       }
       sim.setVents(true);
       this.shutVentsWhenFull = true;
       this.aftBlowAt = null;
-      this.addLog('Huvudballasten fylls för dykning.', 'info');
+      this.addLog(T`Huvudballasten fylls för dykning.`, 'info');
       this.conn.onDive();
     } else if (sim.t - this.lastBallastHint > 10) {
       this.lastBallastHint = sim.t;
-      this.addLog('Huvudballasten är tom, så ubåten kan inte dyka. Tryck Dyk, eller Klart bryggan och Fyll i panelen Ballast.', 'error');
+      this.addLog(T`Huvudballasten är tom, så ubåten kan inte dyka. Tryck Dyk, eller Klart bryggan och Fyll i panelen Ballast.`, 'error');
     }
   }
 
@@ -683,10 +688,10 @@ export class Controller {
       // The depth loops' integrals belong to the rise towards the surface, not to the new depth: with the free
       // surface the pitch integral kept the boat near the surface for minutes. As in the Swift port (milestone 9).
       this.resetDepthLoops();
-      this.afterAck.push('Blåsningen stoppas. Huvudballasten ventileras och fylls igen.');
+      this.afterAck.push(T`Blåsningen stoppas. Huvudballasten ventileras och fylls igen.`);
     } else if (sim.t - this.lastBallastHint > 10) {
       this.lastBallastHint = sim.t;
-      this.addLog('Luft i huvudballasten: stoppa blåsningen och ventilera i panelen Ballast, annars stiger ubåten.', 'error');
+      this.addLog(T`Luft i huvudballasten: stoppa blåsningen och ventilera i panelen Ballast, annars stiger ubåten.`, 'error');
     }
   }
 
@@ -699,7 +704,7 @@ export class Controller {
 
   /** @internal For the order registry: a dive or depth order refused while an emergency blow goes to the surface. */
   refuseUnderBlow(depth: number): string | null {
-    return this.blowCommitted && depth >= DIVE_TARGET_DEPTH ? 'Nödblåsning pågår, ubåten går till ytan. Dyk igen därifrån.' : null;
+    return this.blowCommitted && depth >= DIVE_TARGET_DEPTH ? T`Nödblåsning pågår, ubåten går till ytan. Dyk igen därifrån.` : null;
   }
 
   /**
@@ -721,17 +726,17 @@ export class Controller {
     }
     if (sim.kinematics().depth > SURFACE_BLOW_DEPTH) {
       if (!this.blowOnRise && this.options.crew.ballast) {
-        this.afterAck.push(`Stigning till ytan på djuprodren. Huvudballasten blåses på ${SURFACE_BLOW_DEPTH} m.`);
+        this.afterAck.push(T`Stigning till ytan på djuprodren. Huvudballasten blåses på ${SURFACE_BLOW_DEPTH} m.`);
       }
       this.blowOnRise = true;
       return;
     }
     this.blowOnRise = false;
     if (this.options.crew.ballast) {
-      this.addLog(this.blowMainBallast() ? 'Huvudballasten blåses för ytläge, för först.' : 'Huvudballasten blåses för ytläge.', 'info');
+      this.addLog(this.blowMainBallast() ? T`Huvudballasten blåses för ytläge, för först.` : T`Huvudballasten blåses för ytläge.`, 'info');
     } else if (sim.t - this.lastBallastHint > 10) {
       this.lastBallastHint = sim.t;
-      this.addLog('Huvudballasten är full, så ubåten kommer inte upp i ytläge. Tryck Blås i panelen Ballast.', 'error');
+      this.addLog(T`Huvudballasten är full, så ubåten kommer inte upp i ytläge. Tryck Blås i panelen Ballast.`, 'error');
     }
   }
 

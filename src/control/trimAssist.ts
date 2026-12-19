@@ -20,6 +20,7 @@
 import { ENVIRONMENT } from '../sim/config/environment';
 import { DT } from '../sim/simulation';
 import type { Controller } from './controller';
+import { T } from '../i18n/mark';
 import { MAX_DIVE_DEPTH } from './crew';
 import { HOVER, Hover } from './hover';
 
@@ -367,13 +368,13 @@ export class TrimAssist {
     // The crew's own speed (a boost for the planes or a depth change) is kept under the shoal speed by the
     // conn (`shoalAhead`): telling the player to slow down then was advice for something they do not handle.
     const what = slow
-      ? `Besättningen saktar in till ${ASSIST.shoalSpeed} knop.${surface ? ' Gir undan.' : ''}`
+      ? T`Besättningen saktar in till ${ASSIST.shoalSpeed} knop.${surface ? T` Gir undan.` : ''}`
       : ctrl.ap.speed
-        ? `Besättningen håller farten under ${ASSIST.shoalSpeed} knop.${surface ? ' Gir undan.' : ' Gir undan eller gå upp.'}`
+        ? T`Besättningen håller farten under ${ASSIST.shoalSpeed} knop.${surface ? T` Gir undan.` : T` Gir undan eller gå upp.`}`
         : surface
-          ? 'Sakta in och gir undan.'
-          : 'Sakta in eller gå upp.';
-    ctrl.addLog(`Varning: grunt förut! ${what}`, 'error', 'assist');
+          ? T`Sakta in och gir undan.`
+          : T`Sakta in eller gå upp.`;
+    ctrl.addLog(T`Varning: grunt förut! ${what}`, 'error', 'assist');
     if (slow) ctrl.submit({ kind: 'setSpeed', knots: ASSIST.shoalSpeed }, 'assist');
   }
 
@@ -427,8 +428,8 @@ export class TrimAssist {
     this.shoalArmed = false;
     const crew = ctrl.ap.speed && ctrl.setpoints.speed !== 0;
     const turn = ctrl.ap.heading ? this.turnAway(reach) : null;
-    const turned = turn !== null ? `Gir ${turn.side} mot djupare vatten, kurs ${String(turn.heading).padStart(3, '0')}°.` : ctrl.ap.heading ? 'Ingen plats att gira: ubåten stannar.' : 'Gir undan.';
-    ctrl.addLog(`Varning: land förut! ${crew ? `Besättningen slår full back. ${turned}` : `Full back. ${turned}`}`, 'error', 'assist');
+    const turned = turn !== null ? T`Gir ${turn.side} mot djupare vatten, kurs ${String(turn.heading).padStart(3, '0')}°.` : ctrl.ap.heading ? T`Ingen plats att gira: ubåten stannar.` : T`Gir undan.`;
+    ctrl.addLog(T`Varning: land förut! ${crew ? T`Besättningen slår full back. ${turned}` : T`Full back. ${turned}`}`, 'error', 'assist');
     if (crew) ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
     if (turn) ctrl.submit({ kind: 'setHeading', heading: turn.heading }, 'assist');
     this.wallTurnTo = turn?.heading ?? null;
@@ -502,7 +503,7 @@ export class TrimAssist {
     if (Math.max(port, starboard) <= ahead) return null;
     const right = starboard >= port;
     const deg = Math.round(k.heading / (Math.PI / 180) + (right ? 1 : -1) * ASSIST.wallTurn);
-    return { side: right ? 'styrbord' : 'babord', heading: ((deg % 360) + 360) % 360 };
+    return { side: right ? T`styrbord` : T`babord`, heading: ((deg % 360) + 360) % 360 };
   }
 
   /**
@@ -538,7 +539,7 @@ export class TrimAssist {
     else if (o && sim.t - o.at >= ASSIST.driftAway) {
       this.driftOrder = null;
       this.driftArmed = true;
-      ctrl.addLog('Ubåten är fri från grundet. Stopp i maskin.', 'info', 'assist');
+      ctrl.addLog(T`Ubåten är fri från grundet. Stopp i maskin.`, 'info', 'assist');
       ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
       return;
     } else if (o && sim.t - o.lastCheck >= 1) {
@@ -548,7 +549,7 @@ export class TrimAssist {
         this.driftOrder = null;
         this.driftArmed = true;
         this.driftSince = sim.t;
-        ctrl.addLog(`Grund ${o.knots < 0 ? 'akter' : 'för'} om ubåten. Stopp i maskin.`, 'error', 'assist');
+        ctrl.addLog(T`Grund ${o.knots < 0 ? T`akter` : T`för`} om ubåten. Stopp i maskin.`, 'error', 'assist');
         ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
         return;
       }
@@ -596,18 +597,18 @@ export class TrimAssist {
       const dir = awayClear >= Math.min(reach, ASSIST.driftMinClear) && awayClear >= otherClear ? away : otherClear >= ASSIST.driftMinClear ? -away : 0;
       if (dir === 0) {
         // Looks again shortly: the drift turns as the way comes off. The warning only once.
-        if (!this.driftBlocked) ctrl.addLog(`Varning: ubåten driver mot grundet i ${drift}°, och det är grunt både för och akter. Gir eller gå upp.`, 'error', 'assist');
+        if (!this.driftBlocked) ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°, och det är grunt både för och akter. Gir eller gå upp.`, 'error', 'assist');
         this.driftBlocked = true;
         this.driftRetryAt = sim.t + ASSIST.driftRetry;
         return;
       }
       this.driftBlocked = false;
       const knots = dir * ASSIST.driftStem;
-      ctrl.addLog(`Varning: ubåten driver mot grundet i ${drift}°. Besättningen går ${knots < 0 ? 'back' : 'fram'} ${ASSIST.driftStem} knop.`, 'error', 'assist');
+      ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Besättningen går ${knots < 0 ? T`back` : T`fram`} ${ASSIST.driftStem} knop.`, 'error', 'assist');
       ctrl.submit({ kind: 'setSpeed', knots }, 'assist');
       this.driftOrder = { knots, at: sim.t, lastCheck: sim.t };
     } else {
-      ctrl.addLog(`Varning: ubåten driver mot grundet i ${drift}°. Ge fart bort från det.`, 'error', 'assist');
+      ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Ge fart bort från det.`, 'error', 'assist');
     }
   }
 
@@ -626,7 +627,7 @@ export class TrimAssist {
     const sinking = depth > ASSIST.sinkDepth && depthRate > ASSIST.sinkRate;
     if (this.blowArmed && (tooDeep || sinking)) {
       this.blowArmed = false;
-      ctrl.addLog('Assistent: nödblåsning! Ubåten närmar sig krossdjupet.', 'error', 'assist');
+      ctrl.addLog(T`Assistent: nödblåsning! Ubåten närmar sig krossdjupet.`, 'error', 'assist');
       ctrl.submit({ kind: 'surface' }, 'assist');
     }
 
@@ -643,8 +644,8 @@ export class TrimAssist {
       ctrl.setpoints.depth = limit;
       // Surfaced (or aiming for the surface) the limit changes nothing worth a line.
       // Submerged, a limit up to the surface says so too: the target went to 0 m without a word.
-      if (!this.limiting && limit >= DIVE_LIMIT_NOTICE) ctrl.addLog(`Assistent: grunt vatten, djupet begränsas till ${limit} m.`, 'info', 'assist');
-      else if (!this.limiting && depth >= ASSIST.minDepth) ctrl.addLog(`Assistent: grunt vatten, ubåten måste upp till ${limit < 1 ? 'ytan' : `${limit} m`}.`, 'error', 'assist');
+      if (!this.limiting && limit >= DIVE_LIMIT_NOTICE) ctrl.addLog(T`Assistent: grunt vatten, djupet begränsas till ${limit} m.`, 'info', 'assist');
+      else if (!this.limiting && depth >= ASSIST.minDepth) ctrl.addLog(T`Assistent: grunt vatten, ubåten måste upp till ${limit < 1 ? T`ytan` : T`${limit} m`}.`, 'error', 'assist');
       this.limiting = true;
     } else if (!ctrl.ap.depth || ctrl.setpoints.depth < limit - 5) {
       this.limiting = false;
@@ -666,7 +667,7 @@ export class TrimAssist {
         ctrl.resetDepthLoops();
         if (back === from) {
           this.limitedFrom = null;
-          ctrl.addLog(`Assistent: djupare vatten, tillbaka till ${back} m.`, 'info', 'assist');
+          ctrl.addLog(T`Assistent: djupare vatten, tillbaka till ${back} m.`, 'info', 'assist');
         }
       }
     }
@@ -675,7 +676,7 @@ export class TrimAssist {
     const underKeel = sim.ground(sim.y[0]!, sim.y[1]!) - (depth + sim.cfg.hull.radius);
     if (this.keelArmed && underKeel < ASSIST.keelWarn) {
       this.keelArmed = false;
-      ctrl.addLog(`Varning: ${Math.max(0, Math.round(underKeel))} m under köl.`, 'error', 'assist');
+      ctrl.addLog(T`Varning: ${Math.max(0, Math.round(underKeel))} m under köl.`, 'error', 'assist');
     } else if (underKeel > ASSIST.keelRearm) {
       this.keelArmed = true;
     }
@@ -703,7 +704,7 @@ export class TrimAssist {
     const most = ASSIST.anticipateMaxLitres;
     const portion = Math.max(-most, Math.min(most, litres));
     if (portion === 0) return;
-    ctrl.addLog(`Trimmet förbereds för ${Math.round(to)} m: ${heavier > 0 ? 'tyngre' : 'lättare'} där.`, 'info', 'assist');
+    ctrl.addLog(T`Trimmet förbereds för ${Math.round(to)} m: ${heavier > 0 ? T`tyngre` : T`lättare`} där.`, 'info', 'assist');
     this.onTheWayAt = sim.t;
     ctrl.submit({ kind: 'compensate', litres: portion }, 'assist');
     this.compIdleSince = sim.t;
@@ -756,7 +757,7 @@ export class TrimAssist {
     const portion = Math.max(-most, Math.min(most, litres));
     // Nothing more wanted, but a transfer still under way: the order of 0 l stops it.
     if (portion === 0 && sim.compRemaining === 0) return;
-    ctrl.addLog(`Trimmet förbereds för att stå still på ${Math.round(goal)} m.`, 'info', 'assist');
+    ctrl.addLog(T`Trimmet förbereds för att stå still på ${Math.round(goal)} m.`, 'info', 'assist');
     ctrl.submit({ kind: 'compensate', litres: portion }, 'assist');
     this.compIdleSince = sim.t;
     this.netFiltered = null;

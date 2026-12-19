@@ -8,7 +8,7 @@ A realistic submarine simulator in 3D that runs in the browser, on desktop and m
 
 ![The submarine on the surface](docs/images/surface.png)
 
-> The game's own texts are in Swedish for now (an English interface is planned). The essentials: **Till sjöss** is "To sea", **Yta / Periskop / Djup** are surface, periscope depth and deep, and the engine telegraph reads Full, Halv, Sakta, **Stopp**, Sakta, Halv, Marsch, Full, from full astern to full ahead.
+> The game is in English, or in Swedish when your browser is set to Swedish; ☰ → Settings → Language changes it. The screenshots here show the Swedish interface.
 
 ## What makes it different
 
@@ -103,7 +103,7 @@ The code is in layers that ESLint keeps apart:
 | `src/ui/`, `src/game/` | The interface and the game's flow. |
 | `src/net/`, `server/` | The protocol and the world's server (Node). |
 
-Identifiers and comments are in English; the interface and the documentation in `docs/` are in Swedish. The models are built in Blender with the scripts in `assets/blender/`.
+Identifiers and comments are in English. The game's texts are written in Swedish where they arise and have their English in `src/i18n/en/`; the documentation in `docs/` is in Swedish. The models are built in Blender with the scripts in `assets/blender/`.
 
 A push to `main` runs lint, all tests, the build and the end-to-end tests, and publishes to GitHub Pages when everything has passed.
 

@@ -39,6 +39,7 @@ import { CREW_NAME, CREW_NOUN, CREW_ROLE, HELM_MAX_DEPTH, LOCK_TEXT, MANOEUVRE_S
 import { MANOEUVRE_NAME } from '../../control/conn';
 import { LIMITS } from '../../control/parser';
 import type { Telemetry } from '../../sim/simulation';
+import { getLang, shown, tr } from '../../i18n/lang';
 import { h } from '../dom';
 import { submitPeriscopeDepth, submitSurface } from '../keyboard';
 import { haptic, makeButton, type ScreenButton } from '../button';
@@ -101,10 +102,10 @@ export function createHelm(
    * over. `chip` is the phone version: one button that shows the state and toggles it.
    */
   const axisSwitch = (axis: 'depth' | 'heading') => {
-    const auto = tapButton('Auto', `${CREW_NAME[axis]}: besättningen håller målet`, (c) => c.submit({ kind: 'crew', system: axis, crew: true }, 'touch'), 'helm-seg');
-    const hand = tapButton('Hand', `${CREW_NAME[axis]}: du styr ${axis === 'depth' ? 'djuprodret' : 'rodret'}`, (c) => c.submit({ kind: 'crew', system: axis, crew: false }, 'touch'), 'helm-seg');
-    const el = h('div', { class: 'helm-switch', role: 'group', 'aria-label': `${CREW_NAME[axis]}: Auto eller Hand` }, auto, hand);
-    const chip = tapButton('Auto', `${CREW_NAME[axis]}: växla mellan Auto och Hand`, (c) => c.submit({ kind: 'crew', system: axis, crew: !c.duty(axis) }, 'touch'), 'helm-chip');
+    const auto = tapButton('Auto', tr`${CREW_NAME[axis]}: besättningen håller målet`, (c) => c.submit({ kind: 'crew', system: axis, crew: true }, 'touch'), 'helm-seg');
+    const hand = tapButton('Hand', tr`${CREW_NAME[axis]}: du styr ${axis === 'depth' ? tr`djuprodret` : tr`rodret`}`, (c) => c.submit({ kind: 'crew', system: axis, crew: false }, 'touch'), 'helm-seg');
+    const el = h('div', { class: 'helm-switch', role: 'group', 'aria-label': tr`${CREW_NAME[axis]}: Auto eller Hand` }, auto, hand);
+    const chip = tapButton('Auto', tr`${CREW_NAME[axis]}: växla mellan Auto och Hand`, (c) => c.submit({ kind: 'crew', system: axis, crew: !c.duty(axis) }, 'touch'), 'helm-chip');
     return {
       el,
       chip,
@@ -115,7 +116,7 @@ export function createHelm(
         hand.classList.toggle('on', !crew);
         auto.disabled = lock === false;
         hand.disabled = lock === true;
-        const note = lock === undefined ? '' : LOCK_TEXT[axis][lock ? 0 : 1];
+        const note = lock === undefined ? '' : shown(LOCK_TEXT[axis][lock ? 0 : 1]);
         if (el.title !== note) el.title = note;
         setText(chip, crew ? 'Auto' : 'Hand');
         chip.classList.toggle('hand', !crew);
@@ -127,7 +128,7 @@ export function createHelm(
   // ---- Depth: target scale (Auto) or stern planes (Hand).
   const depthReadout = h('div', { class: 'helm-readout' });
   const depthSwitch = axisSwitch('depth');
-  const depthCanvas = h('canvas', { class: 'helm-depth-scale', 'aria-label': 'Djupskala: tryck eller dra för att välja djup' });
+  const depthCanvas = h('canvas', { class: 'helm-depth-scale', 'aria-label': tr`Djupskala: tryck eller dra för att välja djup` });
   let depthPreview: number | null = null;
   bindDrag(
     depthCanvas,
@@ -140,17 +141,17 @@ export function createHelm(
   );
   // The deepest target the player gave last: Djup goes back there.
   let lastDeep: number | null = null;
-  const surfaceBtn = button({ label: 'Yta', title: 'Yta: besättningen går upp och blåser huvudballasten nära ytan', className: 'helm-mode', run: (c) => submitSurface(c, 'touch') });
-  const periscopeBtn = button({ label: 'Periskop', title: `Periskopdjup, ${PERISCOPE_DEPTH} m: i ytläge dyker besättningen dit`, className: 'helm-mode', run: (c) => submitPeriscopeDepth(c, 'touch') });
+  const surfaceBtn = button({ label: tr`Yta`, title: tr`Yta: besättningen går upp och blåser huvudballasten nära ytan`, className: 'helm-mode', run: (c) => submitSurface(c, 'touch') });
+  const periscopeBtn = button({ label: tr`Periskop`, title: tr`Periskopdjup, ${PERISCOPE_DEPTH} m: i ytläge dyker besättningen dit`, className: 'helm-mode', run: (c) => submitPeriscopeDepth(c, 'touch') });
   const deepBtn = button({
-    label: 'Djup',
-    title: 'Djup: tillbaka till det senaste djupa djupmålet (välj ett annat på skalan)',
+    label: getLang() === 'en' ? 'Deep' : tr`Djup`, // "Depth" is the scale beside it
+    title: tr`Djup: tillbaka till det senaste djupa djupmålet (välj ett annat på skalan)`,
     className: 'helm-mode',
     run: (c) => c.submit({ kind: 'setDepth', depth: lastDeep ?? Math.max(FIRST_DEEP, Math.round(c.sim.kinematics().depth / 5) * 5) }, 'touch'),
   });
   const modeBtns = [surfaceBtn, periscopeBtn, deepBtn] as const;
-  const depthAutoBtns = h('div', { class: 'helm-depth-btns helm-modes', role: 'group', 'aria-label': 'Djupläge' }, ...modeBtns);
-  const planesGauge = h('canvas', { class: 'helm-depth-scale helm-planes', 'aria-label': 'Djuproder: tryck eller dra för att lägga rodret' });
+  const depthAutoBtns = h('div', { class: 'helm-depth-btns helm-modes', role: 'group', 'aria-label': tr`Djupläge` }, ...modeBtns);
+  const planesGauge = h('canvas', { class: 'helm-depth-scale helm-planes', 'aria-label': tr`Djuproder: tryck eller dra för att lägga rodret` });
   let planesPreview: number | null = null;
   bindDrag(
     planesGauge,
@@ -164,23 +165,23 @@ export function createHelm(
   const depthHandBtns = h(
     'div',
     { class: 'helm-depth-btns' },
-    button({ label: '▲ Upp', title: 'Djuproder 5° upp', order: { kind: 'planes', angle: -5, relative: true }, repeat: true }),
-    button({ label: '▼ Ned', title: 'Djuproder 5° ned', order: { kind: 'planes', angle: 5, relative: true }, repeat: true }),
-    button({ label: 'Noll', title: 'Djuproder noll', order: { kind: 'planes', angle: 0 }, className: 'helm-small' }),
+    button({ label: tr`▲ Upp`, title: tr`Djuproder 5° upp`, order: { kind: 'planes', angle: -5, relative: true }, repeat: true }),
+    button({ label: tr`▼ Ned`, title: tr`Djuproder 5° ned`, order: { kind: 'planes', angle: 5, relative: true }, repeat: true }),
+    button({ label: tr`Noll`, title: tr`Djuproder noll`, order: { kind: 'planes', angle: 0 }, className: 'helm-small' }),
   );
   // The scale or the plane gauge, and beside it the depth modes (expert mode: the Auto/Hand switch over them).
   depthSwitch.el.classList.add('vertical');
   const depthGroup = h(
     'div',
     { class: 'helm-group helm-depth' },
-    h('div', { class: 'helm-head' }, h('span', { class: 'touch-label' }, 'Djup'), depthReadout, depthSwitch.chip),
+    h('div', { class: 'helm-head' }, h('span', { class: 'touch-label' }, tr`Djup`), depthReadout, depthSwitch.chip),
     h('div', { class: 'helm-depth-row' }, depthCanvas, planesGauge, h('div', { class: 'helm-depth-side' }, depthSwitch.el, depthAutoBtns, depthHandBtns)),
   );
 
   // ---- Course: compass band (Auto) or rudder (Hand).
   const courseReadout = h('div', { class: 'helm-readout' });
   const courseSwitch = axisSwitch('heading');
-  const band = h('canvas', { class: 'helm-band', 'aria-label': 'Kompass: tryck eller dra för att välja kurs' });
+  const band = h('canvas', { class: 'helm-band', 'aria-label': tr`Kompass: tryck eller dra för att välja kurs` });
   let bandCentre = 0;
   let coursePreview: number | null = null;
   bindDrag(
@@ -197,8 +198,8 @@ export function createHelm(
     },
   );
   const buoyBtn = button({
-    label: 'Mot bojen',
-    title: 'Styr mot den gula bojen',
+    label: tr`Mot bojen`,
+    title: tr`Styr mot den gula bojen`,
     className: 'helm-small helm-buoy',
     run: (c) => {
       const ctx = getCtx();
@@ -207,7 +208,7 @@ export function createHelm(
     },
   });
   const courseAuto = h('div', { class: 'touch-row helm-band-row' }, band);
-  const rudderGauge = h('canvas', { class: 'helm-band helm-rudder', 'aria-label': 'Roder: tryck eller dra för att lägga rodret' });
+  const rudderGauge = h('canvas', { class: 'helm-band helm-rudder', 'aria-label': tr`Roder: tryck eller dra för att lägga rodret` });
   let rudderPreview: number | null = null;
   bindDrag(
     rudderGauge,
@@ -221,16 +222,16 @@ export function createHelm(
   const courseHand = h(
     'div',
     { class: 'touch-row helm-band-row' },
-    button({ label: '◀ BB', title: 'Roder 5° babord', order: { kind: 'rudder', angle: -5, relative: true }, repeat: true }),
+    button({ label: tr`◀ BB`, title: tr`Roder 5° babord`, order: { kind: 'rudder', angle: -5, relative: true }, repeat: true }),
     rudderGauge,
-    button({ label: 'SB ▶', title: 'Roder 5° styrbord', order: { kind: 'rudder', angle: 5, relative: true }, repeat: true }),
+    button({ label: tr`SB ▶`, title: tr`Roder 5° styrbord`, order: { kind: 'rudder', angle: 5, relative: true }, repeat: true }),
   );
-  const midBtn = button({ label: 'Mitt', title: 'Roder midskepps', order: { kind: 'rudder', angle: 0 }, className: 'helm-small' });
+  const midBtn = button({ label: tr`Mitt`, title: tr`Roder midskepps`, order: { kind: 'rudder', angle: 0 }, className: 'helm-small' });
   const courseBtns = h('div', { class: 'touch-row helm-course-btns' }, buoyBtn, midBtn);
   const courseGroup = h(
     'div',
     { class: 'helm-group helm-course' },
-    h('div', { class: 'helm-head' }, h('span', { class: 'touch-label' }, 'Kurs'), courseReadout, courseSwitch.chip, courseSwitch.el),
+    h('div', { class: 'helm-head' }, h('span', { class: 'touch-label' }, tr`Kurs`), courseReadout, courseSwitch.chip, courseSwitch.el),
     courseAuto,
     courseHand,
     courseBtns,
@@ -239,10 +240,10 @@ export function createHelm(
   // ---- Telegraph.
   const speedReadout = h('div', { class: 'helm-readout' });
   const bells = TELEGRAPH.map((b) => {
-    const el = button({ label: b.label, title: b.name, order: { kind: 'setSpeed', knots: b.knots }, className: `helm-bell${b.knots < 0 ? ' astern' : b.knots === 0 ? ' stop' : ''}` });
+    const el = button({ label: shown(b.label), title: shown(b.name), order: { kind: 'setSpeed', knots: b.knots }, className: `helm-bell${b.knots < 0 ? ' astern' : b.knots === 0 ? ' stop' : ''}` });
     return { bell: b, el };
   });
-  const bellRow = h('div', { class: 'touch-row helm-bells', 'aria-label': 'Maskintelegraf: tryck eller dra för att välja fart' }, ...bells.map((b) => b.el));
+  const bellRow = h('div', { class: 'touch-row helm-bells', 'aria-label': tr`Maskintelegraf: tryck eller dra för att välja fart` }, ...bells.map((b) => b.el));
   // Phones: the row is a lever. The bells do not take the pointer there (style.css), so tap or drag the row.
   let bellPreview: number | null = null;
   bindDrag(
@@ -274,13 +275,13 @@ export function createHelm(
   const planName = h('span', { class: 'helm-plan-name' });
   const planText = h('span', { class: 'helm-plan-text' });
   const planMore = h('span', { class: 'helm-plan-more', 'aria-hidden': 'true' }, '▸');
-  const planBtn = h('button', { type: 'button', class: 'helm-plan', 'aria-expanded': 'false', title: 'Vad besättningen gör: tryck för detaljer, ballast, trim, fart och el' }, planName, planText, planMore);
+  const planBtn = h('button', { type: 'button', class: 'helm-plan', 'aria-expanded': 'false', title: tr`Vad besättningen gör: tryck för detaljer, ballast, trim, fart och el` }, planName, planText, planMore);
   planBtn.addEventListener('click', () => toggle(open ? null : lastPanel));
   const actions = h('div', { class: 'helm-actions' }, planBtn);
 
   // ---- Panels.
   const tabs = PANELS.map((p) => {
-    const el = h('button', { type: 'button', class: 'helm-tab', role: 'tab', 'aria-selected': 'false' }, PANEL_TITLE[p]);
+    const el = h('button', { type: 'button', class: 'helm-tab', role: 'tab', 'aria-selected': 'false' }, shown(PANEL_TITLE[p]));
     el.addEventListener('click', () => {
       if (open !== p) toggle(p);
     });
@@ -293,7 +294,7 @@ export function createHelm(
     const sys = open ? PANEL_SYSTEM[open] : null;
     if (sys) c.submit({ kind: 'crew', system: sys, crew: !c.duty(sys) }, 'touch');
   });
-  const closeBtn = h('button', { type: 'button', class: 'helm-panel-close', 'aria-label': 'Stäng' }, '✕');
+  const closeBtn = h('button', { type: 'button', class: 'helm-panel-close', 'aria-label': tr`Stäng` }, '✕');
   closeBtn.addEventListener('click', () => toggle(null));
   const panels = createPanels(tapButton);
   const panelCrew = h('div', { class: 'helm-panel-crew' }, panelRole, panelToggle);
@@ -365,8 +366,8 @@ export function createHelm(
     setText(
       depthReadout,
       depthAutoOn
-        ? `${Math.round(depth)} m${depthTarget !== null ? ` → ${depthTarget === 0 && depthPreview === null ? 'yta' : `${depthTarget} m`}` : ''}${c.hovering ? ' · svävar' : ''}`
-        : `${Math.round(depth)} m · ${angleText(planesCmd, 'ned', 'upp')}`,
+        ? `${Math.round(depth)} m${depthTarget !== null ? ` → ${depthTarget === 0 && depthPreview === null ? tr`yta` : `${depthTarget} m`}` : ''}${c.hovering ? tr` · svävar` : ''}`
+        : `${Math.round(depth)} m · ${angleText(planesCmd, tr`ned`, tr`upp`)}`,
     );
     const courseTarget = coursePreview ?? (headingAutoOn ? c.setpoints.heading : null);
     const rudderCmd = rudderPreview ?? Math.round(t.rudderCmd * DEG);
@@ -374,7 +375,7 @@ export function createHelm(
       courseReadout,
       headingAutoOn
         ? `${bearing3(heading)}°${courseTarget !== null ? ` → ${bearing3(courseTarget)}°` : ''}`
-        : `${bearing3(heading)}° · ${angleText(rudderCmd, 'SB', 'BB')}`,
+        : `${bearing3(heading)}° · ${angleText(rudderCmd, tr`SB`, tr`BB`)}`,
     );
     const order = c.ap.speed ? c.setpoints.speed : null;
     const bell = order === null ? null : TELEGRAPH.find((b) => Math.abs(b.knots - order) < 0.01);
@@ -382,17 +383,17 @@ export function createHelm(
     setText(
       speedReadout,
       crew
-        ? `${fmt(crew.knots)} kn · ${crew.reason}`
+        ? `${fmt(crew.knots)} kn · ${shown(crew.reason)}`
         : order === null
-          ? `Varv ${Math.round(t.rpsCmd * 60)}`
+          ? tr`Varv ${Math.round(t.rpsCmd * 60)}`
           : bell
-            ? bell.name
+            ? shown(bell.name)
             : order < 0
-              ? `Back ${fmt(-order)} kn`
+              ? `${tr`Back`} ${fmt(-order)} kn`
               : `${fmt(order)} kn`,
     );
     telegraph.classList.toggle('crew', !!crew);
-    setTitle(speedReadout, crew ? `Besättningen kör ${fmt(crew.knots)} knop (${crew.reason}). Telegrafen går tillbaka när den är klar, och en ny order gäller direkt.` : '');
+    setTitle(speedReadout, crew ? tr`Besättningen kör ${fmt(crew.knots)} knop (${crew.reason}). Telegrafen går tillbaka när den är klar, och en ny order gäller direkt.` : '');
 
     // Telegraph: the ordered bell lit; a speed between two bells marks both neighbours.
     const above = order === null || bell ? undefined : TELEGRAPH.find((x) => x.knots > order)?.knots;
@@ -407,8 +408,8 @@ export function createHelm(
 
     // The plan line.
     const plan = c.conn.plan();
-    setText(planName, MANOEUVRE_NAME[plan.mode]);
-    setText(planText, plan.text);
+    setText(planName, shown(MANOEUVRE_NAME[plan.mode]));
+    setText(planText, shown(plan.text));
     planBtn.classList.toggle('hand', plan.mode === 'hand');
 
     // Panel buttons are marked while the player handles that system.
@@ -426,10 +427,10 @@ export function createHelm(
         const crew = c.duty(sys);
         const lock = c.options.locks[sys];
         // Who handles it first, then what that means (a locked system: why it cannot change).
-        setText(panelOwner, `${crew ? 'Besättningen' : 'Du'} sköter ${CREW_NOUN[sys]}.`);
-        setText(panelRoleText, lock === undefined ? CREW_ROLE[sys][crew ? 0 : 1] : LOCK_TEXT[sys][lock ? 0 : 1]);
-        setText(panelToggle, crew ? 'Ta över' : 'Lämna till besättningen');
-        setTitle(panelToggle, crew ? `Du tar över: ${CREW_NAME[sys].toLowerCase()}` : `Besättningen tar över: ${CREW_NAME[sys].toLowerCase()}`);
+        setText(panelOwner, crew ? tr`Besättningen sköter ${CREW_NOUN[sys]}.` : tr`Du sköter ${CREW_NOUN[sys]}.`);
+        setText(panelRoleText, shown(lock === undefined ? CREW_ROLE[sys][crew ? 0 : 1] : LOCK_TEXT[sys][lock ? 0 : 1]));
+        setText(panelToggle, crew ? tr`Ta över` : tr`Lämna till besättningen`);
+        setTitle(panelToggle, crew ? tr`Du tar över: ${shown(CREW_NAME[sys]).toLowerCase()}` : tr`Besättningen tar över: ${shown(CREW_NAME[sys]).toLowerCase()}`);
         // Outside expert mode the manoeuvre is the crew's: no Ta över (it would be refused).
         panelToggle.hidden = lock !== undefined || (!expert && crew && MANOEUVRE_SYSTEMS.includes(sys));
       }

@@ -4,9 +4,11 @@
  * lives in session.ts, flow.ts and loop.ts; this file wires them to the DOM.
  */
 import { AudioDirector } from '../audio/director';
-import { AREA_INFO } from '../control/areas';
+import { AREA_INFO, CONDITIONS, SEA_CHOICES } from '../control/areas';
 import type { SessionView } from '../control/boatView';
-import { environmentText } from '../control/sharedWorld';
+import type { Environment } from '../control/sharedWorld';
+import { getLang, resolveLang, shown, tr } from '../i18n/lang';
+import { T } from '../i18n/mark';
 import { createScene } from '../render/scene';
 import type { CutawayState } from '../render/cutaway';
 import { quatToMat3 } from '../sim/math/quat';
@@ -119,7 +121,7 @@ export function startApp(): void {
 
   /** The first log lines of a game: the crew handles everything, and where to take over. */
   const HELP_HINT =
-    'Besättningen sköter ubåten. Välj fart, kurs och djup med kontrollerna längst ner, så väljer besättningen hur. Planraden säger vad den gör. ☰ → Hjälp förklarar.';
+    T`Besättningen sköter ubåten. Välj fart, kurs och djup med kontrollerna längst ner, så väljer besättningen hur. Planraden säger vad den gör. ☰ → Hjälp förklarar.`;
 
   /** Shows a session: log, instruments, sound, camera, buoy, ships and the area. */
   const attach = <S extends Shown>(s: S): S => {
@@ -179,8 +181,14 @@ export function startApp(): void {
       },
       toMainMenu,
       settingsChanged(s) {
+        const language = s.language !== settings.language;
         settings = s;
         saveSettings(s);
+        // Every text is written when it is drawn: a new language starts the page again (leaving the world).
+        if (language && resolveLang(s.language, navigator.languages ?? [navigator.language]) !== getLang()) {
+          location.reload();
+          return;
+        }
         applySettings();
       },
       expertChange(on) {
@@ -234,10 +242,10 @@ export function startApp(): void {
   let controller = false;
   let viewSent = '';
   /** What the desk says where the picture would be. */
-  let deskText = 'Gå till sjöss: bilden visas på den delade skärmen.';
+  let deskText: string = T`Gå till sjöss: bilden visas på den delade skärmen.`;
   function showDesk(): void {
     const on = desk || paired !== null;
-    el('app').dataset.desk = paired !== null ? `Bilden visas på den delade skärmen, ${paired === 0 ? 'vänster' : 'höger'} halva.` : deskText;
+    el('app').dataset.desk = shown(paired !== null ? T`Bilden visas på den delade skärmen, ${paired === 0 ? T`vänster` : T`höger`} halva.` : deskText);
     menu.setScreen({ code: desk ? SCREEN_CODE : null, paired: on });
     if (on === controller) return;
     controller = on;
@@ -253,7 +261,7 @@ export function startApp(): void {
     // Off the screen (the player asked, or the screen went): the phone shows the world itself.
     if (slot === null) desk = false;
     showDesk();
-    if (slot !== was && remote && session && !demo) session.ctrl.addLog(slot !== null ? `Bilden visas på den delade skärmen, ${slot === 0 ? 'vänster' : 'höger'} halva.` : 'Ubåten visas inte längre på den delade skärmen.', 'info');
+    if (slot !== was && remote && session && !demo) session.ctrl.addLog(slot !== null ? T`Bilden visas på den delade skärmen, ${slot === 0 ? T`vänster` : T`höger`} halva.` : T`Ubåten visas inte längre på den delade skärmen.`, 'info');
   }
 
   /** Into the shared world: connect, and join with a new boat near another. */
@@ -266,7 +274,7 @@ export function startApp(): void {
       {
         ready(s) {
           if (remote !== game) return;
-          s.ctrl.addLog(`Du är ${game.name}.`, 'info');
+          s.ctrl.addLog(T`Du är ${game.name}.`, 'info');
           if (flow.state === 'connecting') s.ctrl.addLog(HELP_HINT, 'info');
           if (flow.state === 'connecting' || flow.state === 'ended') startGame(s);
           else {
@@ -308,14 +316,14 @@ export function startApp(): void {
           menu.showOffline(text);
         },
         reconnecting(on) {
-          if (remote === game && !demo) session.ctrl.addLog(on ? 'Förbindelsen bröts. Ansluter igen …' : 'Förbindelsen är tillbaka.', on ? 'error' : 'info');
+          if (remote === game && !demo) session.ctrl.addLog(on ? T`Förbindelsen bröts. Ansluter igen …` : T`Förbindelsen är tillbaka.`, on ? 'error' : 'info');
         },
         paired(slot) {
           if (remote === game) setController(slot);
         },
         pairFailed(text) {
           if (remote !== game || !desk) return;
-          deskText = `${text} Skanna koden i en ledig halva igen, eller ta tillbaka bilden med ☰ → Koppla från skärmen.`;
+          deskText = T`${text} Skanna koden i en ledig halva igen, eller ta tillbaka bilden med ☰ → Koppla från skärmen.`;
           showDesk();
         },
       },
@@ -325,7 +333,7 @@ export function startApp(): void {
     );
     remote = game;
     if (SCREEN_CODE && desk) {
-      deskText = 'Kopplar ubåten till den delade skärmen …';
+      deskText = T`Kopplar ubåten till den delade skärmen …`;
       showDesk();
       game.pair(SCREEN_CODE);
     }
@@ -342,6 +350,13 @@ export function startApp(): void {
     flow.go('menu');
   }
 
+  /** "Fjorden, natt, grov sjö" in the page's language (as `environmentText`, each part turned on its own). */
+  function environmentShown(e: Environment): string {
+    const light = CONDITIONS.find((c) => c.id === e.conditions)?.title ?? e.conditions;
+    const sea = SEA_CHOICES.find((c) => c.id === e.sea)?.title ?? e.sea;
+    return `${shown(AREA_INFO[e.area].title)}, ${shown(light).toLowerCase()}, ${shown(sea).toLowerCase()}`;
+  }
+
   /** The world in the menu: the players, the environment and the vote. */
   function updateWorld(): void {
     const g = remote;
@@ -354,8 +369,8 @@ export function startApp(): void {
     const v = g.vote;
     menu.setWorld({
       players,
-      env: environmentText(info.env),
-      vote: v ? { by: v.by, what: environmentText(v.env), yes: v.yes, no: v.no, decided: v.changeAt !== null, youAnswered: v.youAnswered } : null,
+      env: environmentShown(info.env),
+      vote: v ? { by: v.by, what: environmentShown(v.env), yes: v.yes, no: v.no, decided: v.changeAt !== null, youAnswered: v.youAnswered } : null,
     });
   }
 
@@ -434,12 +449,12 @@ export function startApp(): void {
     failed = true;
     repeated = 0;
     const e = err instanceof Error ? err : new Error(String(err));
-    const where = flow.state === 'menu' ? 'menyn' : 'världen';
+    const where = flow.state === 'menu' ? tr`menyn` : tr`världen`;
     const report = [
-      `Fel: ${e.message}`,
-      `Läge: ${flow.state}, ${where}, simuleringstid ${session ? session.sim.t.toFixed(2) : '–'} s`,
-      `Webbläsare: ${navigator.userAgent}`,
-      `Adress: ${location.pathname}${location.search}`,
+      `${tr`Fel:`} ${e.message}`,
+      `${tr`Läge:`} ${flow.state}, ${where}, ${tr`simuleringstid`} ${session ? session.sim.t.toFixed(2) : '–'} s`,
+      `${tr`Webbläsare:`} ${navigator.userAgent}`,
+      `${tr`Adress:`} ${location.pathname}${location.search}`,
       '',
       e.stack ?? '',
     ].join('\n');
@@ -530,7 +545,7 @@ export function startApp(): void {
     cutawayInfoKey = key;
     cutawayInfoEl.hidden = views.mode !== 'cutaway';
     if (info) cutawayInfoEl.replaceChildren(h('h3', null, info.title), h('p', null, info.description), h('ul', null, ...info.lines.map((l) => h('li', null, l))));
-    else cutawayInfoEl.replaceChildren(h('p', null, 'Tryck på ett rum, en tank eller tornet för att se vad som finns där.'));
+    else cutawayInfoEl.replaceChildren(h('p', null, tr`Tryck på ett rum, en tank eller tornet för att se vad som finns där.`));
   };
   const nav = createNavPanel(el('nav'), {
     ping: () => activeCtrl()?.submit({ kind: 'ping' }, 'touch'),
@@ -551,6 +566,8 @@ export function startApp(): void {
   // A phone with a shared screen's code is its control desk from the start page on.
   showDesk();
   el('menu-btn').addEventListener('click', pause);
+  el('menu-btn').title = tr`Paus och meny (Esc)`;
+  el('menu-btn').setAttribute('aria-label', tr`Paus och meny`);
 
   window.addEventListener('keydown', (e) => {
     const state = flow.state;
@@ -561,7 +578,7 @@ export function startApp(): void {
     }
     if ((e.key === 'm' || e.key === 'M') && state === 'playing' && !e.metaKey && !e.ctrlKey && !e.altKey) {
       const muted = audio.engine.toggleMute();
-      session.ctrl.addLog(muted ? 'Ljudet är avstängt (M).' : 'Ljudet är på (M).', 'info');
+      session.ctrl.addLog(muted ? T`Ljudet är avstängt (M).` : T`Ljudet är på (M).`, 'info');
       return;
     }
     if ((e.key === 'k' || e.key === 'K' || e.key === 'h' || e.key === 'H') && state === 'playing' && !e.metaKey && !e.ctrlKey && !e.altKey) {
@@ -639,7 +656,7 @@ export function startApp(): void {
     lastPeriscope = ext;
     // Orders still in the queue may make a view available (e.g. "bemanna bryggan").
     if (ctrl.queue.length === 0 && !availableViews(ctrl)[views.mode]) {
-      if (views.mode === 'bridge') ctrl.addLog('Bryggan är utrymd. Yttre vy.', 'info');
+      if (views.mode === 'bridge') ctrl.addLog(T`Bryggan är utrymd. Yttre vy.`, 'info');
       views.set('external');
     }
     views.update(dt);

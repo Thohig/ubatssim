@@ -11,12 +11,13 @@
  */
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
+import { T } from '../i18n/mark';
 import { interiorItems } from './interior';
 
 export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar';
 /** The stations in the order ←/→ and the Plats button go through them, with their names. */
 export const STATION_ORDER: readonly StationId[] = ['periscope', 'helm', 'ballast', 'plot', 'sonar'];
-export const STATION_NAME: Record<StationId, string> = { periscope: 'Periskopet', helm: 'Pulpeten', ballast: 'Ballastpanelen', plot: 'Plottbordet', sonar: 'Sonarhytten' };
+export const STATION_NAME: Record<StationId, string> = { periscope: T`Periskopet`, helm: T`Pulpeten`, ballast: T`Ballastpanelen`, plot: T`Plottbordet`, sonar: T`Sonarhytten` };
 /** What a tap on a station's screen opens: a helm panel, or the chart or the sonar. */
 export type StationPanel = 'manoeuvre' | 'ballast' | 'chart' | 'sonar';
 

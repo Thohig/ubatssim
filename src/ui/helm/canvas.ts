@@ -6,7 +6,8 @@
  */
 import { HELM_MAX_DEPTH, PERISCOPE_DEPTH } from '../../control/crew';
 import type { Telemetry } from '../../sim/simulation';
-import { BAND_HALF_WIDTH, COMPASS_POINTS, bandFraction, bearing3, bearingTo, depthToFraction } from './mappings';
+import { tr } from '../../i18n/lang';
+import { BAND_HALF_WIDTH, bandFraction, bearing3, bearingTo, compassPoint, depthToFraction } from './mappings';
 
 export interface Colors {
   text: string;
@@ -174,9 +175,10 @@ export function drawCompassBand(
     const major = n % 30 === 0 || n % 45 === 0;
     g.fillStyle = major ? col.text : col.muted;
     g.fillRect(px, H - (major ? 10 : 5), 1, major ? 10 : 5);
-    if (major && (numbers || COMPASS_POINTS[n])) {
-      const label = COMPASS_POINTS[n] ?? bearing3(n);
-      g.fillStyle = COMPASS_POINTS[n] ? col.text : col.muted;
+    const point = major ? compassPoint(n) : undefined;
+    if (major && (numbers || point)) {
+      const label = point ?? bearing3(n);
+      g.fillStyle = point ? col.text : col.muted;
       g.fillText(label, px, 3);
     }
   }
@@ -234,13 +236,13 @@ export function drawGauge(canvas: HTMLCanvasElement, vertical: boolean, cmd: num
   }
   g.textBaseline = 'top';
   if (vertical) {
-    g.fillText('UPP', 3, 3);
+    g.fillText(tr`UPP`, 3, 3);
     g.textBaseline = 'bottom';
-    g.fillText('NED', 3, H - 3);
+    g.fillText(tr`NED`, 3, H - 3);
   } else {
-    g.fillText('BB', 3, 3);
+    g.fillText(tr`BB`, 3, 3);
     g.textAlign = 'right';
-    g.fillText('SB', w - 3, 3);
+    g.fillText(tr`SB`, w - 3, 3);
     g.textAlign = 'left';
   }
   // Actual angle: a bar from zero.

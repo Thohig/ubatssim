@@ -6,6 +6,7 @@
  */
 import type { Telemetry } from '../sim/simulation';
 import type { SessionView } from '../control/boatView';
+import { T } from '../i18n/mark';
 
 export interface Tip {
   id: string;
@@ -17,27 +18,27 @@ export const TIPS: readonly Tip[] = [
   {
     id: 'periscope',
     when: (_, t) => t.periscope > 0.99 && t.periscopeHeadDepth < 0,
-    text: 'Periskopet är uppe. Dra i bilden för att vrida det, och tryck + och − för att förstora. Sänk det innan ubåten går djupare eller fortare.',
+    text: T`Periskopet är uppe. Dra i bilden för att vrida det, och tryck + och − för att förstora. Sänk det innan ubåten går djupare eller fortare.`,
   },
   {
     id: 'contact',
     when: (s) => s.ctrl.sonar.contacts.some((k) => !k.bio),
-    text: 'Sonaren hör ett fartyg. Öppna sonaren (H) för bäringen, och håll undan från dess kurs. En ping (A) ger avståndet.',
+    text: T`Sonaren hör ett fartyg. Öppna sonaren (H) för bäringen, och håll undan från dess kurs. En ping (A) ger avståndet.`,
   },
   {
     id: 'battery',
     when: (_, t) => t.battery < 0.5,
-    text: 'Batteriet är under hälften. På periskopdjup med snorkeln uppe (N) startar maskinisten dieslarna. Låg fart laddar fortare.',
+    text: T`Batteriet är under hälften. På periskopdjup med snorkeln uppe (N) startar maskinisten dieslarna. Låg fart laddar fortare.`,
   },
   {
     id: 'deep',
     when: (_, t) => t.depth > 60,
-    text: 'Under språngskiktet är vattnet kallare och tätare, och ubåten blir lättare. Besättningen trimmar för det.',
+    text: T`Under språngskiktet är vattnet kallare och tätare, och ubåten blir lättare. Besättningen trimmar för det.`,
   },
   {
     id: 'night',
     when: (s) => s.conditions === 'night',
-    text: 'Det är natt. Periskopet ser lite, men fyrarna och fartygens ljus syns. Sonaren och radarn ser i mörker.',
+    text: T`Det är natt. Periskopet ser lite, men fyrarna och fartygens ljus syns. Sonaren och radarn ser i mörker.`,
   },
 ];
 
@@ -60,7 +61,7 @@ export class Tips {
     if (!tip) return null;
     this.seen.add(tip.id);
     this.last = s.sim.t;
-    s.ctrl.addLog(`Tips: ${tip.text}`, 'info');
+    s.ctrl.addLog(T`Tips: ${tip.text}`, 'info');
     return tip.id;
   }
 }

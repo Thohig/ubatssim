@@ -3,7 +3,11 @@
  * access is guarded: storage can be unavailable (private mode, blocked
  * site data), in which case defaults are used.
  */
+import type { LangSetting } from '../i18n/lang';
+
 export interface Settings {
+  /** The language: the browser's (Swedish only when it is set to Swedish, otherwise English) or a chosen one. */
+  language: LangSetting;
   particles: boolean;
   /** Light rays under the surface in daylight. */
   lightRays: boolean;
@@ -25,6 +29,7 @@ export interface Settings {
 }
 
 export const DEFAULT_SETTINGS: Settings = {
+  language: 'auto',
   particles: true,
   lightRays: true,
   crewIntroSeen: false,
@@ -50,6 +55,7 @@ export function loadSettings(): Settings {
     if (!raw) return { ...DEFAULT_SETTINGS };
     const s = JSON.parse(raw) as Partial<Settings>;
     return {
+      language: s.language === 'sv' || s.language === 'en' ? s.language : 'auto',
       particles: s.particles !== false,
       lightRays: s.lightRays !== false,
       crewIntroSeen: s.crewIntroSeen === true,

@@ -19,6 +19,7 @@
  * locks). Manual orders take a system over implicitly (a rudder order takes
  * the heading, a trim order the trim), see `ORDERS` in orderRegistry.ts.
  */
+import { T } from '../i18n/mark';
 
 export type CrewSystem = 'depth' | 'heading' | 'speed' | 'ballast' | 'trim' | 'charging' | 'safetyNet';
 
@@ -31,7 +32,7 @@ export const CREW_SYSTEMS: readonly CrewSystem[] = ['depth', 'heading', 'speed',
 export const MANOEUVRE_SYSTEMS: readonly CrewSystem[] = ['depth', 'heading', 'speed', 'ballast', 'trim', 'safetyNet'];
 
 /** Refusal of a hand order outside expert mode. */
-export const EXPERT_TEXT = 'Besättningen sköter manövern. Slå på Expertläge under ☰ → Besättning för att styra själv.';
+export const EXPERT_TEXT = T`Besättningen sköter manövern. Slå på Expertläge under ☰ → Besättning för att styra själv.`;
 
 /** Systems that are an autopilot axis (crew = autopilot on). */
 export const AXES = ['depth', 'heading', 'speed'] as const;
@@ -46,46 +47,46 @@ export type CrewLocks = Partial<Record<CrewSystem, boolean>>;
 
 /** Names in the interface. */
 export const CREW_NAME: Record<CrewSystem, string> = {
-  depth: 'Djup',
-  heading: 'Kurs',
-  speed: 'Fart',
-  ballast: 'Ballast och brygga',
-  trim: 'Trim',
-  charging: 'Laddning',
-  safetyNet: 'Skyddsnät',
+  depth: T`Djup`,
+  heading: T`Kurs`,
+  speed: T`Fart`,
+  ballast: T`Ballast och brygga`,
+  trim: T`Trim`,
+  charging: T`Laddning`,
+  safetyNet: T`Skyddsnät`,
 };
 
 /** Who does the work, in a sentence: [crew handles it, the player handles it]. */
 export const CREW_ROLE: Record<CrewSystem, [string, string]> = {
-  depth: ['Djupstyraren håller djupmålet (Auto).', 'Du styr djuprodret (Hand).'],
-  heading: ['Rorsmannen håller kursmålet (Auto).', 'Du styr rodret (Hand).'],
-  speed: ['Maskinen följer telegrafen.', 'Du styr propellervarvet. Telegrafen lämnar farten till besättningen.'],
-  ballast: ['Fyller och blåser huvudballasten efter djupmålet och klarar bryggan vid dykning.', 'Du fyller, blåser och stänger huvudballasten och klarar bryggan.'],
-  trim: ['Trimassistenten kompenserar och trimmar.', 'Du kompenserar och trimmar.'],
-  charging: ['Maskinisten startar dieslarna och laddar batteriet när snorkeln är uppe eller ubåten ligger i ytläge.', 'Du startar och stoppar dieslarna.'],
-  safetyNet: ['Nödblåsning nära krossdjupet och vid läckage, djupgräns över botten och varning för grunt vatten.', 'Inget skyddsnät.'],
+  depth: [T`Djupstyraren håller djupmålet (Auto).`, T`Du styr djuprodret (Hand).`],
+  heading: [T`Rorsmannen håller kursmålet (Auto).`, T`Du styr rodret (Hand).`],
+  speed: [T`Maskinen följer telegrafen.`, T`Du styr propellervarvet. Telegrafen lämnar farten till besättningen.`],
+  ballast: [T`Fyller och blåser huvudballasten efter djupmålet och klarar bryggan vid dykning.`, T`Du fyller, blåser och stänger huvudballasten och klarar bryggan.`],
+  trim: [T`Trimassistenten kompenserar och trimmar.`, T`Du kompenserar och trimmar.`],
+  charging: [T`Maskinisten startar dieslarna och laddar batteriet när snorkeln är uppe eller ubåten ligger i ytläge.`, T`Du startar och stoppar dieslarna.`],
+  safetyNet: [T`Nödblåsning nära krossdjupet och vid läckage, djupgräns över botten och varning för grunt vatten.`, T`Inget skyddsnät.`],
 };
 
 /** Why a locked system cannot change: [the crew must handle it, the player must]. */
 export const LOCK_TEXT: Record<CrewSystem, [string, string]> = {
-  depth: ['Här håller djupstyraren djupet.', 'Här styr du djupet själv med djuprodret (Hand).'],
-  heading: ['Här håller rorsmannen kursen.', 'Här styr du kursen själv med rodret (Hand).'],
-  speed: ['Här följer maskinen telegrafen.', 'Här styr du varvtalet själv.'],
-  ballast: ['Här sköter besättningen ballasten.', 'Här sköter du ballasten själv.'],
-  trim: ['Här sköter trimassistenten trimmet.', 'Här trimmar du själv.'],
-  charging: ['Här sköter maskinisten laddningen.', 'Här startar och stoppar du dieslarna själv.'],
-  safetyNet: ['Här är skyddsnätet alltid på.', 'Här finns inget skyddsnät.'],
+  depth: [T`Här håller djupstyraren djupet.`, T`Här styr du djupet själv med djuprodret (Hand).`],
+  heading: [T`Här håller rorsmannen kursen.`, T`Här styr du kursen själv med rodret (Hand).`],
+  speed: [T`Här följer maskinen telegrafen.`, T`Här styr du varvtalet själv.`],
+  ballast: [T`Här sköter besättningen ballasten.`, T`Här sköter du ballasten själv.`],
+  trim: [T`Här sköter trimassistenten trimmet.`, T`Här trimmar du själv.`],
+  charging: [T`Här sköter maskinisten laddningen.`, T`Här startar och stoppar du dieslarna själv.`],
+  safetyNet: [T`Här är skyddsnätet alltid på.`, T`Här finns inget skyddsnät.`],
 };
 
 /** In a list: "trimmet", "ballasten och bryggan" … (what the player handled). */
 export const CREW_NOUN: Record<CrewSystem, string> = {
-  depth: 'djupet',
-  heading: 'kursen',
-  speed: 'farten',
-  ballast: 'ballasten',
-  trim: 'trimmet',
-  charging: 'laddningen',
-  safetyNet: 'utan skyddsnät',
+  depth: T`djupet`,
+  heading: T`kursen`,
+  speed: T`farten`,
+  ballast: T`ballasten`,
+  trim: T`trimmet`,
+  charging: T`laddningen`,
+  safetyNet: T`utan skyddsnät`,
 };
 
 /** Swedish list: "a, b och c". */
@@ -124,16 +125,16 @@ export interface TelegraphBell {
  */
 export const TELEGRAPH: readonly TelegraphBell[] = [
   /** The top speed astern (~6.8 knots at 108 rpm): full power astern. */
-  { knots: -7, label: 'Full', name: 'Full back' },
-  { knots: -4, label: 'Halv', name: 'Halv back' },
-  { knots: -2, label: 'Sakta', name: 'Sakta back' },
-  { knots: 0, label: 'Stopp', name: 'Stopp' },
-  { knots: 4, label: 'Sakta', name: 'Sakta fram' },
-  { knots: 8, label: 'Halv', name: 'Halv fram' },
+  { knots: -7, label: T`Full`, name: T`Full back` },
+  { knots: -4, label: T`Halv`, name: T`Halv back` },
+  { knots: -2, label: T`Sakta`, name: T`Sakta back` },
+  { knots: 0, label: T`Stopp`, name: T`Stopp` },
+  { knots: 4, label: T`Sakta`, name: T`Sakta fram` },
+  { knots: 8, label: T`Halv`, name: T`Halv fram` },
   /** Cruising speed under water: the step from 8 to 19 knots was too large. */
-  { knots: 12, label: 'Marsch', name: 'Marschfart' },
+  { knots: 12, label: T`Marsch`, name: T`Marschfart` },
   /** The top speed (~18.9 knots at 240 rpm in salt water): full power. */
-  { knots: 19, label: 'Full', name: 'Full fram' },
+  { knots: 19, label: T`Full`, name: T`Full fram` },
 ];
 
 /**

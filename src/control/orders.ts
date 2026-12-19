@@ -6,6 +6,7 @@
  */
 import { SUBMARINE } from '../sim/config/submarine';
 import type { CrewSystem } from './crew';
+import { T } from '../i18n/mark';
 
 /** 'assist' = the crew's trim assistant and safety net (never takes a system over). */
 export type OrderSource = 'keyboard' | 'touch' | 'console' | 'assist';
@@ -75,88 +76,94 @@ const fmt = (n: number): string => {
   return (Number.isInteger(r) ? r.toFixed(0) : r.toFixed(1)).replace('.', ',');
 };
 
-const groupText = (g: TankGroup): string => (g === 'fwd' ? ' för' : g === 'aft' ? ' akter' : '');
-
-const axisText: Record<AutopilotAxis, string> = { all: '', depth: ' djup', heading: ' kurs', speed: ' fart' };
+const groupText = (g: TankGroup): string => (g === 'fwd' ? T` för` : g === 'aft' ? T` akter` : '');
 
 /** Acknowledgement in Swedish naval style, e.g. "Djup 120, ja". */
 export function acknowledgement(o: Order): string {
   switch (o.kind) {
     case 'setDepth':
-      return `Djup ${fmt(o.depth)}, ja`;
+      return T`Djup ${fmt(o.depth)}, ja`;
     case 'setHeading':
-      return `Kurs ${fmt(o.heading).padStart(3, '0')}, ja`;
+      return T`Kurs ${fmt(o.heading).padStart(3, '0')}, ja`;
     case 'setSpeed':
-      return o.knots < 0 ? `Back ${fmt(-o.knots)} knop, ja` : `Fart ${fmt(o.knots)} knop, ja`;
+      return o.knots < 0 ? T`Back ${fmt(-o.knots)} knop, ja` : T`Fart ${fmt(o.knots)} knop, ja`;
     case 'adjustSpeed':
-      return `Fart ${o.deltaKnots > 0 ? 'öka' : 'minska'} ${fmt(Math.abs(o.deltaKnots))} knop, ja`;
+      return T`Fart ${o.deltaKnots > 0 ? T`öka` : T`minska`} ${fmt(Math.abs(o.deltaKnots))} knop, ja`;
     case 'setRpm':
-      return `Varv ${fmt(o.rpm)}, ja`;
+      return T`Varv ${fmt(o.rpm)}, ja`;
     case 'rudder': {
-      if (o.relative) return `Roder ${fmt(Math.abs(o.angle))} ${o.angle > 0 ? 'styrbord' : 'babord'} till, ja`;
-      if (o.angle === 0) return 'Roder midskepps, ja';
-      return `Roder ${o.angle > 0 ? 'styrbord' : 'babord'} ${fmt(Math.abs(o.angle))}, ja`;
+      if (o.relative) return T`Roder ${fmt(Math.abs(o.angle))} ${o.angle > 0 ? T`styrbord` : T`babord`} till, ja`;
+      if (o.angle === 0) return T`Roder midskepps, ja`;
+      return T`Roder ${o.angle > 0 ? T`styrbord` : T`babord`} ${fmt(Math.abs(o.angle))}, ja`;
     }
     case 'planes': {
-      if (o.relative) return `Djuproder ${fmt(Math.abs(o.angle))} ${o.angle > 0 ? 'ned' : 'upp'} till, ja`;
-      if (o.angle === 0) return 'Djuproder noll, ja';
-      return `Djuproder ${o.angle > 0 ? 'ned' : 'upp'} ${fmt(Math.abs(o.angle))}, ja`;
+      if (o.relative) return T`Djuproder ${fmt(Math.abs(o.angle))} ${o.angle > 0 ? T`ned` : T`upp`} till, ja`;
+      if (o.angle === 0) return T`Djuproder noll, ja`;
+      return T`Djuproder ${o.angle > 0 ? T`ned` : T`upp`} ${fmt(Math.abs(o.angle))}, ja`;
     }
     case 'mainBallast':
       return o.action === 'flood'
-        ? `Fyll huvudballast${groupText(o.group)}, ja`
+        ? T`Fyll huvudballast${groupText(o.group)}, ja`
         : o.action === 'blow'
-          ? `Blås huvudballast${groupText(o.group)}, ja`
-          : `Stäng huvudballast${groupText(o.group)}, ja`;
+          ? T`Blås huvudballast${groupText(o.group)}, ja`
+          : T`Stäng huvudballast${groupText(o.group)}, ja`;
     case 'trim':
-      return `Trimma ${fmt(Math.abs(o.litres))} liter ${o.litres > 0 ? 'förut' : 'akterut'}, ja`;
+      return T`Trimma ${fmt(Math.abs(o.litres))} liter ${o.litres > 0 ? T`förut` : T`akterut`}, ja`;
     case 'compensate':
-      return `Kompensera ${o.litres > 0 ? 'in' : 'ut'} ${fmt(Math.abs(o.litres))} liter, ja`;
+      return T`Kompensera ${o.litres > 0 ? T`in` : T`ut`} ${fmt(Math.abs(o.litres))} liter, ja`;
     case 'autopilot':
-      return `Autopilot${axisText[o.axis]} ${o.on ? 'på' : 'av'}, ja`;
+      return AUTOPILOT_ACK[o.axis][o.on ? 0 : 1];
     case 'adjustDepth':
-      return `Djup ${fmt(Math.abs(o.deltaMetres))} m ${o.deltaMetres > 0 ? 'djupare' : 'grundare'}, ja`;
+      return T`Djup ${fmt(Math.abs(o.deltaMetres))} m ${o.deltaMetres > 0 ? T`djupare` : T`grundare`}, ja`;
     case 'adjustHeading':
-      return `Kurs ${fmt(Math.abs(o.deltaDegrees))}° ${o.deltaDegrees > 0 ? 'styrbord' : 'babord'}, ja`;
+      return T`Kurs ${fmt(Math.abs(o.deltaDegrees))}° ${o.deltaDegrees > 0 ? T`styrbord` : T`babord`}, ja`;
     case 'holdCourse':
-      return 'Håll kurs och djup, ja';
+      return T`Håll kurs och djup, ja`;
     case 'dive':
-      return 'Dyk, ja';
+      return T`Dyk, ja`;
     case 'surface':
-      return 'Ytläge, ja';
+      return T`Ytläge, ja`;
     case 'periscope':
-      return `Periskop ${o.up ? 'upp' : 'ned'}, ja`;
+      return T`Periskop ${o.up ? T`upp` : T`ned`}, ja`;
     case 'snorkel':
-      return `Snorkel ${o.up ? 'upp' : 'ned'}, ja`;
+      return T`Snorkel ${o.up ? T`upp` : T`ned`}, ja`;
     case 'diesel':
-      return o.on ? 'Starta dieslarna, ja' : 'Stoppa dieslarna, ja';
+      return o.on ? T`Starta dieslarna, ja` : T`Stoppa dieslarna, ja`;
     case 'bridge':
-      return o.manned ? 'Bemanna bryggan, ja' : 'Klart bryggan, ja';
+      return o.manned ? T`Bemanna bryggan, ja` : T`Klart bryggan, ja`;
     case 'reportBearing':
-      return `Bäring ${String(Math.round(o.bearing) % 360).padStart(3, '0')}, ja`;
+      return T`Bäring ${String(Math.round(o.bearing) % 360).padStart(3, '0')}, ja`;
     case 'crew':
       return CREW_ACK[o.system][o.crew ? 0 : 1];
     case 'ping':
-      return 'Ping, ja';
+      return T`Ping, ja`;
     case 'doors':
-      return o.shut ? 'Stäng vattentäta dörrar, ja' : 'Öppna vattentäta dörrar, ja';
+      return o.shut ? T`Stäng vattentäta dörrar, ja` : T`Öppna vattentäta dörrar, ja`;
     case 'drain':
-      return o.compartment ? `Länsa ${(SUBMARINE.compartments.find((x) => x.id === o.compartment)?.name ?? o.compartment).toLowerCase()} först, ja` : 'Länsa det blötaste först, ja';
+      return o.compartment ? T`Länsa ${(SUBMARINE.compartments.find((x) => x.id === o.compartment)?.name ?? o.compartment).toLowerCase()} först, ja` : T`Länsa det blötaste först, ja`;
     case 'radarMast':
-      return `Radarmast ${o.up ? 'upp' : 'ned'}, ja`;
+      return T`Radarmast ${o.up ? T`upp` : T`ned`}, ja`;
     case 'radar':
-      return o.on ? 'Radar sänd, ja' : 'Radar tyst, ja';
+      return o.on ? T`Radar sänd, ja` : T`Radar tyst, ja`;
   }
 }
 
+/** Acknowledgements for `autopilot` orders: [on, off]. Whole lines, so that each has its English. */
+const AUTOPILOT_ACK: Record<AutopilotAxis, [string, string]> = {
+  all: [T`Autopilot på, ja`, T`Autopilot av, ja`],
+  depth: [T`Autopilot djup på, ja`, T`Autopilot djup av, ja`],
+  heading: [T`Autopilot kurs på, ja`, T`Autopilot kurs av, ja`],
+  speed: [T`Autopilot fart på, ja`, T`Autopilot fart av, ja`],
+};
+
 /** Acknowledgements for `crew` orders: [to the crew, taken over]. */
 const CREW_ACK: Record<CrewSystem | 'all', [string, string]> = {
-  depth: ['Djup på auto, ja', 'Djup på hand, ja'],
-  heading: ['Kurs på auto, ja', 'Kurs på hand, ja'],
-  speed: ['Fart på telegraf, ja', 'Fart på varv, ja'],
-  ballast: ['Besättningen sköter ballasten, ja', 'Du sköter ballasten, ja'],
-  trim: ['Trimassistenten tar trimmet, ja', 'Trimassistenten avlöst, ja'],
-  charging: ['Maskinisten sköter laddningen, ja', 'Du sköter laddningen, ja'],
-  safetyNet: ['Skyddsnät på, ja', 'Skyddsnät av, ja'],
-  all: ['Besättningen sköter allt, ja', 'Du sköter allt, ja'],
+  depth: [T`Djup på auto, ja`, T`Djup på hand, ja`],
+  heading: [T`Kurs på auto, ja`, T`Kurs på hand, ja`],
+  speed: [T`Fart på telegraf, ja`, T`Fart på varv, ja`],
+  ballast: [T`Besättningen sköter ballasten, ja`, T`Du sköter ballasten, ja`],
+  trim: [T`Trimassistenten tar trimmet, ja`, T`Trimassistenten avlöst, ja`],
+  charging: [T`Maskinisten sköter laddningen, ja`, T`Du sköter laddningen, ja`],
+  safetyNet: [T`Skyddsnät på, ja`, T`Skyddsnät av, ja`],
+  all: [T`Besättningen sköter allt, ja`, T`Du sköter allt, ja`],
 };

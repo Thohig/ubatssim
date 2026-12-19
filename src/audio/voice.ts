@@ -1,8 +1,10 @@
 /**
- * Spoken acknowledgements with the browser's speech synthesis, in Swedish,
- * like an officer of the watch repeating an order ("Djup trettiotvå, ja").
- * Silent if the device has no Swedish voice or no speech synthesis.
+ * Spoken acknowledgements with the browser's speech synthesis, in the page's language, like an officer of the
+ * watch repeating an order ("Djup trettiotvå, ja"). Silent if the device has no voice for the language or no
+ * speech synthesis.
  */
+import { getLang, shown } from '../i18n/lang';
+
 export class Voice {
   enabled = false;
   private voice: SpeechSynthesisVoice | null = null;
@@ -11,7 +13,8 @@ export class Voice {
     if (!this.available) return;
     const pick = () => {
       const voices = speechSynthesis.getVoices();
-      this.voice = voices.find((v) => v.lang === 'sv-SE') ?? voices.find((v) => v.lang.startsWith('sv')) ?? null;
+      const [exact, prefix] = getLang() === 'sv' ? ['sv-SE', 'sv'] : ['en-GB', 'en'];
+      this.voice = voices.find((v) => v.lang === exact) ?? voices.find((v) => v.lang.startsWith(prefix)) ?? null;
     };
     pick();
     speechSynthesis.addEventListener('voiceschanged', pick);
@@ -21,7 +24,7 @@ export class Voice {
     return typeof window !== 'undefined' && 'speechSynthesis' in window;
   }
 
-  /** True when a Swedish voice is installed. */
+  /** True when a voice for the page's language is installed (the name is from when there was only Swedish). */
   get hasSwedish(): boolean {
     return this.voice !== null;
   }
@@ -30,7 +33,8 @@ export class Voice {
   say(text: string): void {
     if (!this.enabled || !this.available || !this.voice) return;
     speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
+    // The log lines are Swedish where they arise: spoken in the page's language.
+    const u = new SpeechSynthesisUtterance(shown(text));
     u.voice = this.voice;
     u.lang = this.voice.lang;
     u.rate = 1.1;

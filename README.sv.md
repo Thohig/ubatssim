@@ -38,7 +38,7 @@ Det finns ett spelläge: **en gemensam värld** där du delar havet med högst t
 | Val | Innehåll |
 |---|---|
 | **Till sjöss** | In i den gemensamma världen med en ny ubåt i ytläge nära de andra, med ett slumpat namn ("U Sälen"). Är världen full (fyra ubåtar) eller svarar inte servern, säger en skärm det och har Försök igen. |
-| **Inställningar** | Ljud (volym, maskiner och larm, hav och vind, uppläsning av order, musik på startsidan och musikvolym), besättningens tips (av, eller visa alla igen), svävande partiklar och ljusstrålar under ytan. Inställningarna sparas i webbläsaren. |
+| **Inställningar** | Ljud (volym, maskiner och larm, hav och vind, uppläsning av order, musik på startsidan och musikvolym), besättningens tips (av, eller visa alla igen), svävande partiklar och ljusstrålar under ytan, och språket: spelet är på svenska när webbläsaren är inställd på svenska och annars på engelska, och här väljer du själv (sidan laddas om). Inställningarna sparas i webbläsaren. |
 | **Hjälp** | Till sjöss, besättningen, kontrollerna, tangenterna och tips. |
 
 På iPhone och iPad kan spelet läggas på hemskärmen via Safaris Dela-meny ("Lägg till på hemskärmen"). Då startar det i helskärm med egen ikon.

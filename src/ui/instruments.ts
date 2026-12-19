@@ -9,17 +9,22 @@ import type { BoatView } from '../control/boatView';
 import { formatSimTime } from '../control/controller';
 import type { CrewDuties } from '../control/crew';
 import type { Telemetry } from '../sim/simulation';
+import { getLang, shown, tr } from '../i18n/lang';
 import { h, type Component } from './dom';
 
 const DEG = 180 / Math.PI;
 const KN = 3600 / 1852;
 
-const f = (v: number, d = 0) => v.toFixed(d).replace('.', ',').replace('-0,0', '0,0');
+/** A number with a decimal comma, or a decimal point in English. */
+const f = (v: number, d = 0) => {
+  const s = v.toFixed(d).replace('.', ',').replace('-0,0', '0,0');
+  return getLang() === 'sv' ? s : s.replace(',', '.');
+};
 const signed = (v: number, d = 1) => (v > 0 ? '+' : '') + f(v, d);
 const deg3 = (rad: number) => String(Math.round(((rad * DEG) % 360 + 360) % 360) % 360).padStart(3, '0');
 
 /** Knots as "4,0", or "BACK 4,0" astern (below −0.05 knots). */
-const knots = (kn: number) => (kn < -0.05 ? `BACK ${f(-kn, 1)}` : f(Math.max(0, kn), 1));
+const knots = (kn: number) => (kn < -0.05 ? `${tr`BACK`} ${f(-kn, 1)}` : f(Math.max(0, kn), 1));
 
 /** Net buoyancy within this is shown as "Neutral" [kg]. */
 const TRIM_NEUTRAL_KG = 100;
@@ -108,19 +113,19 @@ const INSTRUMENTS: Record<string, (c: BoatView) => Instrument> = {
   time: () => {
     const v = h('span');
     return {
-      el: h('div', { class: 'inst-row' }, h('span', { class: 'inst-label' }, 'Tid'), v),
+      el: h('div', { class: 'inst-row' }, h('span', { class: 'inst-label' }, tr`Tid`), v),
       update(t) {
         v.textContent = formatSimTime(t.t);
       },
     };
   },
   depth: (c) =>
-    row('Djup (m)', (t) => f(t.depth, 1), c, {
+    row(tr`Djup (m)`, (t) => f(t.depth, 1), c, {
       big: true,
-      setpoint: (k) => (k.ap.depth ? (k.surfaceHold ? '→ yta' : `→ ${f(k.setpoints.depth)}${k.hovering ? ' svävar' : ''}`) : ''),
+      setpoint: (k) => (k.ap.depth ? (k.surfaceHold ? tr`→ yta` : `→ ${f(k.setpoints.depth)}${k.hovering ? tr` svävar` : ''}`) : ''),
     }),
   speed: (c) =>
-    row('Fart (knop)', (t) => knots(t.u * KN), c, {
+    row(tr`Fart (knop)`, (t) => knots(t.u * KN), c, {
       big: true,
       setpoint: (k) => {
         if (!k.ap.speed) return '';
@@ -129,76 +134,77 @@ const INSTRUMENTS: Record<string, (c: BoatView) => Instrument> = {
       },
     }),
   heading: (c) =>
-    row('Kurs (°)', (t) => deg3(t.heading), c, {
+    row(tr`Kurs (°)`, (t) => deg3(t.heading), c, {
       big: true,
       setpoint: (k) => (k.ap.heading ? `→ ${String(Math.round(k.setpoints.heading) % 360).padStart(3, '0')}` : ''),
     }),
   keel: (c) =>
-    row('Under köl (m)', (t) => (t.grounded ? 'GRUND!' : f(Math.max(0, t.depthUnderKeel), 1)), c, {
+    row(tr`Under köl (m)`, (t) => (t.grounded ? tr`GRUND!` : f(Math.max(0, t.depthUnderKeel), 1)), c, {
       big: true,
       classes: (t) => ({ alarm: t.grounded || t.depthUnderKeel < 5 }),
     }),
   trim: (c) =>
-    row('Trim', (t) => ({ surface: 'Ytläge', heavy: 'Tung', light: 'Lätt', neutral: 'Neutral' })[trimState(t)], c, {
+    row(tr`Trim`, (t) => ({ surface: tr`Ytläge`, heavy: tr`Tung`, light: tr`Lätt`, neutral: tr`Neutral` })[trimState(t)], c, {
       classes: (t) => ({ 'trim-heavy': trimState(t) === 'heavy', 'trim-light': trimState(t) === 'light' }),
     }),
-  pitch: (c) => row('Stampvinkel (°)', (t) => signed(t.pitch * DEG), c),
-  rudder: (c) => surface('Roder', ['SB', 'BB'], c, (t) => t.rudder, (t) => t.rudderCmd, c.sim.cfg.actuators.rudderMax),
-  planes: (c) => surface('Djuproder', ['NED', 'UPP'], c, (t) => t.sternPlanes, (t) => t.sternPlanesCmd, c.sim.cfg.actuators.planesMax),
-  depthRate: (c) => row('Djupändring (m/min)', (t) => signed(t.depthRate * 60, 1), c),
-  sog: (c) => row('Över grund (knop, °)', (t) => `${f(t.speedOverGround * KN, 1)} ${deg3(t.courseOverGround)}`, c),
+  pitch: (c) => row(tr`Stampvinkel (°)`, (t) => signed(t.pitch * DEG), c),
+  rudder: (c) => surface(tr`Roder`, [tr`SB`, tr`BB`], c, (t) => t.rudder, (t) => t.rudderCmd, c.sim.cfg.actuators.rudderMax),
+  planes: (c) => surface(tr`Djuproder`, [tr`NED`, tr`UPP`], c, (t) => t.sternPlanes, (t) => t.sternPlanesCmd, c.sim.cfg.actuators.planesMax),
+  depthRate: (c) => row(tr`Djupändring (m/min)`, (t) => signed(t.depthRate * 60, 1), c),
+  sog: (c) => row(tr`Över grund (knop, °)`, (t) => `${f(t.speedOverGround * KN, 1)} ${deg3(t.courseOverGround)}`, c),
   current: (c) =>
-    row('Ström (knop, mot °)', (t) => {
+    row(tr`Ström (knop, mot °)`, (t) => {
       const cs = Math.hypot(t.current[0], t.current[1]);
       return cs < 0.01 ? '–' : `${f(cs * KN, 1)} ${deg3(Math.atan2(t.current[1], t.current[0]))}`;
     }, c),
-  roll: (c) => row('Krängning (°)', (t) => signed(t.roll * DEG), c),
-  rpm: (c) => row('Varv (rpm)', (t) => `${f(t.rps * 60)} (${f(t.rpsCmd * 60)})`, c),
-  power: (c) => row('Axeleffekt (kW)', (t) => f(t.shaftPower / 1000), c),
+  roll: (c) => row(tr`Krängning (°)`, (t) => signed(t.roll * DEG), c),
+  rpm: (c) => row(tr`Varv (rpm)`, (t) => `${f(t.rps * 60)} (${f(t.rpsCmd * 60)})`, c),
+  power: (c) => row(tr`Axeleffekt (kW)`, (t) => f(t.shaftPower / 1000), c),
   tanks: (c) => {
     const items = c.sim.tankDefs.map((d, i) =>
       level(
-        d.name,
+        shown(d.name),
         (t) => {
           const tk = t.tanks[i]!;
           return tk.volume >= 50 ? `${f(tk.fill * 100)} %` : `${f(tk.water * 1000)} l`;
         },
         (t) => t.tanks[i]!.fill,
-        (t) => (t.tanks[i]!.blowOpen ? 'BLÅS' : t.tanks[i]!.ventOpen ? 'VENT' : ''),
+        (t) => (t.tanks[i]!.blowOpen ? tr`BLÅS` : t.tanks[i]!.ventOpen ? tr`VENT` : ''),
       ),
     );
     return {
-      el: h('div', null, h('div', { class: 'inst-label' }, 'Tankar'), ...items.map((x) => x.el)),
+      el: h('div', null, h('div', { class: 'inst-label' }, tr`Tankar`), ...items.map((x) => x.el)),
       update(t) {
         for (const x of items) x.update(t);
       },
     };
   },
-  air: (c) => level('HP-luft (bar)', (t) => f(t.airPressure / 1e5), (t) => t.airPressure / c.sim.cfg.air.bottlePressure),
+  air: (c) => level(tr`HP-luft (bar)`, (t) => f(t.airPressure / 1e5), (t) => t.airPressure / c.sim.cfg.air.bottlePressure),
   battery: (c) =>
-    row('Batteri (%)', (t) => f(t.battery * 100), c, {
+    row(tr`Batteri (%)`, (t) => f(t.battery * 100), c, {
       setpoint: () => {
         const t = c.sim.telemetry();
-        return t.batteryPower < -1000 ? '↑ laddas' : '';
+        return t.batteryPower < -1000 ? tr`↑ laddas` : '';
       },
       classes: (t) => ({ alarm: t.battery < 0.1, 'trim-heavy': t.battery >= 0.1 && t.battery < 0.3 }),
     }),
-  load: (c) => row('Elförbrukning (kW)', (t) => f(t.electricalLoad / 1000), c),
+  load: (c) => row(tr`Elförbrukning (kW)`, (t) => f(t.electricalLoad / 1000), c),
   radar: (c) =>
-    row('Radar', (t) => {
-      const mast = t.radar > 0.99 ? 'uppe' : t.radar < 0.01 ? 'nere' : `${f(t.radar * 100)} %`;
-      return c.radar.active ? `sänder, ${c.radar.echoes.length} ekon` : mast;
+    row(tr`Radar`, (t) => {
+      // Not from the catalogue: a lone "uppe" stands for something else in the crew's lines.
+      const mast = t.radar > 0.99 ? (getLang() === 'sv' ? 'uppe' : 'up') : t.radar < 0.01 ? tr`nere` : `${f(t.radar * 100)} %`;
+      return c.radar.active ? tr`sänder, ${c.radar.echoes.length} ekon` : mast;
     }, c),
   diesel: (c) =>
-    row('Diesel', (t) => (t.dieselRunning ? `går, ${f(t.generatorPower / 1000)} kW` : t.dieselOrdered ? 'väntar på luft' : 'stopp'), c),
-  snorkel: (c) => row('Snorkel', (t) => (t.snorkel > 0.99 ? (t.inductionAir ? 'uppe, luft' : 'uppe, stängd') : t.snorkel < 0.01 ? 'nere' : `${f(t.snorkel * 100)} %`), c),
+    row(tr`Diesel`, (t) => (t.dieselRunning ? tr`går, ${f(t.generatorPower / 1000)} kW` : t.dieselOrdered ? tr`väntar på luft` : tr`stopp`), c),
+  snorkel: (c) => row(tr`Snorkel`, (t) => (t.snorkel > 0.99 ? (t.inductionAir ? tr`uppe, luft` : tr`uppe, stängd`) : t.snorkel < 0.01 ? tr`nere` : `${f(t.snorkel * 100)} %`), c),
   flood: (c) =>
-    row('Vatten inne (m³)', (t) => {
+    row(tr`Vatten inne (m³)`, (t) => {
       const water = t.compartments.reduce((s, x) => s + x.water, 0);
       const inflow = t.compartments.reduce((s, x) => s + x.inflow, 0);
       return `${f(water, 1)}${inflow > 0 ? ` +${f(inflow * 1000)} l/s` : ''}`;
     }, c, { classes: (t) => ({ alarm: t.compartments.some((x) => x.holeArea > 0 || x.water > 0.5) }) }),
-  net: (c) => row('Flytkraftsöverskott (kg)', (t) => signed(t.netBuoyancy / 9.80665, 0), c),
+  net: (c) => row(tr`Flytkraftsöverskott (kg)`, (t) => signed(t.netBuoyancy / 9.80665, 0), c),
 };
 
 /** Every instrument under "Mer", in order (those in the main panel are left out there). */
@@ -243,7 +249,7 @@ export function createInstruments(el: HTMLElement, ctrl: BoatView, flooded = fal
   const more = layout.more.map(make);
   // The rest is folded under "Mer ▾" (the state survives a rebuild: it is a class on `el`).
   // Phones show the panel only when the status bar is tapped (statusBar.ts), and then all of it.
-  const label = () => (el.classList.contains('expanded') ? 'Mindre ▴' : 'Mer ▾');
+  const label = () => (el.classList.contains('expanded') ? tr`Mindre ▴` : tr`Mer ▾`);
   const toggle = h('button', { type: 'button', class: 'inst-toggle', 'aria-expanded': String(el.classList.contains('expanded')) }, label());
   toggle.addEventListener('click', () => {
     const expanded = el.classList.toggle('expanded');

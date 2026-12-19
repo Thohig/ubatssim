@@ -5,14 +5,15 @@
  * Called by the controller once per step, after the simulation step.
  */
 import type { Controller } from './controller';
+import { T } from '../i18n/mark';
 
 /** The log line when the hull collapses (free play ends on it). */
-export const HULL_COLLAPSED = 'Skrovet kollapsade!';
+export const HULL_COLLAPSED = T`Skrovet kollapsade!`;
 /**
  * More water inside than the main ballast can lift, blown dry: the boat cannot come up again. Said once; the
  * game ends on it as on a collapse. A boat sunk in shallow water used to lie on the bottom with no end.
  */
-export const BOAT_LOST = 'Ubåten är förlorad: mer vatten inne än huvudballasten kan bära upp.';
+export const BOAT_LOST = T`Ubåten är förlorad: mer vatten inne än huvudballasten kan bära upp.`;
 
 const KNOT = 1852 / 3600;
 /** A raised mast faster than this [knots] (periscope view shakes from 6) or deeper than this [m] is told. */
@@ -32,7 +33,7 @@ const FLOOD_WARNING = 15;
 /** Air warning below this bottle pressure [Pa], re-armed above `AIR_REARM`. */
 const AIR_LOW = 100e5;
 const AIR_REARM = 150e5;
-const LEAK_CAUSE = { grounding: 'grundstötning', collision: 'kollision', depth: 'under krossdjupet' } as const;
+const LEAK_CAUSE = { grounding: T`grundstötning`, collision: T`kollision`, depth: T`under krossdjupet` } as const;
 
 export class PlantWatch {
   /** The crew shut the watertight doors at a leak (and opens them again once all is dry). */
@@ -64,25 +65,25 @@ export class PlantWatch {
     const el = sim.systems.electrics;
     if (this.dieselNeedsAir) {
       this.dieselNeedsAir = false;
-      if (!el.dieselRunning) c.addLog('Dieslarna startar när snorkeln är uppe eller ubåten ligger i ytläge.', 'info');
+      if (!el.dieselRunning) c.addLog(T`Dieslarna startar när snorkeln är uppe eller ubåten ligger i ytläge.`, 'info');
     }
     if (el.dieselRunning !== this.dieselWasRunning) {
-      if (el.dieselRunning) c.addLog('Dieslarna går. Batteriet laddas.', 'info');
+      if (el.dieselRunning) c.addLog(T`Dieslarna går. Batteriet laddas.`, 'info');
       // The snorkel lowered on purpose with the diesels running (surfaced: the induction is the open hatch) is no fault.
       else if (sim.commands.diesel && el.starved > 0 && !sim.commands.snorkelUp && sim.actuators.snorkel < 1 && !el.airAtInduction()) {
-        c.addLog('Dieslarna stoppade: snorkeln är nere.', 'info');
-      } else if (sim.commands.diesel && el.starved > 0) c.addLog('Dieslarna har stannat: luftintaget är under vatten.', 'error');
-      else if (sim.commands.diesel) c.addLog('Dieslarna har stannat: maskinrummet tar in vatten.', 'error');
-      else if (el.soc >= CHARGE_STOP) c.addLog('Batteriet är laddat. Dieslarna stoppade.', 'info');
-      else c.addLog('Dieslarna stoppade.', 'info');
+        c.addLog(T`Dieslarna stoppade: snorkeln är nere.`, 'info');
+      } else if (sim.commands.diesel && el.starved > 0) c.addLog(T`Dieslarna har stannat: luftintaget är under vatten.`, 'error');
+      else if (sim.commands.diesel) c.addLog(T`Dieslarna har stannat: maskinrummet tar in vatten.`, 'error');
+      else if (el.soc >= CHARGE_STOP) c.addLog(T`Batteriet är laddat. Dieslarna stoppade.`, 'info');
+      else c.addLog(T`Dieslarna stoppade.`, 'info');
       this.dieselWasRunning = el.dieselRunning;
     }
     for (const level of BATTERY_WARNINGS) {
       if (el.soc < level && !this.batteryWarned.has(level)) {
         this.batteryWarned.add(level);
         const pct = Math.round(level * 100);
-        if (level === 0.005) c.addLog('Batteriet är tomt. Motorn får bara det dieslarna ger.', 'error');
-        else c.addLog(`Batteriet är under ${pct} %. Snorkla eller gå till ytläge och ladda.`, level <= 0.1 ? 'error' : 'info');
+        if (level === 0.005) c.addLog(T`Batteriet är tomt. Motorn får bara det dieslarna ger.`, 'error');
+        else c.addLog(T`Batteriet är under ${pct} %. Snorkla eller gå till ytläge och ladda.`, level <= 0.1 ? 'error' : 'info');
       } else if (el.soc > level + 0.05) this.batteryWarned.delete(level);
     }
 
@@ -93,31 +94,31 @@ export class PlantWatch {
     for (const ev of fl.drainEvents()) {
       const name = fl.compartments.find((x) => x.id === ev.compartment)?.name.toLowerCase() ?? ev.compartment;
       if (ev.kind === 'leak') {
-        c.addLog(`Läckage i ${name}${ev.cause ? ` (${LEAK_CAUSE[ev.cause]})` : ''}! Länspumpen går. Gå grundare, så tätar besättningen fortare än vattnet kommer in.`, 'error');
+        c.addLog(T`Läckage i ${name}${ev.cause ? T` (${LEAK_CAUSE[ev.cause]})` : ''}! Länspumpen går. Gå grundare, så tätar besättningen fortare än vattnet kommer in.`, 'error');
         // Damage control: the watertight doors are shut, so that the water stays where it came in.
         if (!sim.commands.doorsShut) {
           sim.commands.doorsShut = true;
           this.doorsByCrew = true;
-          c.addLog('Vattentäta dörrar stängs.', 'info');
+          c.addLog(T`Vattentäta dörrar stängs.`, 'info');
         }
       }
-      else if (ev.kind === 'sealed') c.addLog(`Läckan i ${name} är tätad.`, 'info');
-      else if (ev.kind === 'pumpedOut') c.addLog(`${name[0]!.toUpperCase()}${name.slice(1)} är länsat.`, 'info');
+      else if (ev.kind === 'sealed') c.addLog(T`Läckan i ${name} är tätad.`, 'info');
+      else if (ev.kind === 'pumpedOut') c.addLog(T`${name[0]!.toUpperCase()}${name.slice(1)} är länsat.`, 'info');
       else c.addLog(HULL_COLLAPSED, 'error');
     }
     // All dry and sealed again: the crew opens the doors it shut.
     if (this.doorsByCrew && sim.commands.doorsShut && fl.water === 0 && fl.compartments.every((x) => x.holeArea === 0)) {
       this.doorsByCrew = false;
       sim.commands.doorsShut = false;
-      c.addLog('Alla avdelningar är länsade. Dörrarna öppnas.', 'info');
+      c.addLog(T`Alla avdelningar är länsade. Dörrarna öppnas.`, 'info');
     }
     const water = fl.water;
     if (water > FLOOD_WARNING && !this.floodWarned) {
       this.floodWarned = true;
-      c.addLog(`Ubåten har tagit in ${Math.round(water)} ton vatten. Blås huvudballasten och gå upp.`, 'error');
+      c.addLog(T`Ubåten har tagit in ${Math.round(water)} ton vatten. Blås huvudballasten och gå upp.`, 'error');
       // The safety net blows for the surface (as a crew would), unless the tanks already blow.
       if (c.options.crew.safetyNet && !sim.tanks.some((t) => t.blowOpen)) {
-        c.addLog('Assistent: nödblåsning! Ubåten tar in vatten.', 'error', 'assist');
+        c.addLog(T`Assistent: nödblåsning! Ubåten tar in vatten.`, 'error', 'assist');
         c.submit({ kind: 'surface' }, 'assist');
         if (c.ap.speed && c.setpoints.speed < 8) c.submit({ kind: 'setSpeed', knots: 8 }, 'assist');
       }
@@ -141,16 +142,16 @@ export class PlantWatch {
     const c = this.c;
     const sim = c.sim;
     const a = sim.actuators;
-    const up = [a.periscope > 0.99 ? 'periskopet' : null, a.snorkel > 0.99 ? 'snorkeln' : null, a.radar > 0.99 ? 'radarmasten' : null].filter((x) => x !== null);
+    const up = [a.periscope > 0.99 ? T`periskopet` : null, a.snorkel > 0.99 ? T`snorkeln` : null, a.radar > 0.99 ? T`radarmasten` : null].filter((x) => x !== null);
     const k = sim.kinematics();
     const knots = k.u / KNOT;
     if (up.length > 0 && knots > MAST_FAST && !this.mastFastWarned) {
       this.mastFastWarned = true;
-      c.addLog(`${capital(listText(up))} är uppe i ${Math.round(knots)} knop: ${up.length > 1 ? 'de' : 'den'} vibrerar, syns långt och kan skadas. Sakta in under ${MAST_FAST} knop eller sänk.`, 'error');
+      c.addLog(T`${capital(listText(up))} är uppe i ${Math.round(knots)} knop: ${up.length > 1 ? T`de` : T`den`} vibrerar, syns långt och kan skadas. Sakta in under ${MAST_FAST} knop eller sänk.`, 'error');
     } else if (this.mastFastWarned && (up.length === 0 || knots < MAST_FAST - 2)) this.mastFastWarned = false;
     if (up.length > 0 && k.depth > MAST_DEEP && !this.mastDeepWarned) {
       this.mastDeepWarned = true;
-      c.addLog(`${capital(listText(up))} är uppe på ${Math.round(k.depth)} m och når inte över ytan. Sänk ${up.length > 1 ? 'dem' : 'den'} på djupet.`, 'info');
+      c.addLog(T`${capital(listText(up))} är uppe på ${Math.round(k.depth)} m och når inte över ytan. Sänk ${up.length > 1 ? T`dem` : T`den`} på djupet.`, 'info');
     } else if (this.mastDeepWarned && (up.length === 0 || k.depth < MAST_DEEP - 10)) this.mastDeepWarned = false;
   }
 
@@ -161,12 +162,12 @@ export class PlantWatch {
     const p = sim.air.bottlePV / sim.cfg.air.bottleVolume;
     if (!this.airWarned && p < AIR_LOW) {
       this.airWarned = true;
-      c.addLog(`Tryckluften är nere i ${Math.round(p / 1e5)} bar. Kompressorerna fyller på i ytläge eller med snorkeln uppe.`, 'error');
+      c.addLog(T`Tryckluften är nere i ${Math.round(p / 1e5)} bar. Kompressorerna fyller på i ytläge eller med snorkeln uppe.`, 'error');
     } else if (this.airWarned && p > AIR_REARM) this.airWarned = false;
     const running = sim.systems.compressor.running;
     if (running && !this.compressorWas) this.compressorSince = sim.t;
     if (!running && this.compressorWas && p >= sim.cfg.air.bottlePressure && sim.t - this.compressorSince > 60) {
-      c.addLog(`Luftflaskorna är fulla (${Math.round(p / 1e5)} bar).`, 'info');
+      c.addLog(T`Luftflaskorna är fulla (${Math.round(p / 1e5)} bar).`, 'info');
     }
     this.compressorWas = running;
   }

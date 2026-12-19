@@ -8,6 +8,7 @@
  */
 import { AudioDirector } from '../audio/director';
 import { AREA_INFO } from '../control/areas';
+import { shown, tr } from '../i18n/lang';
 import type { RemoteSession } from '../net/mirror';
 import type { Slot } from '../net/protocol';
 import { underwaterSight } from '../render/environment';
@@ -68,13 +69,13 @@ export function startScreen(): void {
   for (const id of ['hud', 'menu', 'view-overlay', 'app']) document.getElementById(id)?.setAttribute('hidden', '');
   const settings = loadSettings();
 
-  const status = h('span', { class: 'sc-status' }, 'Ansluter …');
-  const full = h('button', { type: 'button', class: 'sc-btn' }, 'Helskärm');
+  const status = h('span', { class: 'sc-status' }, tr`Ansluter …`);
+  const full = h('button', { type: 'button', class: 'sc-btn' }, tr`Helskärm`);
   full.addEventListener('click', () => {
     if (document.fullscreenElement) void document.exitFullscreen();
     else void document.documentElement.requestFullscreen?.();
   });
-  const back = h('a', { class: 'sc-btn', href: startUrl(location) }, '← Startsidan');
+  const back = h('a', { class: 'sc-btn', href: startUrl(location) }, tr`← Startsidan`);
   const top = h('div', { class: 'sc-top' }, back, full, status);
   const root = h('div', { id: 'screen' });
   document.body.append(root);
@@ -117,25 +118,25 @@ export function startScreen(): void {
     if (half.session) return;
     // Each free half shows its own code: the phone that scans it gets that half.
     const code = screen.codes[half.slot];
-    const player = `Spelare ${half.slot + 1}`;
+    const player = tr`Spelare ${half.slot + 1}`;
     if (failed !== null) {
-      const again = h('button', { type: 'button', class: 'sc-btn' }, 'Försök igen');
+      const again = h('button', { type: 'button', class: 'sc-btn' }, tr`Försök igen`);
       again.addEventListener('click', () => location.reload());
-      half.wait.replaceChildren(h('h2', null, 'Ingen förbindelse'), h('p', null, failed), again);
-    } else if (place.name) half.wait.replaceChildren(h('h2', null, place.name), h('p', null, 'Ubåten är inte till sjöss just nu. Den visas här när spelaren går till sjöss igen.'));
+      half.wait.replaceChildren(h('h2', null, tr`Ingen förbindelse`), h('p', null, shown(failed)), again);
+    } else if (place.name) half.wait.replaceChildren(h('h2', null, place.name), h('p', null, tr`Ubåten är inte till sjöss just nu. Den visas här när spelaren går till sjöss igen.`));
     else if (code) {
       const url = phoneUrl(code, location);
-      const qr = h('div', { class: 'sc-qr', 'aria-label': `QR-kod till ${url}` });
+      const qr = h('div', { class: 'sc-qr', 'aria-label': `${tr`QR-kod till`} ${url}` });
       qr.append(qrSvg(url));
       half.wait.replaceChildren(
-        h('h2', null, `${player}: skanna med telefonen`),
+        h('h2', null, `${player}${tr`: skanna med telefonen`}`),
         qr,
         h('p', { class: 'sc-code' }, code),
         h('p', { class: 'sc-url' }, url),
-        h('p', null, 'Gå till sjöss på telefonen: den blir ditt kontrollbord, och bilden visas här.'),
+        h('p', null, tr`Gå till sjöss på telefonen: den blir ditt kontrollbord, och bilden visas här.`),
       );
-    } else if (!screen.answered) half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Ansluter …'));
-    else half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, 'Väntar.'));
+    } else if (!screen.answered) half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, tr`Ansluter …`));
+    else half.wait.replaceChildren(h('h2', null, `${player}`), h('p', null, tr`Väntar.`));
   };
 
   /** Shows a place's boat in its half (null: none). */
@@ -171,7 +172,7 @@ export function startScreen(): void {
 
   const screen: RemoteScreen = new RemoteScreen(SERVER, {
     code(codes) {
-      status.textContent = codes.some((c) => c) ? '' : 'Två ubåtar';
+      status.textContent = codes.some((c) => c) ? '' : tr`Två ubåtar`;
       halves.forEach(showWait);
     },
     place(slot) {
@@ -182,11 +183,11 @@ export function startScreen(): void {
     view() {},
     failed(text) {
       failed = text;
-      status.textContent = 'Ingen förbindelse';
+      status.textContent = tr`Ingen förbindelse`;
       halves.forEach((x) => attach(x, null));
     },
     reconnecting(on) {
-      status.textContent = on ? 'Förbindelsen bröts. Ansluter igen …' : 'Förbindelsen är tillbaka. Skanna den nya koden.';
+      status.textContent = on ? tr`Förbindelsen bröts. Ansluter igen …` : tr`Förbindelsen är tillbaka. Skanna den nya koden.`;
     },
   });
   halves.forEach(showWait);
@@ -349,9 +350,9 @@ export function startScreen(): void {
     const name = screen.places[half.slot].name ?? '';
     half.hudName.textContent = hudLine(name, s);
     half.label.textContent = name;
-    half.hudPlan.textContent = s.ctrl.conn.plan().text;
+    half.hudPlan.textContent = shown(s.ctrl.conn.plan().text);
     const lines = s.ctrl.log.filter((e) => e.t > s.sim.t - LOG_LIFE).slice(-2);
-    half.hudLog.replaceChildren(...lines.map((e) => h('div', { class: `sc-line ${e.kind}` }, e.text)));
+    half.hudLog.replaceChildren(...lines.map((e) => h('div', { class: `sc-line ${e.kind}` }, shown(e.text))));
     if (s.conditions !== half.shownConditions) {
       half.shownConditions = s.conditions;
       const info = AREA_INFO[s.sim.areaId];

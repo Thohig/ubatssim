@@ -4,6 +4,7 @@
  * server). No DOM beyond the WebSocket, which the tests replace.
  */
 import type { Environment } from '../control/sharedWorld';
+import { T } from '../i18n/mark';
 import { PROTOCOL_VERSION, type ClientMessage, type ServerMessage, type Slot, type ViewInfo, type WorldInfo } from '../net/protocol';
 import { RemoteSession } from '../net/mirror';
 
@@ -43,7 +44,7 @@ export interface WebSocketLike {
   onerror: (() => void) | null;
 }
 
-export const NO_SERVER = 'Servern svarar inte. Försök igen om en stund.';
+export const NO_SERVER: string = T`Servern svarar inte. Försök igen om en stund.`;
 /** How long the page tries to come back after a dropped connection [ms] (the server keeps the boat a minute). */
 const RECONNECT_FOR = 55_000;
 const RECONNECT_EVERY = 2_000;
