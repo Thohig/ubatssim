@@ -5,9 +5,10 @@
  */
 import { CONTROL_A } from './controlA';
 import { CONTROL_B } from './controlB';
+import { COURSES } from './courses';
 import { OTHER } from './other';
 import { UI } from './ui';
 
-export const PARTS = { CONTROL_A, CONTROL_B, OTHER, UI } as const;
+export const PARTS = { CONTROL_A, CONTROL_B, COURSES, OTHER, UI } as const;
 
-export const EN: Readonly<Record<string, string>> = { ...CONTROL_A, ...CONTROL_B, ...OTHER, ...UI };
+export const EN: Readonly<Record<string, string>> = { ...CONTROL_A, ...CONTROL_B, ...COURSES, ...OTHER, ...UI };

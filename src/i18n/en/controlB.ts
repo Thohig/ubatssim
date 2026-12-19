@@ -143,8 +143,10 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Västerhavet': 'The West Coast',
   'Öppet hav och Bohusläns skärgård. Språngskikt på 40–70 m.': 'Open sea and the Bohuslän archipelago. Thermocline at 40–70 m.',
   'Ytläge': 'Surfaced',
-  'Stilla vid ytan på öppet hav, skärgården 2 km österut.': 'Stopped on the surface in open sea, the archipelago 2 km to the east.',
-  'Ubåten ligger i ytläge.': 'The boat is on the surface.',
+  'Stilla vid ytan, 1,5 km väster om sundet i skärgården.':
+    'Stopped on the surface, 1.5 km west of the sound in the archipelago.',
+  'Ubåten ligger i ytläge, med sundet 1,5 km österut.':
+    'The boat is on the surface, with the sound 1.5 km to the east.',
   'Skärgården': 'The Archipelago',
   'I ytläge i ett smalt sund mellan kobbar och skär.': 'Surfaced in a narrow sound between rocks and skerries.',
   'Ubåten ligger i ytläge i ett sund i skärgården. Sundet slingrar sig mot nordost. Håll koll på "Under köl".': 'The boat is on the surface in a sound in the archipelago. The sound winds to the north-east. Keep an eye on "Under keel".',
@@ -162,8 +164,10 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'segelbåten Linnéa': 'the sailing boat Linnéa',
   'Östersjön': 'The Baltic',
   'Bräckt vatten och en låg skärgård. Saltsprångskikt på 60–80 m.': 'Brackish water and a low archipelago. Halocline at 60–80 m.',
-  'Stilla vid ytan, 110 m djup, skärgården 3 km österut.': 'Stopped on the surface, 110 m of water, the archipelago 3 km to the east.',
-  'Ubåten ligger i ytläge i Östersjön.': 'The boat is on the surface in the Baltic.',
+  'Stilla vid ytan över djuprännan, 125 m djup, skärgården 5 km österut.':
+    'Stopped on the surface over the deep trough, 125 m of water, the archipelago 5 km to the east.',
+  'Ubåten ligger i ytläge i Östersjön, över djuprännan.':
+    'The boat is on the surface in the Baltic, over the deep trough.',
   '13 m, 4 knop, neutralt trimmad.': '13 m, 4 knots, trimmed neutral.',
   'Ubåten går på periskopdjup i Östersjön.': 'The boat is at periscope depth in the Baltic.',
   'Över saltsprångskiktet': 'Above the halocline',
@@ -177,8 +181,10 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Fjorden': 'The Fjord',
   'Djup fjord mellan höga berg, med en grund tröskel vid mynningen och sötvatten i ytan.': 'A deep fjord between high mountains, with a shallow sill at the mouth and fresh water at the surface.',
   'Utanför fjorden': 'Outside the fjord',
-  'I ytläge till havs, 2 km söder om mynningen.': 'Surfaced at sea, 2 km south of the mouth.',
-  'Ubåten ligger i ytläge utanför fjorden. Mynningen ligger 2 km norrut.': 'The boat is on the surface outside the fjord. The mouth is 2 km to the north.',
+  'I ytläge till havs, 1,7 km söder om tröskeln i mynningen.':
+    'On the surface at sea, 1.7 km south of the sill in the mouth.',
+  'Ubåten ligger i ytläge utanför fjorden. Tröskeln i mynningen ligger 1,7 km norrut.':
+    'The boat is on the surface outside the fjord. The sill in the mouth is 1.7 km to the north.',
   'Inne i fjorden': 'Inside the fjord',
   'I ytläge över fjordens djupbassäng, 380 m djup.': 'Surfaced over the fjord\'s deep basin, 380 m of water.',
   'Ubåten ligger i ytläge inne i fjorden.': 'The boat is on the surface inside the fjord.',
@@ -202,8 +208,10 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Eggakanten': 'The Shelf Edge',
   'Kontinentalsockeln utanför Norge: sockeln, branten ned mot djuphavet, en undervattenskanjon och undervattensberg.': 'The continental shelf off Norway: the shelf, the slope down to the deep ocean, a submarine canyon and seamounts.',
   'På sockeln': 'On the shelf',
-  'I ytläge på sockeln, 150 m djup. Kanjonen 1,5 km norrut, branten 3 km västerut.': 'Surfaced on the shelf, 150 m of water. The canyon 1.5 km to the north, the slope 3 km to the west.',
-  'Ubåten ligger i ytläge på sockeln. Kanjonen går öst–väst 1,5 km norrut, och 3 km västerut stupar botten ned mot djuphavet.': 'The boat is on the surface on the shelf. The canyon runs east–west 1.5 km to the north, and 3 km to the west the bottom drops away to the deep ocean.',
+  'I ytläge på sockeln, 150 m djup. Kanjonens mynning 2 km åt nordost, branten strax västerut.':
+    'On the surface on the shelf, 150 m of water. The canyon’s mouth 2 km to the north-east, the slope just to the west.',
+  'Ubåten ligger i ytläge på sockeln. Kanjonens mynning ligger 2 km åt nordost, och strax västerut stupar botten ned mot djuphavet.':
+    'The boat is on the surface on the shelf. The canyon’s mouth is 2 km to the north-east, and just to the west the bottom drops towards the deep sea.',
   'I kanjonen': 'In the canyon',
   '200 m, 4 knop, i kanjonen under sockelns nivå. Väggarna reser sig till 150 m.': '200 m, 4 knots, in the canyon below the level of the shelf. The walls rise to 150 m.',
   'Ubåten går på 200 m i kanjonen. Sockeln ligger på 150 m på båda sidor: följ kanjonen och håll koll på "Under köl".': 'The boat is at 200 m in the canyon. The shelf lies at 150 m on both sides: follow the canyon and keep an eye on "Under keel".',

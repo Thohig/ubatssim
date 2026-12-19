@@ -3,14 +3,18 @@
  * their own boat from a phone. The screen shows both boats side by side, each half with its own scene, a line with
  * the name, depth, course and speed, the plan line and the newest log lines, and the view the player chose on the
  * phone. When both have the external view and are close enough to be seen from one camera, the halves glide into
- * one picture (`shareCamera`). The sea's sound of each boat comes from its side. The screen sends no orders: it
+ * one picture (`shareCamera`), whose camera the players steer together from the phones. While split, an arrow in
+ * each half points to the other boat, and with both in the external view the line between the halves leans across
+ * the direction to it (the two views overlap in the middle, and each is cut along the line). The sea's sound of
+ * each boat comes from its side. The screen sends no orders: it
  * shows what the server sends the players themselves, and nothing more.
  */
 import { AudioDirector } from '../audio/director';
 import { AREA_INFO } from '../control/areas';
+import { courseBuoys } from '../control/courses';
 import { shown, tr } from '../i18n/lang';
 import type { RemoteSession } from '../net/mirror';
-import type { Slot } from '../net/protocol';
+import type { Slot, ViewInfo } from '../net/protocol';
 import { underwaterSight } from '../render/environment';
 import { createScene, type CameraView, type SceneView } from '../render/scene';
 import { SUBMARINE } from '../sim/config/submarine';
@@ -26,8 +30,8 @@ import { ControlRoomFeed } from './controlRoomFeed';
 import { serverUrl } from './remoteGame';
 import { RemoteScreen } from './remoteScreen';
 import { phoneUrl, startUrl } from './screenLinks';
-import { shareCamera, type ShareState } from './shareCamera';
-import { audioInput, cutawaySample, effectsInput, followView, hudLine, overlayState, type CutawaySample } from './wiring';
+import { ease, edgePoint, glideCamera, MAX_TILT, orbitPose, screenDirection, shareCamera, trackSteer, type Orbit, type Pose, type ShareState, type SteerTrack } from './shareCamera';
+import { audioInput, cutawaySample, effectsInput, followView, hudLine, orbitHome, overlayState, type CutawaySample } from './wiring';
 
 const SERVER = serverUrl(location.search, import.meta.env.VITE_UBATSSIM_SERVER as string | undefined);
 /** The external view's field of view [deg] (scene.ts). */
@@ -36,6 +40,8 @@ const FOV = 55;
 const LOG_LIFE = 8;
 /** Each half's sound, left and right. */
 const PAN = 0.7;
+/** The arrow to the other boat stands this far inside its half's edge [px]. */
+const POINTER_PAD = 84;
 
 interface Half {
   readonly slot: Slot;
@@ -48,6 +54,15 @@ interface Half {
   readonly hudPlan: HTMLElement;
   readonly hudLog: HTMLElement;
   readonly label: HTMLElement;
+  /** The arrow to the other boat while the screen is split, with the distance. */
+  readonly pointer: HTMLElement;
+  readonly pointerArrow: HTMLElement;
+  readonly pointerText: HTMLElement;
+  pointerShown: string;
+  /** The player's steering of the common camera since the halves went together, and what the phone last said. */
+  track: SteerTrack | null;
+  lastView: ViewInfo | null;
+  clip: string;
   readonly view: SceneView;
   readonly draw: ReturnType<typeof createViewOverlay>;
   readonly feed: ControlRoomFeed;
@@ -60,8 +75,9 @@ interface Half {
   tick: number;
 }
 
-const smooth = (f: number) => f * f * (3 - 2 * f);
-const lerp3 = (a: Vec3, b: Vec3, f: number): Vec3 => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+/** A distance for the arrow: tens of metres, then kilometres with a decimal. */
+const distanceText = (m: number): string => (m < 995 ? `${Math.round(m / 10) * 10} m` : `${shown((m / 1000).toFixed(1).replace('.', ','))} km`);
+const orbitOf = (v: ViewState): Orbit => ({ yaw: v.orbitYaw, pitch: v.orbitPitch, dist: v.orbitDist });
 const position = (s: RemoteSession): Vec3 => [s.sim.y[0]!, s.sim.y[1]!, s.sim.y[2]!];
 
 export function startScreen(): void {
@@ -92,8 +108,12 @@ export function startScreen(): void {
     const hud = h('div', { class: 'sc-hud', 'data-slot': slot }, hudName, hudPlan, hudLog);
     const label = h('div', { class: 'sc-label', 'data-slot': slot });
     label.hidden = true;
+    const pointerArrow = h('div', { class: 'sc-arrow' });
+    const pointerText = h('div', { class: 'sc-dist' });
+    const pointer = h('div', { class: 'sc-pointer', 'data-slot': slot }, pointerArrow, pointerText);
+    pointer.hidden = true;
     root.append(half);
-    root.append(hud, label);
+    root.append(hud, label, pointer);
     const view = createScene(sceneEl, SUBMARINE);
     view.setParticles(settings.particles);
     view.setLightRays(settings.lightRays);
@@ -102,10 +122,30 @@ export function startScreen(): void {
     // The sea of each boat; the voice and the log's sounds play in the phones.
     audio.apply({ volume: settings.volume, effects: settings.soundEffects, ambience: settings.soundAmbience, voice: false, music: false, musicVolume: 0 });
     audio.engine.setPan(slot === 0 ? -PAN : PAN);
-    return { slot, root: half, sceneEl, overlayEl, wait, hud, hudName, hudPlan, hudLog, label, view, draw, feed: new ControlRoomFeed(), audio, views: new ViewState(), session: null, shownConditions: '', shownVessels: 0, cut: null, tick: 0 };
+    return { slot, root: half, sceneEl, overlayEl, wait, hud, hudName, hudPlan, hudLog, label, pointer, pointerArrow, pointerText, pointerShown: '', track: null, lastView: null, clip: '', view, draw, feed: new ControlRoomFeed(), audio, views: new ViewState(), session: null, shownConditions: '', shownVessels: 0, cut: null, tick: 0 };
   };
   const halves: [Half, Half] = [makeHalf(0), makeHalf(1)];
-  root.append(h('div', { class: 'sc-divider' }), top);
+  const divider = h('div', { class: 'sc-divider' });
+  root.append(divider, top);
+  /** The lean the line between the halves is drawn with now [rad] (NaN: straight, the halves not cut). */
+  let shownTilt = NaN;
+  // The screen's size, kept as it changes (never read in the drawing).
+  let W = root.clientWidth || 1;
+  let H = root.clientHeight || 1;
+  /** How far each half reaches over the middle while the line between them may lean [px]. */
+  let over = 0;
+  const measure = () => {
+    W = root.clientWidth || 1;
+    H = root.clientHeight || 1;
+    over = Math.ceil((Math.tan(MAX_TILT) * H) / 2) + 2;
+    // The line and the cuts are drawn again for the new size.
+    shownTilt = Infinity;
+    root.style.setProperty('--sc-over', `${over}px`);
+    for (const x of halves) x.view.resize();
+  };
+  measure();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(measure).observe(root);
+  else window.addEventListener('resize', measure);
   for (const ev of ['pointerdown', 'keydown'] as const) window.addEventListener(ev, () => halves.forEach((x) => x.audio.unlock()), { capture: true });
 
   let failed: string | null = null;
@@ -146,6 +186,8 @@ export function startScreen(): void {
     // The external camera too comes from the phone.
     half.views.orbitShared = true;
     half.cut = null;
+    half.track = null;
+    half.lastView = null;
     showWait(half);
     if (!s) {
       half.audio.setRunning(false);
@@ -162,7 +204,7 @@ export function startScreen(): void {
       AREA_INFO[sim.areaId].lighthouses.map((l) => l.position),
     );
     const info = AREA_INFO[sim.areaId];
-    half.view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, sim.waves);
+    half.view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: [...(info.buoys ?? []), ...courseBuoys(sim.areaId)] }, s.conditions, sim.waves);
     half.shownConditions = s.conditions;
     half.feed.reset();
     ctrl.onLog((e) => half.feed.onLog(e.text, sim.t, e.energy));
@@ -194,6 +236,8 @@ export function startScreen(): void {
 
   let share: ShareState | null = null;
   let merged = false;
+  /** Both in the external view and not yet one picture: the halves overlap in the middle, each cut along the leaning line. */
+  let slant = false;
   /**
    * One player alone (the other place has no one, or the other player has gone): that boat fills the whole screen,
    * and the free place's code waits small in its corner. The screen is split again when a second boat comes.
@@ -213,13 +257,36 @@ export function startScreen(): void {
     halves[1].view.resize();
   };
 
-  /** Into one picture or two halves: the first half's scene takes the whole screen or gives half back. */
-  const setMerged = (on: boolean) => {
-    if (on === merged) return;
-    merged = on;
-    root.classList.toggle('merged', on);
+  /**
+   * Into one picture, two overlapping halves under a leaning line, or two plain halves: the first half's scene
+   * takes the whole screen or gives half back.
+   */
+  const setLayout = (one: boolean, leaning: boolean) => {
+    if (one === merged && leaning === slant) return;
+    merged = one;
+    slant = leaning;
+    root.classList.toggle('merged', one);
+    root.classList.toggle('slant', leaning);
     halves[0].view.resize();
     halves[1].view.resize();
+  };
+
+  /** The line between the halves at `tilt` [rad], and each half cut along it. */
+  const setTilt = (tilt: number) => {
+    const t = slant ? Math.round(tilt * 2000) / 2000 : NaN;
+    if (Object.is(t, shownTilt)) return;
+    shownTilt = t;
+    if (Number.isNaN(t)) {
+      divider.style.transform = '';
+      for (const x of halves) x.root.style.clipPath = '';
+      return;
+    }
+    // Through the middle of the screen; a positive lean has its top to the left.
+    const dx = (Math.tan(t) * H) / 2;
+    const wide = W / 2 + over;
+    divider.style.transform = `rotate(${(-t).toFixed(4)}rad)`;
+    halves[0].root.style.clipPath = `polygon(0 0, ${(W / 2 - dx).toFixed(1)}px 0, ${(W / 2 + dx).toFixed(1)}px 100%, 0 100%)`;
+    halves[1].root.style.clipPath = `polygon(${(over - dx).toFixed(1)}px 0, ${wide.toFixed(1)}px 0, ${wide.toFixed(1)}px 100%, ${(over + dx).toFixed(1)}px 100%)`;
   };
 
   let last = performance.now();
@@ -243,24 +310,46 @@ export function startScreen(): void {
       if (v && half.session) followView(half.views, v, dt);
     }
     const [a, b] = halves;
+    const external = a.views.mode === 'external' && b.views.mode === 'external';
+    /** Each player's own external camera, where the phone has it. */
+    let own: [Pose, Pose] | null = null;
     if (a.session && b.session) {
       const s = a.session;
+      const headings: [number, number] = [a.session.sim.kinematics().heading, b.session.sim.kinematics().heading];
+      // The players steer the common camera: what each phone's camera has turned since the halves went together.
+      for (const half of halves) {
+        const said = screen.places[half.slot].view;
+        if (!share || share.mode === 'split' || !said) half.track = null;
+        else {
+          const home = said !== half.lastView && orbitHome(said, half.lastView, headings[half.slot]);
+          half.track = trackSteer(half.track, orbitOf(half.views), home ? { yaw: said.orbitYaw, pitch: said.orbitPitch, dist: said.orbitDist } : null);
+        }
+        half.lastView = said;
+      }
+      own = [orbitPose(position(a.session), orbitOf(a.views)), orbitPose(position(b.session), orbitOf(b.views))];
       share = shareCamera(
         {
           a: position(a.session),
           b: position(b.session),
-          headings: [a.session.sim.kinematics().heading, b.session.sim.kinematics().heading],
-          external: a.views.mode === 'external' && b.views.mode === 'external',
+          headings,
+          external,
           t: now / 1000,
           dt,
           fov: FOV,
-          aspect: (root.clientWidth || 1) / (root.clientHeight || 1),
+          aspect: W / H,
           waterSight: (d) => underwaterSight(s.conditions, s.sim.areaId, d),
+          steer: halves.flatMap((x) => (x.track ? [x.track.sum] : [])),
+          cams: own,
         },
         share,
       );
-    } else share = null;
-    setMerged(share?.mode === 'merged');
+    } else {
+      share = null;
+      for (const half of halves) half.track = null;
+    }
+    const one = share?.mode === 'merged';
+    setLayout(one, share !== null && external && !one);
+    setTilt(share?.tilt ?? 0);
     // Alone: a boat on the screen, and no player in the other place.
     const alone = halves.filter((x) => x.session);
     setSolo(alone.length === 1 && screen.places[1 - alone[0]!.slot as 0 | 1].name === null ? alone[0]! : null);
@@ -270,13 +359,11 @@ export function startScreen(): void {
       if (!s || (merged && half.slot === 1)) continue;
       const sim = s.sim;
       let cam: CameraView;
-      if (share && share.mode !== 'split') {
-        if (merged) cam = { mode: 'free', eye: share.eye, target: share.target };
-        else {
-          const own = half.view.externalPose();
-          const f = smooth(share.f);
-          cam = { mode: 'free', eye: lerp3(own.eye, share.eye, f), target: lerp3(own.target, share.target, f), split: { side: half.slot, f } };
-        }
+      if (share && merged) cam = { mode: 'free', eye: share.eye, target: share.target };
+      else if (share && own && slant) {
+        // From the player's own camera (split) to the common one, each half a part of one picture as they go together.
+        const f = ease(share.f);
+        cam = { mode: 'free', ...glideCamera(own[half.slot], share, share.f), split: { side: half.slot, f, overlap: over } };
       } else cam = half.views.camera(sim.kinematics().u, sim.cfg.periscope.vibrationSpeed);
       half.view.setView(cam);
       // One picture: the other boat is drawn by this scene, where its own snapshots have it (also beyond what this player may see).
@@ -334,7 +421,29 @@ export function startScreen(): void {
       const p = merged && s ? halves[0].view.project([s.sim.y[0]!, s.sim.y[1]!, s.sim.y[2]! - 12]) : null;
       half.label.hidden = !p;
       if (p) half.label.style.transform = `translate(${p.x.toFixed(0)}px, ${p.y.toFixed(0)}px) translate(-50%, -100%)`;
-      if (s) half.audio.engine.setPan(p ? Math.max(-1, Math.min(1, ((p.x / (root.clientWidth || 1)) * 2 - 1) * 0.9)) : half.slot === 0 ? -PAN : PAN);
+      if (s) half.audio.engine.setPan(p ? Math.max(-1, Math.min(1, ((p.x / W) * 2 - 1) * 0.9)) : half.slot === 0 ? -PAN : PAN);
+    }
+
+    // Split: an arrow at the edge of each half towards the other boat, with the distance (the views that look out on the sea).
+    for (const half of halves) {
+      const s = half.session;
+      const other = halves[1 - half.slot]!.session;
+      const mode = half.views.mode;
+      const on = !!s && !!other && !merged && (mode === 'external' || mode === 'bridge' || mode === 'periscope');
+      half.pointer.hidden = !on;
+      if (!on) continue;
+      const from = position(s);
+      const to = position(other);
+      const cam = slant && own && share ? glideCamera(own[half.slot], share, share.f) : half.view.cameraPose();
+      const d = screenDirection(cam, [to[0] - cam.eye[0], to[1] - cam.eye[1], to[2] - cam.eye[2]]);
+      const at = edgePoint(d.x, d.y, W / 2, H, POINTER_PAD);
+      half.pointer.style.transform = `translate(${(half.slot * (W / 2) + at.x).toFixed(0)}px, ${at.y.toFixed(0)}px) translate(-50%, -50%)`;
+      half.pointerArrow.style.transform = `rotate(${at.angle.toFixed(3)}rad)`;
+      const text = distanceText(Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]));
+      if (text !== half.pointerShown) {
+        half.pointerShown = text;
+        half.pointerText.textContent = text;
+      }
     }
 
     if (now - lastUi > 100) {
@@ -356,7 +465,7 @@ export function startScreen(): void {
     if (s.conditions !== half.shownConditions) {
       half.shownConditions = s.conditions;
       const info = AREA_INFO[s.sim.areaId];
-      half.view.setArea(s.sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, s.sim.waves);
+      half.view.setArea(s.sim.areaId, { lighthouses: info.lighthouses, buoys: [...(info.buoys ?? []), ...courseBuoys(s.sim.areaId)] }, s.conditions, s.sim.waves);
     }
     if (s.ctrl.world.vessels.length !== half.shownVessels) {
       half.shownVessels = s.ctrl.world.vessels.length;

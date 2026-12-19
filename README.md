@@ -17,6 +17,7 @@ A realistic submarine simulator in 3D that runs in the browser, on desktop and m
 - **One shared sea.** Up to four submarines in the same world, with bots when it is quiet. You hear the others on sonar and can run into them.
 - **Sonar that follows the sonar equation.** Source levels, spreading, absorption, the layers, noise, and the terrain's shadow. Passive contacts with bearing and classification, an active ping, and a radar on its own mast.
 - **Five sea areas** with their own terrain, water and current: the Swedish west coast, the Baltic, a fjord, the deep Atlantic and the Norwegian shelf edge with a canyon, seamounts and wrecks. What you see is what you can run aground on.
+- **Manoeuvring courses** in every area, there for everyone: through the sound, over the fjord's sill, up the canyon, astern through four gates, hovering below the layer, lying still over a wreck, passing under the depot ship's keel, a slalom between buoys and a rendezvous for two boats. Enter the first gate and the clock starts; the others at sea are told when you finish.
 - **Shared screen.** Two players at one big screen, each steering with a phone as the control desk.
 - **Inside the boat.** Walk round the control room with its live screens, or open the boat in a cutaway and watch the water move in the tanks.
 - **No assets to speak of.** The sound and the music are synthesised, the terrain is generated, and the three models (the boat, the ships and the control room) are 220 kB together.

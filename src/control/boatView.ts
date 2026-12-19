@@ -47,8 +47,10 @@ export interface SessionView {
   readonly ctrl: BoatView;
   /** The light now. */
   readonly conditions: ConditionsId;
-  /** The buoy (the depot ship), or null. */
+  /** The buoy: the next gate of the course the boat is on, else the depot ship; or null. */
   readonly waypoint: [number, number] | null;
+  /** The course the boat is on (control/courses.ts): its id, the gate it makes for (from 0) and when the run began [s]. */
+  readonly course?: { id: string; gate: number; t0: number } | null;
   /** The propeller's angle for the 3D model [rad]. */
   readonly propellerAngle: number;
 }

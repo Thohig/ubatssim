@@ -1,0 +1,43 @@
+/** English for the manoeuvring courses (see index.ts). */
+export const COURSES: Readonly<Record<string, string>> = {
+  // src/control/courses.ts
+  'Under kölen': 'Under the keel',
+  'Gå under depåfartygets köl, på 22–50 m djup.': 'Pass under the depot ship’s keel, at 22–50 m depth.',
+  Grindarna: 'The gates',
+  'Fem bojpar i sicksack, i ytläge eller på periskopdjup.': 'Five pairs of buoys in a zigzag, on the surface or at periscope depth.',
+  Mötet: 'The rendezvous',
+  'Två ubåtar möts vid bojen: båda inom 250 m och under 3 knop samtidigt.': 'Two submarines meet at the buoy: both within 250 m and under 3 knots at the same time.',
+  'Genom sundet': 'Through the sound',
+  'Norrut genom det smala sundet i skärgården, 20–60 m djupt, utan att gå på grund.': 'North through the narrow sound in the archipelago, 20–60 m deep, without running aground.',
+  Back: 'Astern',
+  'Backa 450 m söderut genom fyra grindar, på 20–60 m djup.': 'Go astern 450 m south through four gates, at 20–60 m depth.',
+  Sväva: 'Hover',
+  'Ligg stilla på 80 m ±2 m, under språngskiktet, i två minuter.': 'Lie still at 80 m ±2 m, below the layer, for two minutes.',
+  'Ligg stilla på 150 m ±2 m i två minuter, med 1 800 m under kölen.': 'Lie still at 150 m ±2 m for two minutes, with 1,800 m under the keel.',
+  Fjordinloppet: 'The fjord entrance',
+  'Neddykt över tröskeln på 55 m och in i fjorden till bojen. Gå inte grundare än 15 m.': 'Submerged over the sill at 55 m and into the fjord to the buoy. Do not go shallower than 15 m.',
+  Kanjonen: 'The canyon',
+  'Neddykt upp genom undervattenskanjonen, nere mellan väggarna: djupare än 170 m hela vägen.': 'Submerged up through the underwater canyon, down between its walls: deeper than 170 m all the way.',
+  Vraket: 'The wreck',
+  'Ligg stilla över vraket D/S Kvitholmen, inom 40 m, på 100–118 m djup, i en minut.': 'Lie still over the wreck of D/S Kvitholmen, within 40 m, at 100–118 m depth, for one minute.',
+  'ubåten kom för grunt': 'the boat came too shallow',
+  'ubåten gick för djupt': 'the boat went too deep',
+  'tiden gick ut': 'the time ran out',
+  // src/control/sharedWorld.ts
+  'Banan {}: start. {}': 'Course {}: started. {}',
+  'Banan {}: grind {} av {} klar.': 'Course {}: gate {} of {} done.',
+  'Banan {} avbruten: {}.': 'Course {} ended: {}.',
+  'Banan {} klar på {}: bästa tiden hittills.': 'Course {} done in {}: the best time so far.',
+  'Banan {} klar på {}.': 'Course {} done in {}.',
+  'Banan {} klar.': 'Course {} done.',
+  '{} klarade banan {} på {}, i kolonn efter {}.': '{} did the course {} in {}, in column behind {}.',
+  '{} klarade banan {} på {}.': '{} did the course {} in {}.',
+  '{} klarade banan {}.': '{} did the course {}.',
+  'Ni gick i kolonn: {} först.': 'You went in column: {} first.',
+  // src/game/app.ts, src/ui/menuScreens.ts
+  'grind {} av {}': 'gate {} of {}',
+  Banor: 'Courses',
+  'Banorna ligger i havet för alla. Gå in i den första grinden (gula eller röda och gröna bojar, och på sjökortet), så börjar tiden. Mot bojen visar vägen till nästa grind.':
+    'The courses lie in the sea for everyone. Enter the first gate (yellow or red and green buoys, and on the chart) and the clock starts. To the buoy shows the way to the next gate.',
+  'Bästa tid:': 'Best time:',
+};

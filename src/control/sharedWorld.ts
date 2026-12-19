@@ -20,6 +20,7 @@
  * plays, give their place to a player who comes into a full world, come back
  * when there is room, and do not vote.
  */
+import { COURSE, CourseWatch, areaCourses, courseTime, type BoatAt, type CourseEvent } from './courses';
 import { T } from '../i18n/mark';
 import type { AreaId } from '../sim/config/areas';
 import type { SeaStateId } from '../sim/config/seaStates';
@@ -88,6 +89,8 @@ export interface Player {
   proposedAt: number;
   /** A bot's driver; null for a player. */
   bot: Bot | null;
+  /** The player's way through the area's courses; null for a bot. */
+  course: CourseWatch | null;
 }
 
 /** A proposal to change the environment, and the votes so far. */
@@ -208,7 +211,7 @@ export class SharedWorld {
       if (bot) this.remove(bot);
     }
     const { sim, ctrl } = this.boat(name, false);
-    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null };
+    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null, course: new CourseWatch(areaCourses(this.env.area)) };
     for (const other of this.players) other.ctrl.addLog(T`${name} (spelare) har kommit in i området.`, 'info');
     this.players.push(p);
     this.fillBots();
@@ -230,7 +233,7 @@ export class SharedWorld {
       const name = this.botName(taken);
       const index = this.botCount++;
       const { sim, ctrl } = this.boat(name, false);
-      const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index, have) };
+      const p: Player = { id: `bot:${index}`, name, sim, ctrl, proposedAt: -Infinity, bot: new Bot(sim, ctrl, this.env.area, index, have), course: null };
       for (const other of this.players) other.ctrl.addLog(T`${name} (bot) har kommit in i området.`, 'info');
       this.players.push(p);
       this.watchBot(p);
@@ -369,6 +372,7 @@ export class SharedWorld {
       ctrl.addLog(T`Ny miljö: ${environmentText(env)}.`, 'info');
       p.sim = sim;
       p.ctrl = ctrl;
+      if (p.course) p.course = new CourseWatch(areaCourses(env.area));
       if (p.bot) {
         p.bot = new Bot(sim, ctrl, env.area, this.botCount++, slot++);
         this.watchBot(p);
@@ -385,8 +389,63 @@ export class SharedWorld {
     for (const p of this.players) p.ctrl.afterStep();
     for (const p of this.players) if (p.bot) p.bot.update(this.nearestHuman(p));
     this.patrol.update();
+    this.watchCourses();
     this.watchVote();
     this.watchBots();
+  }
+
+  /** The best time on each course since the server started, and who made it. */
+  readonly best = new Map<string, { name: string; time: number }>();
+  /** Who finished which course last, and when: two boats close in time went in column. */
+  private readonly finished = new Map<string, { name: string; t: number }>();
+  private courseTick = 0;
+  /** Counts the changes of `best`, for those who send it on. */
+  bestVersion = 0;
+
+  /** Ten times a second: each player's boat against the area's courses (control/courses.ts), and the log lines. */
+  private watchCourses(): void {
+    if (++this.courseTick % 10 !== 0) return;
+    const at = (p: Player): BoatAt => {
+      const k = p.sim.kinematics();
+      return { north: p.sim.y[0]!, east: p.sim.y[1]!, depth: k.depth, u: k.u };
+    };
+    const humans = this.humans;
+    const boats = humans.map(at);
+    humans.forEach((p, i) => {
+      if (!p.course) return;
+      const others = boats.filter((_, k) => k !== i);
+      for (const e of p.course.update(boats[i]!, this.t, 0.1, others)) this.courseEvent(p, e);
+    });
+  }
+
+  private courseEvent(p: Player, e: CourseEvent): void {
+    const c = e.course;
+    const title = c.title;
+    if (e.kind === 'started') {
+      // A course of one plain gate is over as it starts: only its result is said.
+      if (c.gates.length > 1 || c.gates[0]!.hold !== undefined || c.gates[0]!.meet) p.ctrl.addLog(T`Banan ${title}: start. ${c.description}`, 'info');
+    } else if (e.kind === 'gate') p.ctrl.addLog(T`Banan ${title}: grind ${e.gate} av ${c.gates.length} klar.`, 'info');
+    else if (e.kind === 'ended') p.ctrl.addLog(T`Banan ${title} avbruten: ${e.reason}.`, 'error');
+    else {
+      const timed = c.gates.length > 1;
+      const time = courseTime(e.time);
+      const best = this.best.get(c.id);
+      const record = timed && (!best || e.time < best.time);
+      if (record) {
+        this.best.set(c.id, { name: p.name, time: e.time });
+        this.bestVersion++;
+      }
+      p.ctrl.addLog(timed ? (record ? T`Banan ${title} klar på ${time}: bästa tiden hittills.` : T`Banan ${title} klar på ${time}.`) : T`Banan ${title} klar.`, 'info');
+      const last = this.finished.get(c.id);
+      const column = last !== undefined && last.name !== p.name && this.t - last.t <= COURSE.column && this.t - last.t >= COURSE.columnGap && timed;
+      for (const other of this.players) {
+        if (other === p || other.bot) continue;
+        if (c.gates[0]!.meet) continue; // both boats get their own line
+        other.ctrl.addLog(column ? T`${p.name} klarade banan ${title} på ${time}, i kolonn efter ${last.name}.` : timed ? T`${p.name} klarade banan ${title} på ${time}.` : T`${p.name} klarade banan ${title}.`, 'info');
+      }
+      if (column) p.ctrl.addLog(T`Ni gick i kolonn: ${last.name} först.`, 'info');
+      this.finished.set(c.id, { name: p.name, t: this.t });
+    }
   }
 
   /** Where the player nearest a boat is [north, east], or null. */

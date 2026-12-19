@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { demoSession } from '../src/game/session';
 import { isScreenPage, phoneCode, phoneUrl, screenUrl, startUrl } from '../src/game/screenLinks';
-import { followView, hudLine, viewInfo } from '../src/game/wiring';
+import { followView, hudLine, orbitHome, viewInfo } from '../src/game/wiring';
 import { parseView } from '../src/net/protocol';
 import { qrMatrix } from '../src/ui/qr';
 import { ORBIT, ViewState } from '../src/ui/views';
@@ -103,6 +103,33 @@ describe('the view between the phone and the screen', () => {
     for (let i = 0; i < 100; i++) followView(screen, info, 0.02);
     expect(screen.orbitYaw).toBeCloseTo(phone.orbitYaw, 3);
     expect(screen.orbitDist).toBeCloseTo(200, 3);
+  });
+
+  it('sees the phone put its camera back behind the boat (a double tap), for the common camera to let go of the steering', () => {
+    const phone = new ViewState();
+    phone.orbitShared = true;
+    const heading = 1.2;
+    phone.resetOrbit(heading);
+    const first = JSON.parse(JSON.stringify(viewInfo(phone))) as ReturnType<typeof viewInfo>;
+    // Nothing said before, or the same as before: no double tap.
+    expect(orbitHome(first, null, heading)).toBe(false);
+    expect(orbitHome(first, first, heading)).toBe(false);
+    phone.orbitDrag(60, 0);
+    const turned = viewInfo(phone);
+    // A drag sideways from the usual place keeps its height and distance, but is not the usual place.
+    expect(orbitHome(turned, first, heading)).toBe(false);
+    phone.orbitDrag(0, 30);
+    phone.zoomOrbit(1.5);
+    const dragged = viewInfo(phone);
+    expect(orbitHome(dragged, turned, heading)).toBe(false);
+    // The double tap, sent through the server, with the screen's heading a moment newer than the phone's.
+    phone.resetOrbit(heading);
+    const home = JSON.parse(JSON.stringify(viewInfo(phone))) as ReturnType<typeof viewInfo>;
+    expect(orbitHome(home, dragged, heading + 0.02)).toBe(true);
+    expect(orbitHome(home, turned, heading)).toBe(true);
+    // Round the place where the angle wraps.
+    phone.resetOrbit(-2.6);
+    expect(orbitHome(viewInfo(phone), dragged, -2.6)).toBe(true);
   });
 
   it('gives a half its line: name, depth, course and speed', () => {

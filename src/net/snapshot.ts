@@ -8,6 +8,7 @@
  * gives only bearings, as it does alone.
  */
 import type { ConditionsId } from '../control/areas';
+import { areaCourses } from '../control/courses';
 import type { Player, SharedWorld } from '../control/sharedWorld';
 import { IDX_SHAFT } from '../sim/simulation';
 import { aboveWater } from '../sim/world';
@@ -26,6 +27,10 @@ export function worldInfo(w: SharedWorld, to: Player | null): WorldInfo {
     players: w.players.map((p) => (p.bot ? { name: p.name, you: false, bot: true } : { name: p.name, you: p === to })),
     vessels: w.world.vessels.map((v) => v.def),
     creatures: w.world.creatures.map((c) => c.def),
+    best: areaCourses(w.env.area).flatMap((c) => {
+      const b = w.best.get(c.id);
+      return b ? [{ id: c.id, name: b.name, time: b.time }] : [];
+    }),
   };
 }
 
@@ -73,6 +78,7 @@ export function ownBoat(p: Player): OwnBoat {
     depthGoal: c.depthGoal,
     hovering: c.hovering,
     depthLimit: c.assist.depthLimit(),
+    course: p.course?.run ? { id: p.course.run.course.id, gate: p.course.run.gate, t0: p.course.run.t0 } : null,
     headingGoal: c.ascent.headingGoal(),
     sonar: {
       contacts: s.contacts,

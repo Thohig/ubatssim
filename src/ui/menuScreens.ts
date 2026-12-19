@@ -28,7 +28,8 @@ export type Screen =
   | 'intro'
   | 'graphics'
   | 'error'
-  | 'logbook';
+  | 'logbook'
+  | 'courses';
 
 /** What the pause menu and ☰ → Besättning need to know about the running game. */
 export interface PauseInfo {
@@ -56,6 +57,8 @@ export interface WorldView {
   players: { name: string; you: boolean; bot?: boolean }[];
   /** The environment now ("Västerhavet, dag, lugnt"). */
   env: string;
+  /** The area's manoeuvring courses, and the best time on each ("6:42 (U Gösen)") or null. */
+  courses?: { title: string; description: string; best: string | null }[];
   vote: VoteView | null;
 }
 
@@ -130,12 +133,22 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <button class="menu-btn primary" data-action="resume">${tr`Fortsätt`}</button>
         <button class="menu-btn" data-action="nav" data-arg="crew">${tr`Besättning`}</button>
         ${w && !w.vote ? html`<button class="menu-btn" data-action="nav" data-arg="change">${tr`Byt miljö`}</button>` : ''}
+        ${w?.courses?.length ? html`<button class="menu-btn" data-action="nav" data-arg="courses">${tr`Banor`}</button>` : ''}
         <button class="menu-btn" data-action="nav" data-arg="logbook">${tr`Loggbok`}</button>
         ${m.screen.paired ? html`<button class="menu-btn" data-action="unpair">${tr`Koppla från skärmen`}</button>` : ''}
         <button class="menu-btn" data-action="nav" data-arg="settings">${tr`Inställningar`}</button>
         <button class="menu-btn" data-action="nav" data-arg="help">${tr`Hjälp`}</button>
         <button class="menu-btn secondary" data-action="main">${tr`Lämna världen`}</button>
       </div>`;
+  },
+  courses: (m) => {
+    return html`
+      <h2 class="menu-title small">${tr`Banor`}</h2>
+      <p class="menu-sub">${tr`Banorna ligger i havet för alla. Gå in i den första grinden (gula eller röda och gröna bojar, och på sjökortet), så börjar tiden. Mot bojen visar vägen till nästa grind.`}</p>
+      <dl class="courses">
+        ${(m.world?.courses ?? []).map((c) => html`<dt>${c.title}${c.best ? html` <span class="course-best">${tr`Bästa tid:`} ${c.best}</span>` : ''}</dt><dd>${c.description}</dd>`)}
+      </dl>
+      ${back()}`;
   },
   connecting: () => {
     return html`

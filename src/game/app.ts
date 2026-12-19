@@ -5,6 +5,7 @@
  */
 import { AudioDirector } from '../audio/director';
 import { AREA_INFO, CONDITIONS, SEA_CHOICES } from '../control/areas';
+import { areaCourses, courseBuoys, courseById, courseTime } from '../control/courses';
 import type { SessionView } from '../control/boatView';
 import type { Environment } from '../control/sharedWorld';
 import { getLang, resolveLang, shown, tr } from '../i18n/lang';
@@ -70,6 +71,9 @@ export function startApp(): void {
   for (const ev of ['gesturestart', 'gesturechange'] as const) document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
 
   let settings: Settings = loadSettings();
+  // Under the log: the course the boat is on.
+  const courseEl = el('top-center').appendChild(Object.assign(document.createElement('div'), { id: 'course', className: 'panel', hidden: true }));
+  let courseChip = '';
   const flow = new GameFlow();
   const loop = new FixedStepLoop();
   const view = createScene(el('app'), SUBMARINE);
@@ -148,7 +152,7 @@ export function startApp(): void {
       AREA_INFO[sim.areaId].lighthouses.map((l) => l.position),
     );
     const info = AREA_INFO[sim.areaId];
-    view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, sim.waves);
+    view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: [...(info.buoys ?? []), ...courseBuoys(sim.areaId)] }, s.conditions, sim.waves);
     views.set('external');
     lastPeriscope = sim.actuators.periscope;
     return s;
@@ -370,6 +374,10 @@ export function startApp(): void {
     menu.setWorld({
       players,
       env: environmentShown(info.env),
+      courses: areaCourses(info.env.area).map((c) => {
+        const b = info.best?.find((x) => x.id === c.id);
+        return { title: shown(c.title), description: shown(c.description), best: b ? `${courseTime(b.time)} (${b.name})` : null };
+      }),
       vote: v ? { by: v.by, what: environmentShown(v.env), yes: v.yes, no: v.no, decided: v.changeAt !== null, youAnswered: v.youAnswered } : null,
     });
   }
@@ -751,7 +759,7 @@ export function startApp(): void {
       if (s.conditions !== shownConditions) {
         shownConditions = s.conditions;
         const info = AREA_INFO[sim.areaId];
-        view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: info.buoys }, s.conditions, sim.waves);
+        view.setArea(sim.areaId, { lighthouses: info.lighthouses, buoys: [...(info.buoys ?? []), ...courseBuoys(sim.areaId)] }, s.conditions, sim.waves);
       }
       if (s.ctrl.world.vessels.length !== shownVessels) {
         shownVessels = s.ctrl.world.vessels.length;
@@ -779,13 +787,22 @@ export function startApp(): void {
       statusBar.update(tel);
       updateViewButtons(s.ctrl);
       updateHelm(tel, { ctrl: s.ctrl, waypoint: s.waypoint });
+      // The course the boat is on: its name, the gate it makes for and the time so far.
+      const run = s.course ?? null;
+      const course = run ? courseById(run.id) : null;
+      const chip = course && run ? `${shown(course.title)} · ${course.gates.length > 1 ? tr`grind ${run.gate + 1} av ${course.gates.length}` + ' · ' : ''}${courseTime(sim.t - run.t0)}` : '';
+      if (chip !== courseChip) {
+        courseChip = chip;
+        courseEl.textContent = chip;
+        courseEl.hidden = chip === '';
+      }
       updateCutawayInfo(s);
       // The boat's own ping.
       if (s.ctrl.sonar.pings !== lastOwnPings) {
         if (flow.state === 'playing' && s.ctrl.sonar.pings > lastOwnPings) audio.engine.cue('ownPing');
         lastOwnPings = s.ctrl.sonar.pings;
       }
-      nav.update({ ctrl: s.ctrl, waypoint: s.waypoint, lighthouses: AREA_INFO[s.sim.areaId].lighthouses, others: s.others });
+      nav.update({ ctrl: s.ctrl, waypoint: s.waypoint, course: s.course ?? null, lighthouses: AREA_INFO[s.sim.areaId].lighthouses, others: s.others });
       // The view to the shared screen, when it changed (ten times a second at most).
       if (controller && remote) {
         const v = viewInfo(views);

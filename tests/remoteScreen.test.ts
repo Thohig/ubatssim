@@ -161,7 +161,8 @@ describe('the shared screen in the page', () => {
     a.session()!.frame(b.clock.t);
     s0.frame(b.clock.t);
     expect(Array.from(s0.sim.y.slice(0, 3))).toEqual(Array.from(a.session()!.sim.y.slice(0, 3)));
-    expect(s0.sim.y[1]).not.toBeCloseTo(s1.sim.y[1]!, 0);
+    // The second boat starts abeam of the first, some hundred metres off.
+    expect(Math.hypot(s0.sim.y[0]! - s1.sim.y[0]!, s0.sim.y[1]! - s1.sim.y[1]!)).toBeGreaterThan(100);
     // A full screen shows no code.
     expect(screen.codes).toEqual(['', '']);
   });

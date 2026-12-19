@@ -123,7 +123,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
     title: T`Västerhavet`,
     description: T`Öppet hav och Bohusläns skärgård. Språngskikt på 40–70 m.`,
     starts: [
-      { id: 'surface', title: T`Ytläge`, description: T`Stilla vid ytan på öppet hav, skärgården 2 km österut.`, text: T`Ubåten ligger i ytläge.`, initial: {} },
+      { id: 'surface', title: T`Ytläge`, description: T`Stilla vid ytan, 1,5 km väster om sundet i skärgården.`, text: T`Ubåten ligger i ytläge, med sundet 1,5 km österut.`, initial: { north: -300, east: 1000, heading: 90 * DEG } },
       {
         id: 'archipelago',
         title: T`Skärgården`,
@@ -173,7 +173,7 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
     title: T`Östersjön`,
     description: T`Bräckt vatten och en låg skärgård. Saltsprångskikt på 60–80 m.`,
     starts: [
-      { id: 'surface', title: T`Ytläge`, description: T`Stilla vid ytan, 110 m djup, skärgården 3 km österut.`, text: T`Ubåten ligger i ytläge i Östersjön.`, initial: { area: 'baltic' } },
+      { id: 'surface', title: T`Ytläge`, description: T`Stilla vid ytan över djuprännan, 125 m djup, skärgården 5 km österut.`, text: T`Ubåten ligger i ytläge i Östersjön, över djuprännan.`, initial: { area: 'baltic', north: 0, east: -2000, heading: 270 * DEG } },
       {
         id: 'periscope',
         title: T`Periskopdjup`,
@@ -211,9 +211,9 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       {
         id: 'sea',
         title: T`Utanför fjorden`,
-        description: T`I ytläge till havs, 2 km söder om mynningen.`,
-        text: T`Ubåten ligger i ytläge utanför fjorden. Mynningen ligger 2 km norrut.`,
-        initial: { area: 'fjord', north: -2500, east: 0 },
+        description: T`I ytläge till havs, 1,7 km söder om tröskeln i mynningen.`,
+        text: T`Ubåten ligger i ytläge utanför fjorden. Tröskeln i mynningen ligger 1,7 km norrut.`,
+        initial: { area: 'fjord', north: -1700, east: 0 },
       },
       {
         id: 'inside',
@@ -291,9 +291,9 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       {
         id: 'shelf',
         title: T`På sockeln`,
-        description: T`I ytläge på sockeln, 150 m djup. Kanjonen 1,5 km norrut, branten 3 km västerut.`,
-        text: T`Ubåten ligger i ytläge på sockeln. Kanjonen går öst–väst 1,5 km norrut, och 3 km västerut stupar botten ned mot djuphavet.`,
-        initial: { area: 'shelf', north: -1500, east: 3000 },
+        description: T`I ytläge på sockeln, 150 m djup. Kanjonens mynning 2 km åt nordost, branten strax västerut.`,
+        text: T`Ubåten ligger i ytläge på sockeln. Kanjonens mynning ligger 2 km åt nordost, och strax västerut stupar botten ned mot djuphavet.`,
+        initial: { area: 'shelf', north: -1200, east: -100, heading: 60 * DEG },
       },
       {
         id: 'canyon',

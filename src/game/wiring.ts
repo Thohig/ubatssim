@@ -8,7 +8,7 @@ import { quatToMat3 } from '../sim/math/quat';
 import { getQuat } from '../sim/rigidBody';
 import { IDX_SHAFT, type Simulation } from '../sim/simulation';
 import type { World } from '../sim/world';
-import type { ViewMode, ViewState } from '../ui/views';
+import { ORBIT, type ViewMode, type ViewState } from '../ui/views';
 import type { SessionView } from '../control/boatView';
 import { shown, tr } from '../i18n/lang';
 import type { CutawayState } from '../render/cutaway';
@@ -172,6 +172,19 @@ export function followView(v: ViewState, to: ViewInfo, dt: number): void {
   v.cutZoom += (to.cutZoom - v.cutZoom) * k;
   v.cutPan += (to.cutPan - v.cutPan) * k;
   v.orbitDist += (to.orbitDist - v.orbitDist) * k;
+}
+
+/**
+ * The phone has just put its external camera back behind the boat (a double tap, `ViewState.resetOrbit`): what it
+ * says now is the usual place for the boat's heading [rad], and it was not there in what it said before. The
+ * shared screen then lets go of that player's steering of the common camera.
+ */
+export function orbitHome(now: ViewInfo, before: ViewInfo | null, heading: number): boolean {
+  if (!before || now.orbitPitch !== ORBIT.pitch || now.orbitDist !== ORBIT.dist) return false;
+  if (now.orbitYaw === before.orbitYaw && now.orbitPitch === before.orbitPitch && now.orbitDist === before.orbitDist) return false;
+  const off = now.orbitYaw - (ORBIT.yaw - heading);
+  // The phone's heading is a moment older or newer than the screen's.
+  return Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.05;
 }
 
 const KN = 3600 / 1852;

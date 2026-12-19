@@ -73,9 +73,11 @@ export type CameraView =
   /**
    * A camera placed from outside (the shared screen's common camera, NED). With `split`, the view is one half of a
    * picture `1 + f` times as wide, `side` 0 its left part and 1 its right: at f = 1 two halves side by side make
-   * the whole picture, so the screen can go from two halves to one without a jump.
+   * the whole picture, so the screen can go from two halves to one without a jump. With `overlap` [px] the view is
+   * that much wider than its half, towards the other one (the shared screen's leaning line between the halves is
+   * cut out of the two): the camera is centred in the half itself at f = 0, and the two meet as before at f = 1.
    */
-  | { mode: 'free'; eye: Vec3; target: Vec3; split?: { side: 0 | 1; f: number } };
+  | { mode: 'free'; eye: Vec3; target: Vec3; split?: { side: 0 | 1; f: number; overlap?: number } };
 
 const CUTAWAY_FOV = 40;
 
@@ -303,9 +305,15 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     const W = container.clientWidth || 1;
     const H = container.clientHeight || 1;
     const f = Math.max(0, Math.min(1, v.split?.f ?? 0));
-    const full = W * (1 + f);
+    const over = Math.max(0, Math.min(W / 2, v.split?.overlap ?? 0));
+    // The half itself, without what it reaches over the other one.
+    const half = W - over;
+    const right = v.split?.side === 1;
+    const full = W + (2 * half - W) * f;
+    // Alone (f = 0) centred in the half; together (f = 1) the left view from the picture's left edge and the right one to its right edge.
+    const x = (right ? -over / 2 : over / 2) * (1 - f) + (right ? half - over : 0) * f;
     camera.aspect = full / H;
-    camera.setViewOffset(full, H, v.split?.side === 1 ? W * f : 0, 0, W, H);
+    camera.setViewOffset(full, H, x, 0, W, H);
     freeOffset = true;
     camera.position.copy(nedToThree(v.eye, freeEye));
     camera.up.set(0, 1, 0);

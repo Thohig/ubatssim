@@ -21,6 +21,7 @@ import { IDX_SHAFT, Simulation, type Telemetry } from '../sim/simulation';
 import { World } from '../sim/world';
 import { quatToMat3 } from '../sim/math/quat';
 import type { Mat3 } from '../sim/math/mat';
+import { courseById } from '../control/courses';
 import type { OtherBoat, OwnBoat, Snapshot, WorldInfo } from './protocol';
 
 /** How far behind the newest snapshot the page draws [s]: one snapshot and a margin for the network's unevenness. */
@@ -56,6 +57,10 @@ export class RemoteBoat implements BoatView {
   private seq = 0;
 
   readonly assist = { depthLimit: () => this.own?.depthLimit ?? 250 };
+
+  get course(): { id: string; gate: number; t0: number } | null {
+    return this.own?.course ?? null;
+  }
   readonly ascent = { headingGoal: () => this.own?.headingGoal ?? null };
   readonly conn = { plan: () => this.planState };
   readonly queue = { length: 0 };
@@ -227,8 +232,15 @@ export class RemoteSession implements SessionView {
     this.ctrl = new RemoteBoat(this.sim, this.world, send);
   }
 
+  /** The course the boat is on, from the last snapshot. */
+  get course(): { id: string; gate: number; t0: number } | null {
+    return this.ctrl.course;
+  }
+
   get waypoint(): [number, number] | null {
-    return AREA_INFO[this.sim.areaId].patrol.depot.position;
+    const run = this.course;
+    const gate = run ? courseById(run.id)?.gates[run.gate] : undefined;
+    return gate ? gate.at : AREA_INFO[this.sim.areaId].patrol.depot.position;
   }
 
   get env(): Environment {

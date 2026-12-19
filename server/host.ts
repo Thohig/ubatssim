@@ -280,11 +280,18 @@ export class WorldHost {
     return n;
   }
 
+  /** The courses' best times as last sent (`SharedWorld.bestVersion`). */
+  private bestSent = 0;
+
   /** One step of the world, and a snapshot every `SNAP_STEPS`. */
   step(): void {
     this.world.step();
     this.steps++;
     if (this.world.generation !== this.generationSent) this.changed();
+    if (this.world.bestVersion !== this.bestSent) {
+      this.bestSent = this.world.bestVersion;
+      this.sendWorldToAll();
+    }
     this.watchLost();
     if (this.steps % SNAP_STEPS === 0) this.flush();
   }

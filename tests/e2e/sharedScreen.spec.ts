@@ -59,11 +59,15 @@ test('a shared screen with two phones: both boats shown and steered, one picture
   // The second boat starts 400 m abeam of the first, both on the surface: one picture, with the names.
   await expect(screen.locator('#screen')).toHaveClass(/merged/, { timeout: 60_000 });
   await expect(screen.locator('.sc-label').nth(0)).toBeVisible();
+  await expect(screen.locator('.sc-pointer:visible')).toHaveCount(0);
 
   // The first player goes to the bridge (manned on the surface): the screen splits, and that half shows the bridge.
   await phones[0]!.keyboard.press('v');
   await expect(screen.locator('#screen')).not.toHaveClass(/merged/, { timeout: 30_000 });
   await expect(screen.locator('.sc-half[data-slot="0"] .sc-overlay')).toBeVisible({ timeout: 30_000 });
+  // Split: each half has an arrow to the other boat with the distance (they started 400 m apart), and no names over the boats.
+  for (const slot of [0, 1]) await expect(screen.locator(`.sc-pointer[data-slot="${slot}"] .sc-dist`)).toHaveText(/^\d{2,3} m$/, { timeout: 30_000 });
+  await expect(screen.locator('.sc-label:visible')).toHaveCount(0);
 
   // A phone that leaves the screen draws its own view again, and its half waits for a phone.
   await phones[1]!.keyboard.press('Escape');

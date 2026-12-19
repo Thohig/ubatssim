@@ -102,6 +102,8 @@ export interface WorldInfo {
   /** The ships and animals, in the order of the snapshots' `vessels` and `creatures`. */
   vessels: VesselDef[];
   creatures: CreatureDef[];
+  /** The best time on each of the area's courses that has one (control/courses.ts), and whose it is. */
+  best?: { id: string; name: string; time: number }[];
 }
 
 /** Another boat as the player may know of it: where it is and what it shows. */
@@ -142,6 +144,8 @@ export interface OwnBoat {
   depthGoal: number;
   hovering: boolean;
   depthLimit: number;
+  /** The course the boat is on (control/courses.ts): the gate it makes for (from 0) and when the run began [s, world time]; null on none. */
+  course?: { id: string; gate: number; t0: number } | null;
   headingGoal: number | null;
   sonar: {
     contacts: SonarContact[];

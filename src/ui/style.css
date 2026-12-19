@@ -567,6 +567,13 @@ body.cutaway #log { display: none; }
   width: min(560px, calc(100% - 720px)); min-width: min(360px, calc(100% - 24px));
   display: flex; flex-direction: column; gap: 6px; pointer-events: none; z-index: 2;
 }
+/* The course the boat is on: its name, the gate and the time, under the log. */
+#course { position: static; align-self: center; padding: 4px 12px; font-size: 13px; color: #ffd166; white-space: nowrap; pointer-events: none; }
+#course[hidden] { display: none; }
+body.cutaway #course { display: none; }
+.courses dt { margin-top: 10px; font-weight: 600; color: var(--accent); }
+.courses dd { margin: 2px 0 0; }
+.course-best { font-weight: 400; color: #ffd166; margin-left: 6px; }
 /* With the chart open, between the instrument panel and the chart, so that long log lines do not run under it. */
 @media (min-width: 1180px) and (min-height: 501px) {
   body.nav-open #top-center { left: 340px; right: calc(64px + var(--nav-w) + 12px); width: auto; min-width: 0; transform: none; }
@@ -647,12 +654,15 @@ body.controller #view-overlay { display: none; }
 .sc-half { position: absolute; top: 0; bottom: 0; width: 50%; overflow: hidden; }
 .sc-half[data-slot='0'] { left: 0; }
 .sc-half[data-slot='1'] { left: 50%; }
+/* Both in the external view: the halves reach over the middle, and each is cut along the leaning line (screenApp.ts). */
+#screen.slant .sc-half { width: calc(50% + var(--sc-over, 0px)); }
+#screen.slant .sc-half[data-slot='1'] { left: calc(50% - var(--sc-over, 0px)); }
 #screen.merged .sc-half[data-slot='0'] { width: 100%; }
 #screen.merged .sc-half[data-slot='1'] { display: none; }
 .sc-scene { position: absolute; inset: 0; }
 .sc-scene canvas { display: block; }
 .sc-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.sc-divider { position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: rgba(2, 18, 28, 0.9); transition: opacity 0.6s; pointer-events: none; }
+.sc-divider { position: absolute; top: -25%; bottom: -25%; left: 50%; width: 2px; margin-left: -1px; background: rgba(2, 18, 28, 0.9); transition: opacity 0.6s; pointer-events: none; }
 #screen.merged .sc-divider, #screen.solo .sc-divider { opacity: 0; }
 /* One player alone: the boat fills the screen, and the free place's code waits small in its corner. */
 .sc-half.full { left: 0; width: 100%; }
@@ -693,6 +703,16 @@ body.controller #view-overlay { display: none; }
 }
 .sc-label[data-slot='0'] { color: #ff9f43; }
 .sc-label[data-slot='1'] { color: #3fd0c9; }
+/* Split: where the other boat is, at the edge of each half. */
+.sc-pointer {
+  position: absolute; left: 0; top: 0; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 2px;
+  pointer-events: none; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.sc-pointer[hidden] { display: none; }
+.sc-pointer[data-slot='0'] { color: #3fd0c9; }
+.sc-pointer[data-slot='1'] { color: #ff9f43; }
+.sc-arrow { width: 26px; height: 22px; background: currentColor; clip-path: polygon(0 18%, 100% 50%, 0 82%, 22% 50%); filter: drop-shadow(0 0 2px rgba(2, 18, 28, 0.9)); }
+.sc-dist { padding: 1px 6px; border-radius: 4px; background: rgba(4, 16, 24, 0.7); }
 .sc-top { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center; z-index: 4; }
 .sc-btn {
   font: inherit; color: var(--text); background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 6px;

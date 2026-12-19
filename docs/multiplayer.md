@@ -447,20 +447,55 @@ testad i `tests/shareCamera.test.ts`).
   - **En i ytläge och en neddykt:** kameran står under vattnet ovanför mittpunkten, och syns inte båda därifrån
     förblir skärmen delad.
 - **Hysteres:** ihop från `MERGE_SHARE` och isär under `SPLIT_SHARE` (4,3 %); under vattnet
-  ihop under 80 % av dimmans gräns (`MERGE_AT`) och isär över 100 %; varje läge minst 3 s (`HOLD`), så att
+  ihop under 80 % av dimmans gräns (`MERGE_AT`) och isär över 100 %; varje läge minst 6 s (`HOLD`, förut 3 s), så att
   skärmen inte fladdrar när ubåtarna går parallellt vid gränsen.
+- **Farten mot varandra:** gränserna ser `LEAD_TIME` (6 s) framåt längs ubåtarnas närmandefart (avståndets ändring,
+  dämpad över en sekund och högst 30 m/s, så att ett hopp till en ny plats inte räknas som fart). Ubåtar som närmar
+  sig fort slås ihop lite tidigare och ubåtar som skiljs fort delas lite tidigare, högst 12 % av storleken i bilden
+  (`LEAD_MAX`). Det är väl innanför avståndet mellan de två gränserna (22 %), så att ubåtar som pendlar vid en gräns
+  byter läge högst en gång (testet kör tre minuter vid var gräns).
 - **Kameran:** siktar på mittpunkten, tvärs över linjen mellan ubåtarna, på den sida där spelare 1 hamnar till
   vänster och spelare 2 till höger. Ju mer den skulle se ubåtarna rakt förifrån eller akterifrån (`endOn`; två
   ubåtar bredvid varandra på samma kurs), desto högre står den och ser ned på dem: höjden är 0,25 av avståndet sedd
   från sidan och 0,5 rakt i linje (`LOOK_DOWN`; högre syns sömmen mellan vågornas rutnät och det plana havet), så att längden syns. Förut sågs de rakt akterifrån, små och korta.
   Avståndet räcker för båda ubåtarna, för och akter, med marginalen 1,2 i bilden, aldrig närmare än yttervyns 73 m. Läget, riktningen och avståndet dämpas
   (0,3 s, ungefär en sekund till ro), och riktningen vänder inte tvärt när ubåtarna byter plats: den går runt med
-  dem. Närmare än 15 m behåller kameran sin sida. Den sköts automatiskt och går inte att vrida.
-- **Övergången:** ihop glider båda halvornas kameror från yttervyn till den gemensamma kamerans läge på en sekund,
+  dem. Närmare än 15 m behåller kameran sin sida.
+- **Djupt:** är båda ubåtarna djupare än 12 m står kameran i höjd med dem, 8 % av avståndet över deras medeldjup
+  (minst 4 m, högst 12 m, `LEVEL`), i stället för att stiga mot ytan som förut. Dimmans gräns räknas på kamerans
+  djup som förut. Med en ubåt i ytläge och en neddykt står kameran som förut under vattnet ovanför mittpunkten.
+- **Spelarna styr kameran:** medan bilden är gemensam vrider telefonernas drag kameran runt mittpunkten och höjer
+  eller sänker den, och nyp zoomar. Telefonen skickar som förut bara sin egen yttervys kamera; skärmen räknar vad
+  den har ändrats sedan halvorna gick ihop (`trackSteer`, också hela varv) och lägger det på den gemensamma kameran
+  (`Steer`: vridning, höjdvinkel och zoom). Bilden börjar alltså alltid från kamerans eget läge, och ett
+  dubbeltryck (telefonen ställer sin kamera bakom ubåten, `orbitHome` i `wiring.ts` känner igen det) släpper
+  spelarens styrning. Styr båda gäller medelvärdet (`meanSteer`; en spelare som knappt rört kameran väger lite, så
+  att den enes första rörelse inte halverar den andres). Gränserna (`STEER`): i luften från 0,08 till 1,35 rad
+  över ubåtarna och alltid minst 5 m över vattnet, under vattnet aldrig under ubåtarna (botten kan vara där) och
+  minst 5 m under ytan; aldrig närmare än att båda ubåtarna, för och akter, ryms i bilden, och aldrig längre bort
+  än att halvorna skulle förbli ihop (storleken i bilden 5 % över `SPLIT_SHARE`, och under vattnet inom dimman).
+  Styrningen ändrar inte när halvorna slås ihop eller delas: det avgör kamerans eget läge. När skärmen delas står
+  spelarens egen kamera där telefonen har den, alltså vriden lika mycket som spelaren vred den gemensamma.
+- **Övergången:** ihop glider båda halvornas kameror från spelarens egen kamera (`orbitPose`, där telefonen har
+  den) till den gemensamma kamerans läge på en sekund, mjukt i början och slutet (`glideCamera`, `ease`),
   och varje halva visar samtidigt mer och mer av sin del av en bild som är dubbelt så bred (`CameraView` `free` med
   `split`: `setViewOffset` på en bild `1 + f` gånger så bred). Vid f = 1 är de två halvorna tillsammans exakt den
   gemensamma bilden, och då tar scen 1 hela skärmen, mittlinjen tonas bort och scen 2 slutar rita. Isär sker samma
   sak baklänges, tillbaka till yttervyns läge.
+- **Lutande delning:** medan skärmen är delad och båda har yttervyn lutar linjen mellan halvorna tvärs över
+  riktningen till den andra ubåten, som de två halvornas kameror ser den tillsammans (`dividerTilt`: riktningen
+  från spelare 1:s ubåt till spelare 2:s i var kameras bild, medelvärdet; kameror som ser den åt motsatta håll ger
+  ingen lutning). Högst 15° (`MAX_TILT`), dämpad över ett par sekunder, och linjen går alltid genom skärmens mitt:
+  spelare 1 behåller vänster halva, så lutningen säger bara om den andra ubåten är uppåt eller nedåt i bilden
+  (längre fram eller grundare, längre bak eller djupare), inte om den är till vänster. De två scenerna är då var
+  sin canvas som når en bit över mitten (`#screen.slant`, `--sc-over`), var och en klippt längs linjen med
+  `clip-path`, och kameran centreras i den egna halvan med `setViewOffset` (`split.overlap`), så att ubåten står
+  mitt i halvan som förut. Under övergången rätas linjen upp i takt med att halvorna glider ihop. Med en spelare i
+  periskopet, på bryggan, i manöverrummet eller genomskärningen är delningen rak som förut.
+- **Pilen till den andra ubåten:** delad visar varje halva en pil vid kanten åt det håll den andra ubåten ligger i
+  bilden, med avståndet (tiotal meter, från 1 km kilometer med en decimal), i den andra spelarens färg
+  (`screenDirection`, `edgePoint`). Den visas i yttervyn, på bryggan och i periskopet, inte i manöverrummet eller
+  genomskärningen, och inte i den gemensamma bilden eller utan en andra ubåt.
 - **Ritningen:** ihopslaget ritas bara scen 1. Den andra ubåten ritas av `OtherSubsView` genom `RenderState.others`,
   med läget ur skärmens egen `RemoteSession` för ubåt 2, inte ur ubåt 1:s ögonblicksbild: den är interpolerad
   likadant och finns kvar också när servern inte skickar med den andra ubåten. Terrängen och vattnet följer

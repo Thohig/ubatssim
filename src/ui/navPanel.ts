@@ -23,6 +23,7 @@ import { cavitationSpeed } from '../sim/acoustics';
 import { AREAS, type AreaId } from '../sim/config/areas';
 import { heightFunction, seabedDepth } from '../sim/terrain';
 import { getLang, shown, tr } from '../i18n/lang';
+import { areaCourses } from '../control/courses';
 import { h } from './dom';
 
 export type NavMode = 'chart' | 'sonar';
@@ -30,6 +31,8 @@ export type NavMode = 'chart' | 'sonar';
 export interface NavContext {
   ctrl: BoatView;
   waypoint: [number, number] | null;
+  /** The course the boat is on (its gates are numbered on the chart). */
+  course?: { id: string; gate: number } | null;
   lighthouses: readonly Lighthouse[];
   /** The other submarines the player can see (in the shared world), and whether a bot steers each. */
   others?: readonly { name: string; bot: boolean; position: readonly [number, number, number] }[];
@@ -365,6 +368,21 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
         g.arc(x, y, 4, 0, 2 * Math.PI);
         g.fill();
         g.fillText(label, x + 6, placeLabel(labels, x + 6, y - 4, g.measureText(label).width));
+      }
+      // The courses' gates: rings, the course's name at its first gate, and the gates of the course the boat is on numbered.
+      for (const c of areaCourses(ctx.ctrl.sim.areaId)) {
+        const on = ctx.course?.id === c.id;
+        g.strokeStyle = g.fillStyle = on ? '#ffd166' : 'rgba(255, 209, 102, 0.55)';
+        g.lineWidth = on ? 1.5 : 1;
+        c.gates.forEach((gate, i) => {
+          const [x, y] = pt(gate.at);
+          if (x < -20 || x > w + 20 || y < -20 || y > H + 20) return;
+          g.beginPath();
+          g.arc(x, y, on && i === ctx.course!.gate ? 6 : 3.5, 0, 2 * Math.PI);
+          g.stroke();
+          const label = i === 0 ? shown(c.title) : on ? String(i + 1) : '';
+          if (label) g.fillText(label, x + 6, placeLabel(labels, x + 6, y - 4, g.measureText(label).width));
+        });
       }
       // The buoy, or an arrow at the edge towards it.
       if (ctx.waypoint) {
