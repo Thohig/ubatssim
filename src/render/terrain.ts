@@ -11,6 +11,7 @@ import { AREAS, type AreaId } from '../sim/config/areas';
 import { heightFunction, type HeightFn } from '../sim/terrain';
 import { buildPatch, type PatchData, type PatchRequest } from './terrainBuild';
 import type { WorkerRequest } from './terrainWorker';
+import { ENV_PARTS, loadModel, partGeometry } from './hullParts';
 
 /**
  * The detailed patch around the boat (8 m cells). It is re-centred when the
@@ -91,6 +92,23 @@ function createScatter(scene: THREE.Scene) {
   }
   windows.visible = false;
   scene.add(trees, bodies, roofs, windows);
+  // The modelled spruce and cottage (miljo.glb) take the primitives' place: shaded by their vertex colours, tinted
+  // by the instance's colour, and the roof is part of the house. Few triangles each: they are drawn in thousands.
+  void loadModel('miljo').then((m) => {
+    const tree = m && partGeometry(m, ENV_PARTS.tree);
+    const house = m && partGeometry(m, ENV_PARTS.house);
+    const lit = m && partGeometry(m, ENV_PARTS.houseWindows);
+    if (!tree || !house || !lit) return;
+    for (const [mesh, g] of [[trees, tree], [bodies, house], [windows, lit]] as const) {
+      mesh.geometry.dispose();
+      (mesh as THREE.InstancedMesh<THREE.BufferGeometry>).geometry = g;
+    }
+    for (const mesh of [trees, bodies]) {
+      (mesh.material as THREE.MeshStandardMaterial).vertexColors = true;
+      (mesh.material as THREE.MeshStandardMaterial).needsUpdate = true;
+    }
+    roofs.visible = false;
+  });
   const m4 = new THREE.Matrix4();
   const q = new THREE.Quaternion();
   const v = new THREE.Vector3();

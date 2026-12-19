@@ -6,7 +6,7 @@
  *
  * A failed load is no error: the boats and the ships keep their primitives.
  */
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { DRACO_GLTF_CONFIG, DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { applyHullParts, type SubmarineModel } from './submarineModel';
@@ -43,6 +43,33 @@ export function loadModel(name: string): Promise<THREE.Object3D | null> {
   models.set(name, loading);
   return loading;
 }
+
+/**
+ * A part's geometry (a copy, for the caller to own and dispose) in its node's own frame, or null if the file has
+ * no such mesh. The node's place is `partAt`.
+ */
+export function partGeometry(model: THREE.Object3D, name: string): THREE.BufferGeometry | null {
+  const o = model.getObjectByName(name);
+  return o instanceof THREE.Mesh ? (o.geometry as THREE.BufferGeometry).clone() : null;
+}
+
+/** Where a part or an empty of the file stands, or null. */
+export function partAt(model: THREE.Object3D, name: string): THREE.Vector3 | null {
+  return model.getObjectByName(name)?.position.clone() ?? null;
+}
+
+/** The parts of miljo.glb (assets/blender/env_build.py). */
+export const ENV_PARTS = {
+  whales: { clicks: 'Clicks', song: 'Song', pulse: 'Pulse', whistle: 'Whistle' },
+  lighthouse: 'lighthouse',
+  lighthouseLamp: 'lighthouseLamp',
+  buoys: { red: 'buoyRed', green: 'buoyGreen', yellow: 'buoyYellow' },
+  buoyLamp: 'buoyLamp',
+  wreck: (i: number) => `wreck${i}`,
+  tree: 'tree',
+  house: 'house',
+  houseWindows: 'houseWindows',
+} as const;
 
 /** The scene of ubat.glb. */
 export const loadHullParts = (): Promise<THREE.Object3D | null> => loadModel('ubat');

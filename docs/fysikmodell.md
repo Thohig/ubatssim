@@ -1,5 +1,7 @@
 # Fysikmodellen
 
+[English](physics.md) · **Svenska**
+
 Det här dokumentet beskriver hur simuleringen i `src/sim/` fungerar: ekvationer, data, källor och vilka förenklingar som gjorts. Alla parametrar finns i `src/sim/config/` med kommentar om källa och enhet. Värden som inte är kontrollerade mot den angivna källan är märkta `// APPROX`.
 
 ## Källor

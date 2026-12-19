@@ -11,6 +11,7 @@ import type { CreatureDef, CreatureState } from '../sim/life';
 import type { VesselDef, VesselState } from '../sim/vessel';
 import { nedToThree } from './coords';
 import { disposeTree } from './dispose';
+import { ENV_PARTS, loadModel, partAt, partGeometry } from './hullParts';
 
 export interface LifeInput {
   t: number;
@@ -70,6 +71,9 @@ export class LifeView {
   private readonly e = new THREE.Euler();
   private readonly v = new THREE.Vector3();
   private readonly s = new THREE.Vector3(1, 1, 1);
+  /** miljo.glb when it has loaded: the modelled whales. */
+  private models: THREE.Object3D | null = null;
+  private last: [readonly CreatureDef[], readonly VesselDef[], readonly [number, number][]] | null = null;
 
   constructor(
     scene: THREE.Scene,
@@ -84,10 +88,16 @@ export class LifeView {
     this.birds.count = 0;
     this.birds.frustumCulled = false;
     scene.add(this.birds);
+    void loadModel('miljo').then((m) => {
+      if (!m) return;
+      this.models = m;
+      if (this.last) this.set(...this.last);
+    });
   }
 
   /** The animals, and the vessels and lighthouses the gulls follow. */
   set(creatures: readonly CreatureDef[], vessels: readonly VesselDef[], coast: readonly [number, number][]): void {
+    this.last = [creatures, vessels, coast];
     disposeTree(this.group);
     this.whales = creatures.map((c) => (c.kind === 'whale' ? this.whale(c) : null));
     this.schools = creatures.map((c) => (c.kind === 'school' ? this.school(c) : null));
@@ -117,8 +127,25 @@ export class LifeView {
     const tails: THREE.Object3D[] = [];
     // A pod of killer whales: four animals side by side.
     const count = c.sound === 'whistle' ? 4 : 1;
+    // The modelled animal (one metre long in the file, nose forward), or the primitives until it has loaded.
+    const kind = (ENV_PARTS.whales as Record<string, string>)[c.sound];
+    const bodyG = this.models && kind ? partGeometry(this.models, `whale${kind}Body`) : null;
+    const tailG = this.models && kind ? partGeometry(this.models, `whale${kind}Tail`) : null;
+    const joint = this.models && kind ? partAt(this.models, `whale${kind}Tail`) : null;
+    const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 });
     for (let k = 0; k < count; k++) {
       const a = new THREE.Group();
+      if (bodyG && tailG && joint) {
+        const body = new THREE.Mesh(k === 0 ? bodyG : bodyG.clone(), skin);
+        const tail = new THREE.Mesh(k === 0 ? tailG : tailG.clone(), skin);
+        tail.position.copy(joint);
+        a.add(body, tail);
+        a.scale.setScalar(L);
+        tails.push(tail);
+        a.position.set((k - (count - 1) / 2) * 0.9 * L, 0, (k % 2) * 0.6 * L);
+        root.add(a);
+        continue;
+      }
       const body = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), mat);
       // Sperm whales have the big square head.
       body.scale.set(0.11 * L, 0.11 * L, 0.5 * L);

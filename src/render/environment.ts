@@ -9,6 +9,7 @@ import type { WaveComponent } from '../sim/waves';
 import { WAVE_GLSL, createPacked, drawnElevation, packWaves } from './waveShader';
 import { nedToThree } from './coords';
 import { disposeTree } from './dispose';
+import { ENV_PARTS, loadModel, partAt, partGeometry } from './hullParts';
 import { createSeaLife } from './seaLife';
 import { createTerrain } from './terrain';
 
@@ -267,6 +268,46 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
   const sharedLighthouse = new Set<THREE.Material>([towerMat, bandMat]);
   let lamps: { mark: LightMark; glow: THREE.Sprite; lamp: THREE.Mesh }[] = [];
 
+  /** miljo.glb when it has loaded: the modelled lighthouse, buoys and wrecks. */
+  let models: THREE.Object3D | null = null;
+  const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 });
+  sharedLighthouse.add(paint);
+  let shown: { area: AreaId; decor: AreaDecor; height: HeightFn } | null = null;
+  const buildLights = (lighthouses: readonly LightMark[], height: HeightFn) => {
+    disposeTree(lighthouseGroup, sharedLighthouse);
+    lamps = [];
+    for (const mark of lighthouses) {
+      const base = Math.max(0.5, height(mark.position[0], mark.position[1]));
+      const g = new THREE.Group();
+      nedToThree([mark.position[0], mark.position[1], -base], g.position);
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 12, 12), towerMat);
+      tower.position.y = 6;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 2, 12), bandMat);
+      band.position.y = 8;
+      const lamp = new THREE.Mesh(
+        new THREE.SphereGeometry(0.9, 12, 8),
+        new THREE.MeshBasicMaterial({ color: LAMP_COLOURS[mark.color], fog: false }),
+      );
+      const towerG = models && partGeometry(models, ENV_PARTS.lighthouse);
+      const lampY = (models && partAt(models, ENV_PARTS.lighthouseLamp)?.y) || 13;
+      lamp.position.y = lampY;
+      if (towerG) lamp.scale.setScalar(0.6);
+      const glow = new THREE.Sprite(
+        // Lights carry much further than the land can be seen: no fog on the glow.
+        new THREE.SpriteMaterial({ map: glowTex, color: LAMP_COLOURS[mark.color], blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false }),
+      );
+      glow.scale.setScalar(0.05);
+      glow.position.y = lampY;
+      if (towerG) {
+        tower.geometry.dispose();
+        band.geometry.dispose();
+        g.add(new THREE.Mesh(towerG, paint), lamp, glow);
+      } else g.add(tower, band, lamp, glow);
+      lighthouseGroup.add(g);
+      lamps.push({ mark, glow, lamp });
+    }
+  };
+
   // Light rays: tall planes hanging from the surface, bright at the top and fading down, facing the
   // camera, swaying slowly. Only in daylight with the camera under the surface; they fade out by ~40 m.
   const rayTex = (() => {
@@ -330,7 +371,15 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
       glow.position.y = 3.8;
       const chain = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 30, 4), new THREE.MeshBasicMaterial({ color: 0x2a2a2a }));
       chain.position.y = -15;
-      g.add(body, top, lamp, glow, chain);
+      const buoyG = models && partGeometry(models, ENV_PARTS.buoys[b.color]);
+      if (buoyG) {
+        body.geometry.dispose();
+        top.geometry.dispose();
+        mat.dispose();
+        const y = partAt(models!, ENV_PARTS.buoyLamp)?.y ?? 3.8;
+        lamp.position.y = glow.position.y = y;
+        g.add(new THREE.Mesh(buoyG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6 })), lamp, glow, chain);
+      } else g.add(body, top, lamp, glow, chain);
       decorGroup.add(g);
       buoyLamps.push({ glow, lamp, colour: BUOY_LAMPS[b.color], phase: i * 0.7 });
     });
@@ -339,7 +388,7 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
     if (spec.kind === 'shelf') {
       const rust = new THREE.MeshStandardMaterial({ color: 0x4a3a2c, roughness: 1 });
       const growth = new THREE.MeshStandardMaterial({ color: 0x3f4a3a, roughness: 1 });
-      for (const w of spec.params.wrecks) {
+      for (const [i, w] of spec.params.wrecks.entries()) {
         // The bottom beside the wreck.
         const side = height(w.at[0] + 2 * w.beam * Math.sin(w.heading), w.at[1] - 2 * w.beam * Math.cos(w.heading));
         const g = new THREE.Group();
@@ -347,6 +396,13 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
         g.rotation.order = 'YXZ';
         g.rotation.y = -w.heading;
         g.rotation.z = w.list;
+        // The modelled wreck is built to this wreck's own measures (assets/blender/env_build.py).
+        const wreckG = models && partGeometry(models, ENV_PARTS.wreck(i));
+        if (wreckG) {
+          g.add(new THREE.Mesh(wreckG, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 })));
+          decorGroup.add(g);
+          continue;
+        }
         const hull = new THREE.Mesh(new THREE.BoxGeometry(w.beam, w.height * 0.75, w.length, 1, 1, 4), rust);
         const pos = hull.geometry.attributes.position as THREE.BufferAttribute;
         for (let i = 0; i < pos.count; i++) if (pos.getZ(i) < -w.length * 0.3) pos.setX(i, pos.getX(i) * Math.max(0.15, (pos.getZ(i) + w.length / 2) / (w.length * 0.2)));
@@ -363,6 +419,15 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
     }
   };
 
+  void loadModel('miljo').then((m) => {
+    if (!m) return;
+    models = m;
+    if (shown) {
+      buildLights(shown.decor.lighthouses, shown.height);
+      buildDecor(shown.area, shown.decor, shown.height);
+    }
+  });
+
   let particlesOn = true;
   return {
     setParticles(on) {
@@ -376,7 +441,6 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
       return elevation(x, z);
     },
     setArea(area, decor, conditions, w) {
-      const lighthouses = decor.lighthouses;
       terrain.setArea(area);
       night = conditions === 'night' || conditions === 'dusk';
       terrain.setNight(night);
@@ -396,31 +460,8 @@ export function createEnvironment(scene: THREE.Scene, hemi: THREE.HemisphereLigh
       waveUniforms.uSnellDeep.value.copy(surfaceColor).lerp(deepColor, 0.55);
       hemi.intensity = palette.hemi;
       sun.intensity = palette.sun;
-      disposeTree(lighthouseGroup, sharedLighthouse);
-      lamps = [];
-      for (const mark of lighthouses) {
-        const base = Math.max(0.5, height(mark.position[0], mark.position[1]));
-        const g = new THREE.Group();
-        nedToThree([mark.position[0], mark.position[1], -base], g.position);
-        const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.6, 12, 12), towerMat);
-        tower.position.y = 6;
-        const band = new THREE.Mesh(new THREE.CylinderGeometry(1.25, 1.35, 2, 12), bandMat);
-        band.position.y = 8;
-        const lamp = new THREE.Mesh(
-          new THREE.SphereGeometry(0.9, 12, 8),
-          new THREE.MeshBasicMaterial({ color: LAMP_COLOURS[mark.color], fog: false }),
-        );
-        lamp.position.y = 13;
-        const glow = new THREE.Sprite(
-          // Lights carry much further than the land can be seen: no fog on the glow.
-          new THREE.SpriteMaterial({ map: glowTex, color: LAMP_COLOURS[mark.color], blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: false, fog: false }),
-        );
-        glow.scale.setScalar(0.05);
-        glow.position.y = 13;
-        g.add(tower, band, lamp, glow);
-        lighthouseGroup.add(g);
-        lamps.push({ mark, glow, lamp });
-      }
+      shown = { area, decor, height };
+      buildLights(decor.lighthouses, height);
       buildDecor(area, decor, height);
     },
     update(sub, camera, t) {

@@ -19,6 +19,7 @@ ub = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(ub)
 
 COLL = 'manoverrum'
+MAT = 'room'  # the material every object gets (env_build.py sets its own)
 Y0, Y1 = 3.0, 13.0
 ZD = 0.3     # the upper deck (body z −0.3)
 R = 2.82     # the pressure hull's inside
@@ -144,7 +145,7 @@ class Build:
         me = bpy.data.meshes.new(name)
         bm.to_mesh(me)
         bm.free()
-        me.materials.append(bpy.data.materials['room'])
+        me.materials.append(bpy.data.materials[MAT])
         me.color_attributes.active_color = me.color_attributes['Col']
         me.color_attributes.render_color_index = me.color_attributes.find('Col')
         ob = bpy.data.objects.new(name, me)
