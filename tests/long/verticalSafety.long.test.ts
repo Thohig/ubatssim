@@ -12,9 +12,15 @@ import { Simulation } from '../../src/sim/simulation';
 
 const DEG = Math.PI / 180;
 
-function play(area: AreaId, start: string) {
+function play(area: AreaId, start: string, north?: number) {
   const s = new GameSession(freePlaySpec(area, start, 'day', 'calm', '')!);
   const c = s.ctrl;
+  if (north !== undefined) {
+    // The whole state vector is replaced, never changed in place.
+    const y = new Float64Array(s.sim.y);
+    y[0] = north;
+    s.sim.y = y;
+  }
   const run = (seconds: number, each?: () => boolean | void) => {
     for (let i = 0; i < seconds * 100; i++) {
       s.step();
@@ -32,7 +38,8 @@ describe('land ahead', () => {
   // At 12 knots towards the side of the fjord the depth limit took the boat to the surface (the sail out)
   // and the crew slowed only to 4 knots: it ran aground at 5,5 knots with a leak.
   it('submerged at 12 knots: full astern and a turn to the deeper side, no grounding, the depth kept', () => {
-    const { c, send, run } = play('fjord', 'sea');
+    // From 2,5 km south of the mouth, where the start lay when this was played (it is nearer the sill now).
+    const { c, send, run } = play('fjord', 'sea', -2500);
     send({ kind: 'setSpeed', knots: 12 });
     send({ kind: 'setDepth', depth: 13 });
     let shallowest = Infinity;
