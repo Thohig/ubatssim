@@ -9,6 +9,7 @@ import type { Mat3 } from '../sim/math/mat';
 import type { Vec3 } from '../sim/math/vec3';
 import { nedToThree, rotationToThree } from './coords';
 import { disposeTree } from './dispose';
+import { modelHull } from './hullParts';
 import { buildSubmarineModel, updateSubmarineModel, type SubmarineModel } from './submarineModel';
 
 /** Another boat as the view needs it. */
@@ -41,6 +42,7 @@ export class OtherSubsView {
       let m = this.models.get(o.id);
       if (!m) {
         m = buildSubmarineModel(this.cfg);
+        modelHull(m);
         for (const layer of [m.layers.pressureHull, m.layers.tanks, m.layers.compartments]) layer.visible = false;
         this.scene.add(m.root);
         this.models.set(o.id, m);

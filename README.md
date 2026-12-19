@@ -166,6 +166,7 @@ Piltangenterna följer Auto / Hand (Hand bara i expertläge).
 | Shift + S | Nödblåsning: båda huvudballasttankarna blåses på vilket djup som helst, full fart och djupmålet ytan | Samma |
 | V | Byt vy (yttre, bryggan, periskopet, manöverrummet, genomskärningen). Besättningen bemannar bryggan i ytläge. | Byt vy (bryggan måste vara bemannad) |
 | ← / → i manöverrummet | Nästa eller föregående plats (Shift + ←/→ styr) | Samma |
+| ↑ / ↓ i manöverrummet | Gå framåt eller bakåt dit du tittar | Samma |
 | P | Periskop upp / ned | Samma |
 | Z | Periskopets förstoring, 1,5× / 6× (i genomskärningen: ovanifrån / från sidan) | Samma |
 | C | Genomskärning på / av | Samma |
@@ -205,7 +206,7 @@ Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På
 | **Yttre** | Bakom och ovanför ubåten. Dra för att vrida, nyp eller scrolla för att zooma. | Alltid |
 | **Bryggan** | Överst i tornet. Dra för att titta runt. Kompassband med bäring och bojens riktning. | När bryggan är bemannad, i ytläge |
 | **Periskopet** | I periskophuvudet: hårkors, bäringsskala och förstoring 1,5× eller 6×. Vrid med ←/→ eller genom att dra. | När periskopet är uppe |
-| **Manöverrummet** | Inne i manöverrummet, vid en av fem platser: periskopet, pulpeten, ballastpanelen, plottbordet och sonarhytten. Dra för att titta runt. | Alltid (Vy) |
+| **Manöverrummet** | Inne i manöverrummet. Gå runt med ↑ / ↓ eller ett tryck på durken, eller gå till en av fem platser: periskopet, pulpeten, ballastpanelen, plottbordet och sonarhytten. Dra för att titta runt. | Alltid (Vy) |
 | **Genomskärning** | Utanför ubåten, som är uppskuren längs mittlinjen (från styrbord) eller genom övre däck (ovanifrån). | Alltid (Vy eller C) |
 
 - **Bryggan** är bemannad i ytläge. Den måste utrymmas innan ubåten dyker:
@@ -219,7 +220,8 @@ Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På
   - **Det som lever:** vatten i en läckande avdelning (med vågrät yta), batterierna som lyser grönt när de laddas och gult och rött när de tar slut och dieslarna som skakar när de går.
   - **På små skärmar** döljs kontrollerna och instrumentpanelen medan snittet visas. Vy, C eller Esc går tillbaka.
 - **Manöverrummet** är vyn inifrån, den som djupt nere visar hur ubåten mår utan att se ut. Inga människor, samma inredning som i genomskärningen.
-  - **Platserna:** ←/→ eller **Plats** (uppe till höger, på mobil under Vyer ▾) går mellan **Periskopet**, **Pulpeten**, **Ballastpanelen**, **Plottbordet** och **Sonarhytten**. Dra för att titta runt. Shift + ←/→ styr som vanligt.
+  - **Platserna:** ←/→ eller **Plats** (uppe till höger, på mobil under Vyer ▾) går mellan **Periskopet**, **Pulpeten**, **Ballastpanelen**, **Plottbordet** och **Sonarhytten**. Ögat går dit runt möblerna i stället för att hoppa. Dra för att titta runt, hela varvet. Shift + ←/→ styr som vanligt.
+  - **Gå runt:** ↑ / ↓ går framåt och bakåt åt det håll du tittar, och ett tryck på durken går dit. Möblerna, skotten och skrovet står i vägen, och längs en möbel glider du vidare. I manöverrummet ändrar ↑ / ↓ alltså inte djupet: använd djupskalan.
   - **Skärmarna** visar simuleringen: pulpeten djup, fart och kurs med målen, roder och djuproder (beordrat och verkligt) och en krängningsmätare med stampvinkeln; ballastpanelen tankarnas nivåer, lampor för ventiler och blåsning, HP-luften, batteriet och dörrarna; plottbordet sjökortet med kölvattnet, bäringslinjerna och bojen; sonarhytten ett vattenfall med bäringarna. **Tryck på en skärm** så öppnas panelen Manöver eller Ballast, sjökortet eller sonaren.
   - **Ljuset** är vitt, och rött på natten och i skymningen och med periskopet uppe. **Larmlampan** snurrar vid läcka, grundstötning, nödblåsning och nära krossdjupet. Grundstötningar och kollisioner skakar rummet (en kollision efter hur hård stöten var), och läcker manöverrummet syns vattnet på durken. Dörrarna i skotten står öppna eller stängda som i simuleringen, och en lampa hänger alltid rakt ned när ubåten stampar och krängar.
   - Hissas periskopet går vyn till periskopet när det är uppe.

@@ -6,9 +6,10 @@
  * Availability:
  *   bridge    – the bridge is manned (surfaced)
  *   periscope – the mast is fully raised
- *   control   – always: inside the control room at one of its stations
- *               (controlRoom.data.ts); drag to look round, ←/→ or Plats to
- *               go to the next station, tap a screen to open its panel
+ *   control   – always: inside the control room (controlRoom.data.ts); drag
+ *               to look round, ↑/↓ walk, ←/→ or Plats go to the next
+ *               station, a tap on the deck goes there and a tap on a screen
+ *               opens its panel
  *   cutaway   – always: the boat cut along the centre line (side) or through
  *               the upper deck (top); drag to turn, wheel or pinch to zoom,
  *               tap a space to select it and centre the view on it
@@ -17,7 +18,9 @@ import type { BoatView } from '../control/boatView';
 import type { OrderSource } from '../control/orders';
 import type { CameraView } from '../render/scene';
 import type { CutPlan } from '../render/cutaway';
-import { LOOK_PITCH, LOOK_YAW, STATION_NAME, STATION_ORDER, type StationId } from '../render/controlRoom.data';
+import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, controlStations, walkPath, walkSpace, walkStep, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
+import { SUBMARINE } from '../sim/config/submarine';
+import type { Vec3 } from '../sim/math/vec3';
 import { COMPACT_QUERY, isCompact } from './compact';
 
 export type ViewMode = 'external' | 'bridge' | 'periscope' | 'control' | 'cutaway';
@@ -93,6 +96,20 @@ export class ViewState {
   controlYaw = 0;
   controlPitch = 0;
   /**
+   * Control room: where the eye is when it is not at the station's own place (body frame [m]), or null at the
+   * station. Walking and the way to a station move it (`update`); the look stays relative to the station's.
+   */
+  controlEye: Vec3 | null = null;
+  /** Control room: −1, 0 or +1 while a walking key is held (back, still, ahead). */
+  walkDir = 0;
+  /** Control room: the corners left on the way (to the station when `toStation`, else to a tapped place). */
+  private path: [number, number][] = [];
+  private toStation = false;
+  /** How far the eye has walked [m], and its bob now [m] (up positive). */
+  private walked = 0;
+  private bob = 0;
+  private room: { stations: Station[]; walk: WalkSpace } | null = null;
+  /**
    * The external view's camera, steered from the shared screen's control desk (`orbitShared`): its direction from
    * the boat and its distance (`ORBIT`). Otherwise the orbit controls on the 3D view steer it, and these are unused.
    */
@@ -110,15 +127,39 @@ export class ViewState {
     if (mode === this.mode) return;
     this.mode = mode;
     this.trainDir = 0;
+    this.walkDir = 0;
     if (mode === 'bridge') {
       this.bridgeYaw = 0;
       this.bridgePitch = 0;
     }
-    if (mode === 'control') {
-      this.controlYaw = 0;
-      this.controlPitch = 0;
-    }
+    if (mode === 'control') this.atStation();
     for (const fn of this.listeners) fn(mode);
+  }
+
+  /** The control room's stations and deck (built on first use). */
+  private get layout(): { stations: Station[]; walk: WalkSpace } {
+    this.room ??= { stations: controlStations(SUBMARINE), walk: walkSpace(SUBMARINE) };
+    return this.room;
+  }
+
+  /** Control room: at the station's own place, looking its own way. */
+  private atStation(): void {
+    this.controlYaw = 0;
+    this.controlPitch = 0;
+    this.controlEye = null;
+    this.path = [];
+    this.toStation = false;
+    this.bob = 0;
+  }
+
+  /** Control room: on the way to a station or to a tapped place. */
+  get moving(): boolean {
+    return this.path.length > 0 || this.toStation;
+  }
+
+  /** Control room: where the eye is now (body frame [m]). */
+  eyeNow(): Vec3 {
+    return this.controlEye ?? this.layout.stations[this.station]!.eye;
   }
 
   /** Next available view after the present one. */
@@ -138,12 +179,101 @@ export class ViewState {
     this.goToStation(STATION_ORDER[(((this.station + dir) % n) + n) % n]!);
   }
 
-  /** Control room: a station by its id, looking its own way. */
+  /**
+   * Control room: a station by its id, looking its own way. In the room the eye goes there round the furniture and
+   * the look turns on the way (`update`); from another view it is there at once.
+   */
   goToStation(id: StationId): void {
+    const { stations, walk } = this.layout;
+    const from = stations[this.station]!;
+    const eye = this.eyeNow();
     this.station = Math.max(0, STATION_ORDER.indexOf(id));
-    this.controlYaw = 0;
-    this.controlPitch = 0;
+    const to = stations[this.station]!;
+    const there = this.controlEye === null && to === from && this.controlYaw === 0 && this.controlPitch === 0;
+    if (this.mode !== 'control' || there) {
+      this.atStation();
+      this.notify();
+      return;
+    }
+    // The look as it is, now counted from the new station's direction.
+    this.controlYaw = wrap(from.yaw + this.controlYaw - to.yaw);
+    this.controlPitch = from.pitch + this.controlPitch - to.pitch;
+    this.controlEye = [eye[0], eye[1], eye[2]];
+    this.path = walkPath(walk, [eye[0], eye[1]], [to.eye[0], to.eye[1]]) ?? [[to.eye[0], to.eye[1]]];
+    this.toStation = true;
     this.notify();
+  }
+
+  /** Control room: walk to a place on the deck (a tap there), round the furniture; nothing if there is no way. */
+  walkTo(x: number, y: number): void {
+    if (this.mode !== 'control') return;
+    const eye = this.eyeNow();
+    const path = walkPath(this.layout.walk, [eye[0], eye[1]], [x, y]);
+    if (!path || path.length === 0) return;
+    this.controlEye = [eye[0], eye[1], eye[2]];
+    this.path = path;
+    this.toStation = false;
+    this.notify();
+  }
+
+  /** Control room: `dt` s of walking with the keys, or on along the way to a station or a tapped place. */
+  private walk(dt: number): void {
+    const { stations, walk } = this.layout;
+    const st = stations[this.station]!;
+    let moved = 0;
+    if (this.walkDir !== 0) {
+      // The keys take over from a way under foot.
+      this.path = [];
+      this.toStation = false;
+      const eye = this.eyeNow();
+      const yaw = st.yaw + this.controlYaw;
+      const d = this.walkDir * WALK.speed * dt;
+      const [x, y] = walkStep(walk, [eye[0], eye[1]], Math.cos(yaw) * d, Math.sin(yaw) * d);
+      moved = Math.hypot(x - eye[0], y - eye[1]);
+      const k = 1 - Math.exp(-dt / 0.2);
+      this.controlEye = [x, y, eye[2] + (walk.z - eye[2]) * k];
+    } else if (this.moving && this.controlEye) {
+      const eye = this.controlEye;
+      let left = 0;
+      let p: readonly [number, number] = [eye[0], eye[1]];
+      for (const c of this.path) {
+        left += Math.hypot(c[0] - p[0], c[1] - p[1]);
+        p = c;
+      }
+      // To a station the look turns and the eye's height changes on the way: all three arrive together.
+      const goalZ = this.toStation ? st.eye[2] : walk.z;
+      const turn = this.toStation ? WALK.turn * (Math.abs(this.controlYaw) + Math.abs(this.controlPitch)) : 0;
+      const f = Math.min(1, (WALK.glide * dt) / Math.max(1e-6, left + turn));
+      let go = left * f;
+      moved = go;
+      let x = eye[0];
+      let y = eye[1];
+      while (this.path.length > 0) {
+        const c = this.path[0]!;
+        const d = Math.hypot(c[0] - x, c[1] - y);
+        if (d > go) {
+          x += ((c[0] - x) * go) / d;
+          y += ((c[1] - y) * go) / d;
+          break;
+        }
+        go -= d;
+        [x, y] = c;
+        this.path.shift();
+      }
+      this.controlEye = [x, y, eye[2] + (goalZ - eye[2]) * f];
+      if (this.toStation) {
+        this.controlYaw *= 1 - f;
+        this.controlPitch *= 1 - f;
+      }
+      if (f >= 1) {
+        this.path = [];
+        if (this.toStation) this.atStation();
+        this.notify();
+      }
+    }
+    // The eye bobs with the steps and settles when it stands.
+    this.walked += moved;
+    this.bob = moved > 0 ? WALK.bob * Math.sin((this.walked / WALK.stride) * 2 * Math.PI) : this.bob * Math.exp(-dt / 0.12);
   }
 
   /** The control room station's name. */
@@ -220,7 +350,13 @@ export class ViewState {
       this.bridgeYaw = clamp(this.bridgeYaw - dx * 0.005, -BRIDGE_YAW_LIMIT, BRIDGE_YAW_LIMIT);
       this.bridgePitch = clamp(this.bridgePitch + dy * 0.005, -BRIDGE_PITCH_LIMIT, BRIDGE_PITCH_LIMIT);
     } else if (this.mode === 'control') {
-      this.controlYaw = clamp(this.controlYaw - dx * 0.005, -LOOK_YAW, LOOK_YAW);
+      // A look taken in hand on the way to a station stays where the hand leaves it.
+      if (this.toStation) {
+        this.toStation = false;
+        this.path = [];
+        this.notify();
+      }
+      this.controlYaw = wrap(this.controlYaw - dx * 0.005);
       this.controlPitch = clamp(this.controlPitch + dy * 0.005, -LOOK_PITCH, LOOK_PITCH);
     } else if (this.mode === 'cutaway') {
       this.cutYaw = clamp(this.cutYaw - dx * 0.005, -CUT_YAW_LIMIT, CUT_YAW_LIMIT);
@@ -230,6 +366,7 @@ export class ViewState {
 
   /** Advances held-key training by dt [s] of real time. */
   update(dt: number): void {
+    if (this.mode === 'control') this.walk(dt);
     if (this.mode !== 'periscope' || this.trainDir === 0) {
       this.trainHeld = 0;
       return;
@@ -246,7 +383,12 @@ export class ViewState {
       const shake = Math.max(0, Math.abs(speed) - vibrationSpeed) * 2;
       return { mode: 'periscope', bearing: this.periscopeBearing, fov: PERISCOPE_ZOOM[this.zoom]!.fov, shake };
     }
-    if (this.mode === 'control') return { mode: 'control', station: this.station, yaw: this.controlYaw, pitch: this.controlPitch };
+    if (this.mode === 'control') {
+      const at = this.controlEye;
+      const view = { mode: 'control' as const, station: this.station, yaw: this.controlYaw, pitch: this.controlPitch };
+      // Body z is down: the bob lifts the eye.
+      return at ? { ...view, eye: [at[0], at[1], at[2] - this.bob] } : view;
+    }
     if (this.mode === 'cutaway') return { mode: 'cutaway', plan: this.cutPlan, yaw: this.cutYaw, pitch: this.cutPitch, zoom: this.cutZoom, pan: this.cutPan };
     return this.orbitShared ? { mode: 'external', orbit: { yaw: this.orbitYaw, pitch: this.orbitPitch, dist: this.orbitDist } } : { mode: 'external' };
   }
@@ -262,7 +404,8 @@ export function availableViews(ctrl: BoatView): Record<ViewMode, boolean> {
  * periscope, look round the control room or turn the cutaway (the orbit
  * controls are off in those views). In the cutaway a wheel or a two-finger
  * pinch zooms. In the cutaway and the control room a tap (a press that
- * hardly moves) calls `onTap` with the screen point. On the shared screen's
+ * hardly moves) calls `onTap` with the screen point (in the control room: a
+ * screen opens its panel, the deck is walked to). On the shared screen's
  * control desk (`views.orbitShared`) the external view is steered here too:
  * a drag turns the camera round the boat, a pinch or the wheel zooms, and a
  * double tap puts it behind the boat again (`heading`).

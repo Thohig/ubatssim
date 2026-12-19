@@ -13,12 +13,18 @@
  * colours from a lamp in the deckhead, and the light's colour (white, or
  * red at night and with the periscope up) is the
  * materials' colour. Built on first use. Only reads from the simulation.
+ *
+ * What stands still is replaced by the room built in Blender when it has loaded (public/models/manoverrum.glb,
+ * `ROOM_PARTS`: frames, deck plates, the stations with their gauges and valves, the periscope well, and the lamps'
+ * light and shadows baked into its vertex colours). The furniture there keeps the footprints of interior.ts, which
+ * the walking and the screens are placed from; the lamps, the screens and the water stay the game's own.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SubmarineConfig, TankDef } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { bodyToLocal } from './coords';
+import { loadModel } from './hullParts';
 import { controlStations, screenFaces, type Station, type StationPanel } from './controlRoom.data';
 import { ControlScreens, type ControlScreensState } from './controlScreens';
 import { interiorItems, type Item, type Material } from './interior';
@@ -54,6 +60,9 @@ const BASE: Record<Material, number> = {
   air: 0x8fb0c4,
   fabric: 0x5d5070,
 };
+/** The objects of manoverrum.glb: what stands still, and the doors in the forward and the after bulkhead. */
+export const ROOM_PARTS = ['room', 'doorFwd', 'doorAft'] as const;
+
 const TINT: Record<ControlLighting, THREE.Color> = { white: new THREE.Color(1, 0.96, 0.9), red: new THREE.Color(0.95, 0.24, 0.17) };
 
 export interface ControlRoom {
@@ -63,6 +72,8 @@ export interface ControlRoom {
   update(frame: ControlRoomFrame, up: Vec3, t: number): void;
   /** The screen under a ray (from the camera through a tapped point), or null. */
   pick(ray: THREE.Raycaster): StationPanel | null;
+  /** Where a ray meets the upper deck (body x and y [m]), or null: looking up, or something stands in the way. */
+  deckAt(ray: THREE.Raycaster): [number, number] | null;
 }
 
 export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
@@ -80,6 +91,8 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
   const screens = new ControlScreens();
   const textures: THREE.CanvasTexture[] = [];
   let doorMeshes: THREE.Mesh[] = [];
+  /** The primitives the modelled room replaces. */
+  let plain: THREE.Mesh[] = [];
   let hanging: THREE.Group | null = null;
   let beacon: THREE.Mesh | null = null;
   let beaconMat: THREE.MeshBasicMaterial | null = null;
@@ -100,6 +113,36 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     return m;
   };
 
+  /** A mesh of the room that the model replaces. */
+  function still(g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh {
+    const mesh = new THREE.Mesh(g, m);
+    scene.add(mesh);
+    plain.push(mesh);
+    return mesh;
+  }
+
+  /** Puts the modelled room in the primitives' place (the file's axes are the local frame's). */
+  function applyModel(parts: THREE.Object3D): void {
+    const found = ROOM_PARTS.map((n) => parts.getObjectByName(n));
+    if (found.some((o) => !(o instanceof THREE.Mesh))) return;
+    for (const m of plain) {
+      scene.remove(m);
+      m.geometry.dispose();
+      const i = tinted.indexOf(m.material as THREE.MeshBasicMaterial);
+      if (i >= 0) tinted.splice(i, 1);
+      (m.material as THREE.Material).dispose();
+    }
+    plain = [];
+    const mat = material(0xffffff);
+    const meshes = (found as THREE.Mesh[]).map((src) => {
+      src.updateWorldMatrix(true, false);
+      const mesh = new THREE.Mesh(src.geometry.clone().applyMatrix4(src.matrixWorld), mat);
+      scene.add(mesh);
+      return mesh;
+    });
+    doorMeshes = [meshes[1]!, meshes[2]!];
+  }
+
   function build(): void {
     built = true;
     // Equipment on the upper deck (the lower deck lies under the floor), merged per material.
@@ -115,7 +158,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     for (const m of [...byMat.keys()]) {
       const merged = mergeGeometries(byMat.get(m)!.map((g) => g.toNonIndexed()));
       bake(merged, BASE[m], false);
-      scene.add(new THREE.Mesh(merged, material(BASE[m])));
+      still(merged, material(BASE[m]));
     }
     // The pressure hull's inside: seen from within, so shaded as such.
     const hull = new THREE.CylinderGeometry(R - 0.03, R - 0.03, x1 - x0, 48, 1, true);
@@ -123,7 +166,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     hull.translate(0, 0, -(x0 + x1) / 2);
     const hullG = hull.toNonIndexed();
     bake(hullG, 0xc3ccd2, true);
-    scene.add(new THREE.Mesh(hullG, material(0xc3ccd2, { side: THREE.BackSide })));
+    still(hullG, material(0xc3ccd2, { side: THREE.BackSide }));
     // The bulkheads with a door on the port side; behind an open door the next room is dark.
     doorMeshes = [];
     for (const x of [x1, x0]) {
@@ -135,7 +178,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       const g = new THREE.ShapeGeometry(shape, 48).toNonIndexed();
       g.translate(0, 0, -x);
       bake(g, 0x8c979e, false);
-      scene.add(new THREE.Mesh(g, material(0x8c979e)));
+      still(g, material(0x8c979e));
       const beyond = x === x1 ? x + 0.4 : x - 0.4;
       const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), new THREE.MeshBasicMaterial({ color: 0x020405, side: THREE.DoubleSide }));
       dark.position.set(y0 + w / 2, -up + 1.0, -beyond);
@@ -143,9 +186,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       const doorG = new THREE.BoxGeometry(w - 0.02, 1.68, 0.06).toNonIndexed();
       doorG.translate(y0 + w / 2, -up + 0.85, -x);
       bake(doorG, 0x7d8a92, false);
-      const door = new THREE.Mesh(doorG, material(0x7d8a92));
-      scene.add(door);
-      doorMeshes.push(door);
+      doorMeshes.push(still(doorG, material(0x7d8a92)));
     }
     // Lamps in the deckhead (always lit in the light's colour).
     const lampMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -193,6 +234,8 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       scene.add(mesh);
       screenMeshes.set(mesh, panel);
     }
+    // The modelled room is fetched when the room is first seen.
+    void loadModel('manoverrum').then((m) => m && applyModel(m));
   }
 
   /** Bakes a lamp in the deckhead into vertex colours: tops lit, sides less, undersides dark. */
@@ -276,7 +319,24 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     return null;
   }
 
-  return { scene, stations, update, pick };
+  /** The upper deck in the local frame (y up = −z). */
+  const deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), up);
+  const deckHit = new THREE.Vector3();
+
+  function deckAt(ray: THREE.Raycaster): [number, number] | null {
+    if (!built || !ray.ray.intersectPlane(deckPlane, deckHit)) return null;
+    const reach = ray.ray.origin.distanceTo(deckHit);
+    // Furniture nearer than the deck hides it (the water on the deck does not).
+    for (const h of ray.intersectObjects(scene.children, false)) {
+      if (h.object === water) continue;
+      if (h.distance < reach - 0.05) return null;
+      break;
+    }
+    // Local (x, y, z) = body (y, −z, −x).
+    return [-deckHit.z, deckHit.x];
+  }
+
+  return { scene, stations, update, pick, deckAt };
 }
 
 /** The geometry of an item in the model's local frame (as in cutaway.ts). */

@@ -118,6 +118,7 @@ export function cutawaySample(s: SessionView): CutawaySample {
 
 /** The player's view as the phone tells its shared screen (player state: never the simulation's). */
 export function viewInfo(v: ViewState): ViewInfo {
+  const eye = v.eyeNow();
   return {
     mode: v.mode,
     bridgeYaw: v.bridgeYaw,
@@ -127,6 +128,9 @@ export function viewInfo(v: ViewState): ViewInfo {
     station: v.station,
     controlYaw: v.controlYaw,
     controlPitch: v.controlPitch,
+    controlX: eye[0],
+    controlY: eye[1],
+    controlZ: eye[2],
     cutPlan: v.cutPlan,
     cutYaw: v.cutYaw,
     cutPitch: v.cutPitch,
@@ -148,12 +152,22 @@ export function followView(v: ViewState, to: ViewInfo, dt: number): void {
   const k = 1 - Math.exp(-dt / 0.08);
   v.mode = to.mode;
   v.zoom = to.zoom;
+  // The control room's look is counted from the station's direction: with a new station the numbers change at once
+  // (the look itself does not).
+  if (v.station !== to.station) {
+    v.controlYaw = to.controlYaw;
+    v.controlPitch = to.controlPitch;
+  }
   v.station = to.station;
   v.cutPlan = to.cutPlan;
   for (const a of ANGLES) {
     const d = Math.atan2(Math.sin(to[a] - v[a]), Math.cos(to[a] - v[a]));
     v[a] = Math.abs(d) < 1e-4 ? to[a] : v[a] + d * k;
   }
+  // The eye in the control room: smoothly while it walks, at once when it is somewhere else (into the room).
+  const eye = v.controlEye;
+  const jump = !eye || Math.hypot(to.controlX - eye[0], to.controlY - eye[1]) > 1.5;
+  v.controlEye = jump ? [to.controlX, to.controlY, to.controlZ] : [eye[0] + (to.controlX - eye[0]) * k, eye[1] + (to.controlY - eye[1]) * k, eye[2] + (to.controlZ - eye[2]) * k];
   v.cutZoom += (to.cutZoom - v.cutZoom) * k;
   v.cutPan += (to.cutPan - v.cutPan) * k;
   v.orbitDist += (to.orbitDist - v.orbitDist) * k;

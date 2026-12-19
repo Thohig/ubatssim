@@ -90,6 +90,8 @@ export function startApp(): void {
     document.body.classList.toggle('onboard', m === 'bridge' || m === 'periscope');
     document.body.classList.toggle('cutaway', m === 'cutaway');
     document.body.classList.toggle('control', m === 'control');
+    // On the way to a station or a tapped place in the control room (the tests wait for it to end).
+    document.body.classList.toggle('walking', m === 'control' && views.moving);
     document.body.classList.toggle('periscope', m === 'periscope');
     // Into the control room: its screens at once, not at the next tenth of a second.
     if (m === 'control' && session) controlFeed.sample(session, true);
@@ -469,12 +471,19 @@ export function startApp(): void {
   bindLogToggle(logEl);
   bindKeyboard(activeCtrl, views);
   // Cutaway: a tap selects the space under it (interior.ts) and centres the view on it.
-  // Control room: a tap on a screen opens its panel (the helm's, or the chart or the sonar) and goes to its station.
+  // Control room: a tap on a screen opens its panel (the helm's, or the chart or the sonar) and goes to its station;
+  // a tap on the deck walks there.
   const STATIONS = controlStations(SUBMARINE);
   bindViewPointer(view.renderer.domElement, views, (x, y) => {
     if (views.mode === 'control') {
       const panel = view.pickControl(x, y);
-      if (!panel || flow.state !== 'playing') return;
+      if (!panel) {
+        // The deck: walk there.
+        const deck = view.pickControlDeck(x, y);
+        if (deck) views.walkTo(deck[0], deck[1]);
+        return;
+      }
+      if (flow.state !== 'playing') return;
       const st = STATIONS.find((s) => s.panel === panel);
       if (st && STATION_ORDER[views.station] !== st.id) views.goToStation(st.id);
       if (panel === 'chart' || panel === 'sonar') {

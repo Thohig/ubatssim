@@ -2,11 +2,16 @@
  * Other vessels: simple low-poly ships (hull, superstructure, funnel or
  * wheelhouse) with navigation lights: masthead (white), port (red),
  * starboard (green) and stern (white). The lights glow at night and in fog.
+ *
+ * The ships are primitives until public/models/fartyg.glb has loaded (built in Blender,
+ * assets/blender/fartyg.blend): then each kind is its modelled hull and superstructure, scaled to the ship's
+ * length, beam and draught (`shipParts`).
  */
 import * as THREE from 'three';
-import type { VesselDef, VesselState } from '../sim/vessel';
+import type { VesselDef, VesselKind, VesselState } from '../sim/vessel';
 import { nedToThree } from './coords';
 import { disposeTree } from './dispose';
+import { loadModel } from './hullParts';
 
 interface ShipModel {
   root: THREE.Group;
@@ -15,6 +20,68 @@ interface ShipModel {
 
 const HULL = { freighter: 0x5a2420, ferry: 0xf0f0ea, fishing: 0x1f4f7a, sail: 0xf4f4f0 } as const;
 const TOP = { freighter: 0xe8e4da, ferry: 0x1f5fa8, fishing: 0xf2f2ee, sail: 0xd9d2c0 } as const;
+
+/** The navigation lights, in the order of `ShipParts.lights`: the file has an empty `<kind>Light<name>` for each. */
+export const SHIP_LIGHTS = ['Mast', 'Port', 'Starboard', 'Stern'] as const;
+
+/**
+ * A kind of ship in fartyg.glb, in the hull's own frame (origin amidships on the waterline, bow −Z, +Y up). The
+ * hull follows the collision's prism (sim/vesselHull.ts) at the size it was built: parallel sides and a wedge bow.
+ */
+export interface ShipParts {
+  hull: THREE.BufferGeometry;
+  /** Everything above the deck, with its origin on the centre line at deck height. */
+  top: THREE.BufferGeometry;
+  /** The size the kind was built at [m]. */
+  length: number;
+  beam: number;
+  draft: number;
+  /** The deck's height over the waterline [m]. */
+  deck: number;
+  lights: THREE.Vector3[];
+}
+
+/** The parts of a kind of ship in the scene of fartyg.glb, or null if one is missing. */
+export function shipParts(scene: THREE.Object3D, kind: VesselKind): ShipParts | null {
+  const hull = scene.getObjectByName(`${kind}Hull`);
+  const top = scene.getObjectByName(`${kind}Top`);
+  if (!(hull instanceof THREE.Mesh) || !(top instanceof THREE.Mesh)) return null;
+  const lights: THREE.Vector3[] = [];
+  for (const name of SHIP_LIGHTS) {
+    const l = scene.getObjectByName(`${kind}Light${name}`);
+    if (!l) return null;
+    lights.push(l.position.clone().sub(hull.position));
+  }
+  const geo = hull.geometry as THREE.BufferGeometry;
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!;
+  return {
+    hull: geo,
+    top: top.geometry as THREE.BufferGeometry,
+    length: box.max.z - box.min.z,
+    beam: box.max.x - box.min.x,
+    draft: -box.min.y,
+    deck: top.position.y - hull.position.y,
+    lights,
+  };
+}
+
+/**
+ * Where the modelled parts go for a ship of another size: the hull is scaled by beam, draught and length, and the
+ * superstructure stands on the scaled deck and keeps its proportions along the length (`up` = the length's scale).
+ */
+export function shipFit(p: ShipParts, d: Pick<VesselDef, 'length' | 'beam' | 'draft'>): { hull: THREE.Vector3; top: THREE.Vector3; deck: number; at: (v: THREE.Vector3) => [number, number, number] } {
+  const sx = d.beam / p.beam;
+  const sy = d.draft / p.draft;
+  const sz = d.length / p.length;
+  const deck = p.deck * sy;
+  return {
+    hull: new THREE.Vector3(sx, sy, sz),
+    top: new THREE.Vector3(sx, sz, sz),
+    deck,
+    at: (v) => [v.x * sx, deck + (v.y - p.deck) * sz, v.z * sz],
+  };
+}
 
 function glowTexture(): THREE.Texture {
   const c = document.createElement('canvas');
@@ -48,14 +115,27 @@ export class VesselView {
   private readonly group = new THREE.Group();
   private readonly glow = glowTexture();
   private lightsOn = false;
+  private defs: readonly VesselDef[] = [];
+  /** The scene of fartyg.glb once it has loaded. */
+  private models: THREE.Object3D | null = null;
 
   constructor(scene: THREE.Scene) {
     scene.add(this.group);
+    void loadModel('fartyg').then((m) => {
+      if (!m) return;
+      this.models = m;
+      this.rebuild();
+    });
   }
 
   setVessels(defs: readonly VesselDef[]): void {
+    this.defs = defs;
+    this.rebuild();
+  }
+
+  private rebuild(): void {
     disposeTree(this.group);
-    this.ships = defs.map((d) => this.build(d));
+    this.ships = this.defs.map((d) => this.build(d));
     for (const s of this.ships) this.group.add(s.root);
   }
 
@@ -84,59 +164,82 @@ export class VesselView {
     const root = new THREE.Group();
     const L = d.length;
     const B = d.beam;
-    const freeboard = Math.max(1.5, L * 0.06);
-    const hullMat = new THREE.MeshStandardMaterial({ color: HULL[d.kind], roughness: 0.8 });
-    const topMat = new THREE.MeshStandardMaterial({ color: TOP[d.kind], roughness: 0.7 });
-    // Hull: a box with a tapered bow.
-    const hullGeo = new THREE.BoxGeometry(B, d.draft + freeboard, L, 1, 1, 4);
-    const pos = hullGeo.attributes.position as THREE.BufferAttribute;
-    for (let i = 0; i < pos.count; i++) {
-      if (pos.getZ(i) < -L * 0.3) pos.setX(i, pos.getX(i) * Math.max(0.15, (pos.getZ(i) + L / 2) / (L * 0.2)));
-    }
-    hullGeo.computeVertexNormals();
-    const hull = new THREE.Mesh(hullGeo, hullMat);
-    hull.position.y = (freeboard - d.draft) / 2;
-    root.add(hull);
-    // Superstructure aft (freighter), midships (ferry) or forward (fishing boat).
-    const where = d.kind === 'freighter' ? L * 0.35 : d.kind === 'ferry' ? 0 : -L * 0.15;
-    const hTop = d.kind === 'ferry' ? L * 0.12 : L * 0.08;
-    const lTop = d.kind === 'ferry' ? L * 0.7 : L * 0.18;
-    const top = new THREE.Mesh(new THREE.BoxGeometry(B * 0.85, hTop, lTop), topMat);
-    top.position.set(0, freeboard + hTop / 2, where);
-    root.add(top);
-    if (d.kind === 'freighter') {
-      // Cargo hatches forward.
-      const hatchMat = new THREE.MeshStandardMaterial({ color: 0x3d4a3a, roughness: 0.9 });
-      for (let k = 0; k < 3; k++) {
-        const h = new THREE.Mesh(new THREE.BoxGeometry(B * 0.7, 1.2, L * 0.14), hatchMat);
-        h.position.set(0, freeboard + 0.6, -L * 0.35 + k * L * 0.17);
-        root.add(h);
+    const parts = this.models && shipParts(this.models, d.kind);
+    let lights: THREE.Sprite[];
+    if (parts) {
+      // The modelled ship: the colours are vertex colours on one white material.
+      const fit = shipFit(parts, d);
+      const mat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, vertexColors: true });
+      const hull = new THREE.Mesh(parts.hull, mat);
+      hull.scale.copy(fit.hull);
+      const top = new THREE.Mesh(parts.top, mat);
+      top.scale.copy(fit.top);
+      top.position.y = fit.deck;
+      root.add(hull, top);
+      const colours = [0xffffff, 0xff3020, 0x30ff60, 0xffffff];
+      lights = parts.lights.map((p, n) => this.light(colours[n]!, fit.at(p)));
+    } else {
+      const freeboard = Math.max(1.5, L * 0.06);
+      const hullMat = new THREE.MeshStandardMaterial({ color: HULL[d.kind], roughness: 0.8 });
+      const topMat = new THREE.MeshStandardMaterial({ color: TOP[d.kind], roughness: 0.7 });
+      // Hull: a box with a tapered bow.
+      const hullGeo = new THREE.BoxGeometry(B, d.draft + freeboard, L, 1, 1, 4);
+      const pos = hullGeo.attributes.position as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getZ(i) < -L * 0.3) pos.setX(i, pos.getX(i) * Math.max(0.15, (pos.getZ(i) + L / 2) / (L * 0.2)));
       }
+      hullGeo.computeVertexNormals();
+      const hull = new THREE.Mesh(hullGeo, hullMat);
+      hull.position.y = (freeboard - d.draft) / 2;
+      root.add(hull);
+      // Superstructure aft (freighter), midships (ferry) or forward (fishing boat).
+      const where = d.kind === 'freighter' ? L * 0.35 : d.kind === 'ferry' ? 0 : -L * 0.15;
+      const hTop = d.kind === 'ferry' ? L * 0.12 : L * 0.08;
+      const lTop = d.kind === 'ferry' ? L * 0.7 : L * 0.18;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(B * 0.85, hTop, lTop), topMat);
+      top.position.set(0, freeboard + hTop / 2, where);
+      root.add(top);
+      if (d.kind === 'freighter') {
+        // Cargo hatches forward.
+        const hatchMat = new THREE.MeshStandardMaterial({ color: 0x3d4a3a, roughness: 0.9 });
+        for (let k = 0; k < 3; k++) {
+          const h = new THREE.Mesh(new THREE.BoxGeometry(B * 0.7, 1.2, L * 0.14), hatchMat);
+          h.position.set(0, freeboard + 0.6, -L * 0.35 + k * L * 0.17);
+          root.add(h);
+        }
+      }
+      if (d.kind === 'sail') {
+        // A yacht: no superstructure to speak of, a tall mast, mainsail and jib.
+        top.scale.set(0.6, 0.5, 0.6);
+        const mastH = L * 1.35;
+        const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, mastH, 6), new THREE.MeshStandardMaterial({ color: 0xc8c8c8, roughness: 0.4 }));
+        mast.position.set(0, freeboard + mastH / 2, -L * 0.05);
+        root.add(mast);
+        const sailMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ea, roughness: 0.8, side: THREE.DoubleSide });
+        const tri = (a: [number, number], b: [number, number], c: [number, number]) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, a[1], a[0], 0, b[1], b[0], 0, c[1], c[0]]), 3));
+          g.computeVertexNormals();
+          return new THREE.Mesh(g, sailMat);
+        };
+        const base = freeboard + 1.2;
+        const main = tri([-L * 0.05, base], [-L * 0.05, base + mastH * 0.92], [L * 0.4, base]);
+        const jib = tri([-L * 0.08, base + mastH * 0.8], [-L * 0.48, base - 0.4], [-L * 0.1, base - 0.2]);
+        // Sheeted out a little to one side.
+        main.rotation.y = 0.25;
+        jib.rotation.y = 0.15;
+        root.add(main, jib);
+      }
+      const mastTop = freeboard + hTop + Math.max(3, L * 0.06);
+      lights = [
+        this.light(0xffffff, [0, mastTop, where - lTop / 4]),
+        this.light(0xff3020, [-B / 2, freeboard + hTop * 0.6, where - lTop / 2]),
+        this.light(0x30ff60, [B / 2, freeboard + hTop * 0.6, where - lTop / 2]),
+        this.light(0xffffff, [0, freeboard + 1, L / 2]),
+      ];
     }
-    if (d.kind === 'sail') {
-      // A yacht: no superstructure to speak of, a tall mast, mainsail and jib.
-      top.scale.set(0.6, 0.5, 0.6);
-      const mastH = L * 1.35;
-      const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, mastH, 6), new THREE.MeshStandardMaterial({ color: 0xc8c8c8, roughness: 0.4 }));
-      mast.position.set(0, freeboard + mastH / 2, -L * 0.05);
-      root.add(mast);
-      const sailMat = new THREE.MeshStandardMaterial({ color: 0xf6f3ea, roughness: 0.8, side: THREE.DoubleSide });
-      const tri = (a: [number, number], b: [number, number], c: [number, number]) => {
-        const g = new THREE.BufferGeometry();
-        g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, a[1], a[0], 0, b[1], b[0], 0, c[1], c[0]]), 3));
-        g.computeVertexNormals();
-        return new THREE.Mesh(g, sailMat);
-      };
-      const base = freeboard + 1.2;
-      const main = tri([-L * 0.05, base], [-L * 0.05, base + mastH * 0.92], [L * 0.4, base]);
-      const jib = tri([-L * 0.08, base + mastH * 0.8], [-L * 0.48, base - 0.4], [-L * 0.1, base - 0.2]);
-      // Sheeted out a little to one side.
-      main.rotation.y = 0.25;
-      jib.rotation.y = 0.15;
-      root.add(main, jib);
-      // Heeling in the wind.
-      root.userData.heel = 0.12;
-    }
+    // A yacht heels in the wind.
+    if (d.kind === 'sail') root.userData.heel = 0.12;
     if (d.trawl) {
       // The trawl: two warps from the stern down to the net, a dark funnel behind its mouth.
       const tr = d.trawl;
@@ -159,13 +262,6 @@ export class VesselView {
       net.position.set(0, -mid, tr.distance + 30);
       root.add(net);
     }
-    const mastTop = freeboard + hTop + Math.max(3, L * 0.06);
-    const lights = [
-      this.light(0xffffff, [0, mastTop, where - lTop / 4]),
-      this.light(0xff3020, [-B / 2, freeboard + hTop * 0.6, where - lTop / 2]),
-      this.light(0x30ff60, [B / 2, freeboard + hTop * 0.6, where - lTop / 2]),
-      this.light(0xffffff, [0, freeboard + 1, L / 2]),
-    ];
     for (const l of lights) root.add(l);
     return { root, lights };
   }

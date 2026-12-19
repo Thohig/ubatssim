@@ -17,8 +17,8 @@ export function bindModeIndicator(el: HTMLElement, touch = false, views?: ViewSt
       mount(
         el,
         touch
-          ? html`MANÖVERRUM · ${where}<small>dra för att titta · Plats = nästa · tryck på en skärm</small>`
-          : html`MANÖVERRUM · ${where}<small>←/→ byter plats · dra för att titta · klicka på en skärm · Shift+←/→ styr · Esc = yttre vy</small>`,
+          ? html`MANÖVERRUM · ${where}<small>dra för att titta · tryck på durken för att gå dit · Plats = nästa · tryck på en skärm</small>`
+          : html`MANÖVERRUM · ${where}<small>↑/↓ går · ←/→ byter plats · dra för att titta · klicka på durken eller en skärm · Shift+←/→ styr · Esc = yttre vy</small>`,
       );
       return;
     }

@@ -1,8 +1,12 @@
 /**
- * Simple submarine model built from the simulation's own geometry data.
+ * Submarine model built from the simulation's own geometry data.
  * Parts live in separate groups (outer hull, pressure hull, tanks, sail,
  * control surfaces, propeller) with their own materials so a clipping-plane
  * cutaway view can be added later without restructuring.
+ *
+ * What is seen from outside (outer hull, sail, control surfaces, propeller, masts) starts as primitives and is
+ * replaced by the modelled parts of ubat.glb when they have loaded (`applyHullParts`, hullParts.ts). The
+ * primitives stay if the file cannot be loaded.
  */
 import * as THREE from 'three';
 import type { SubmarineConfig, TankKind } from '../sim/config/submarine';
@@ -33,7 +37,37 @@ export interface SubmarineModel {
   radarHead: THREE.Mesh;
   /** Tank meshes by id, for showing fill levels later. */
   tankMeshes: Map<string, THREE.Mesh>;
+  /** The sail (a capsule until the modelled parts are in). */
+  sail: THREE.Mesh;
+  /**
+   * True once the modelled parts (`applyHullParts`) have replaced the primitives. The modelled masts are whole
+   * and slide up out of the sail; the primitive ones are unit cylinders scaled to their height.
+   */
+  modelled: boolean;
 }
+
+/** The objects of the modelled boat (public/models/ubat.glb, from assets/blender/ubat.blend). */
+export const HULL_PARTS = [
+  'outerHull',
+  'sail',
+  'rudder',
+  'sternPlanes',
+  'propeller',
+  'periscopeMast',
+  'periscopeHead',
+  'radarMast',
+  'radarHead',
+  'snorkelMast',
+  'snorkelHead',
+] as const;
+
+/**
+ * The paint base of the modelled hull and sail: the colour of their materials once the parts are in. The parts'
+ * vertex colours multiply it (the hull's plating about 0.4, which gives a dark grey a little lighter than the
+ * primitives' colour), so details can be both lighter and darker than the plating. The same colour as the
+ * materials of ubat.glb (tests/hullModel.test.ts).
+ */
+export const PAINT_BASE: Readonly<Record<string, number>> = { outerHull: 0x5a6670, sail: 0x5a6670 };
 
 const TANK_COLORS: Record<TankKind, number> = { mainBallast: 0x3d7fbf, trim: 0x3fbf8f, compensating: 0xbfa33f };
 
@@ -216,7 +250,68 @@ export function buildSubmarineModel(cfg: SubmarineConfig): SubmarineModel {
     radarMast,
     radarHead,
     tankMeshes,
+    sail: sailMesh,
+    modelled: false,
   };
+}
+
+/**
+ * Replaces the primitives of the outer hull, the sail, the control surfaces, the propeller and the masts by the
+ * modelled parts (the scene of ubat.glb, in the model's local frame: X starboard, Y up, Z aft). The geometries are
+ * shared between the boats; the materials stay the model's own, so the cutaway can cut them. The details of the
+ * parts are vertex colours that multiply the material's colour (`PAINT_BASE` for the hull and the sail). The
+ * rudder and the stern planes are flaps hinged at the fin's position; the fixed stabilisers ahead of them belong
+ * to the hull. False, and nothing changed, if a part is missing.
+ */
+export function applyHullParts(m: SubmarineModel, parts: THREE.Object3D): boolean {
+  if (m.modelled) return true;
+  const found = new Map<string, THREE.Mesh>();
+  for (const name of HULL_PARTS) {
+    const o = parts.getObjectByName(name);
+    if (!(o instanceof THREE.Mesh)) return false;
+    found.set(name, o);
+  }
+  const part = (name: (typeof HULL_PARTS)[number]) => found.get(name)!;
+  for (const key of ['outerHull', 'sail', 'fins', 'propeller']) {
+    const mat = m.materials[key] as THREE.MeshStandardMaterial;
+    mat.vertexColors = true;
+    const base = PAINT_BASE[key];
+    if (base !== undefined) mat.color.setHex(base);
+    mat.needsUpdate = true;
+  }
+  /** Gives a mesh the part's geometry and place. */
+  const swap = (mesh: THREE.Mesh, name: (typeof HULL_PARTS)[number]) => {
+    mesh.geometry.dispose();
+    mesh.geometry = part(name).geometry;
+    mesh.position.copy(part(name).position);
+    mesh.scale.set(1, 1, 1);
+  };
+  /** Replaces what hangs in a pivot by the part, whose origin is the pivot. */
+  const hang = (pivot: THREE.Group, name: (typeof HULL_PARTS)[number], material: THREE.Material) => {
+    pivot.traverse((o) => {
+      if (o instanceof THREE.Mesh) (o.geometry as THREE.BufferGeometry).dispose();
+    });
+    pivot.clear();
+    pivot.position.copy(part(name).position);
+    pivot.add(new THREE.Mesh(part(name).geometry, material));
+  };
+  swap(m.layers.outerHull.children[0] as THREE.Mesh, 'outerHull');
+  swap(m.sail, 'sail');
+  hang(m.rudderPivot, 'rudder', m.materials.fins!);
+  hang(m.planesPivot, 'sternPlanes', m.materials.fins!);
+  hang(m.propeller, 'propeller', m.materials.propeller!);
+  for (const [mast, head, name] of [
+    [m.periscopeMast, m.periscopeHead, 'periscope'],
+    [m.radarMast, m.radarHead, 'radar'],
+    [m.snorkelMast, m.snorkelHead, 'snorkel'],
+  ] as const) {
+    swap(mast, `${name}Mast`);
+    swap(head, `${name}Head`);
+    // The foot of the mast: the parts are modelled lowered and slide up from here.
+    mast.userData.foot = mast.position.y;
+  }
+  m.modelled = true;
+  return true;
 }
 
 /**
@@ -237,23 +332,25 @@ export function updateSubmarineModel(
   radarExtension = 7.0,
 ): void {
   const r = radar * radarExtension;
-  m.radarMast.visible = r > 0.05;
-  m.radarHead.visible = r > 0.05;
-  m.radarMast.scale.y = Math.max(0.01, r);
-  m.radarHead.position.copy(m.radarMast.position);
-  m.radarHead.position.y += r;
   const s = snorkel * snorkelExtension;
-  m.snorkelMast.visible = s > 0.05;
-  m.snorkelHead.visible = s > 0.05;
-  m.snorkelMast.scale.y = Math.max(0.01, s);
-  m.snorkelHead.position.copy(m.snorkelMast.position);
-  m.snorkelHead.position.y += s - 0.35;
   const h = periscope * periscopeExtension;
-  m.periscopeMast.visible = h > 0.05;
-  m.periscopeHead.visible = h > 0.05;
-  m.periscopeMast.scale.y = Math.max(0.01, h);
-  m.periscopeHead.position.copy(m.periscopeMast.position);
-  m.periscopeHead.position.y += h - 0.45;
+  for (const [mast, head, up, headBelow] of [
+    [m.radarMast, m.radarHead, r, 0],
+    [m.snorkelMast, m.snorkelHead, s, 0.35],
+    [m.periscopeMast, m.periscopeHead, h, 0.45],
+  ] as const) {
+    mast.visible = up > 0.05;
+    head.visible = up > 0.05;
+    if (m.modelled) {
+      // The whole mast and its head slide up out of the sail.
+      mast.position.y = (mast.userData.foot as number) + up;
+      head.position.copy(mast.position);
+    } else {
+      mast.scale.y = Math.max(0.01, up);
+      head.position.copy(mast.position);
+      head.position.y += up - headBelow;
+    }
+  }
   // Trailing edge is toward +Z (aft). Rotating about +Y by +a moves +Z toward +X (starboard).
   m.rudderPivot.rotation.y = rudder;
   // Rotating about +X by +a moves +Z toward −Y (down).

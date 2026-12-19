@@ -72,11 +72,18 @@ export function submitRpmStep(ctrl: BoatView, delta: number, source: OrderSource
  *   N  snorkel up/down   G  diesels start/stop
  *   A  one ping with the active sonar   Y  radar mast up/down   X  radar transmit/silent (raises the mast)
  * In the periscope view ←/→ train the periscope and Shift+←/→ steer; in the
- * control room ←/→ go to the previous or next station and Shift+←/→ steer.
+ * control room ←/→ go to the previous or next station, ↑/↓ walk ahead and
+ * back the way the player looks, and Shift+←/→ steer.
  */
 export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): void {
   window.addEventListener('keyup', (e) => {
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') views.trainDir = 0;
+    if (e.key === 'ArrowUp' || e.key === 'ArrowDown') views.walkDir = 0;
+  });
+  // A key held when the window loses the keyboard never comes up.
+  window.addEventListener('blur', () => {
+    views.trainDir = 0;
+    views.walkDir = 0;
   });
   window.addEventListener('keydown', (e) => {
     const ctrl = getCtrl();
@@ -90,6 +97,11 @@ export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): 
     }
     if (views.mode === 'control' && !e.shiftKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       views.nextStation(key === 'ArrowLeft' ? -1 : 1);
+      e.preventDefault();
+      return;
+    }
+    if (views.mode === 'control' && !e.shiftKey && (key === 'ArrowUp' || key === 'ArrowDown')) {
+      views.walkDir = key === 'ArrowUp' ? 1 : -1;
       e.preventDefault();
       return;
     }

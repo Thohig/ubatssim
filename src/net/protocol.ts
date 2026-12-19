@@ -63,6 +63,10 @@ export interface ViewInfo {
   station: number;
   controlYaw: number;
   controlPitch: number;
+  /** Where the eye is in the control room (body frame [m]): the station's place, or where the player has walked. */
+  controlX: number;
+  controlY: number;
+  controlZ: number;
   cutPlan: 'side' | 'top';
   cutYaw: number;
   cutPitch: number;
@@ -270,7 +274,7 @@ export function parseEnvironment(x: unknown): Environment | null {
   return { area: area as AreaId, sea: sea as SeaStateId, conditions: conditions as ConditionsId };
 }
 
-const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 'station', 'controlYaw', 'controlPitch', 'cutYaw', 'cutPitch', 'cutZoom', 'cutPan', 'orbitYaw', 'orbitPitch', 'orbitDist'] as const;
+const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 'station', 'controlYaw', 'controlPitch', 'controlX', 'controlY', 'controlZ', 'cutYaw', 'cutPitch', 'cutZoom', 'cutPan', 'orbitYaw', 'orbitPitch', 'orbitDist'] as const;
 
 /** A view from outside, or null: exactly the fields of `ViewInfo`, the numbers finite. */
 export function parseView(x: unknown): ViewInfo | null {

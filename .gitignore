@@ -8,3 +8,4 @@ dist-server/
 coverage/
 test-results/
 playwright-report/
+*.blend1

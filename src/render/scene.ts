@@ -12,6 +12,7 @@ import type { WaveComponent } from '../sim/waves';
 import type { VesselDef, VesselState } from '../sim/vessel';
 import { VesselView } from './vessels';
 import { OtherSubsView, type OtherSubState } from './otherSubs';
+import { modelHull } from './hullParts';
 import { buildSubmarineModel, updateSubmarineModel, type SubmarineModel } from './submarineModel';
 import { createEffects, type EffectsInput } from './effects';
 import { createCutaway, type CutawayState, type CutPlan } from './cutaway';
@@ -62,8 +63,11 @@ export type CameraView =
   | { mode: 'bridge'; yaw: number; pitch: number }
   | { mode: 'periscope'; bearing: number; fov: number; shake: number }
   | { mode: 'cutaway'; plan: CutPlan; yaw: number; pitch: number; zoom: number; pan: number }
-  /** Inside the control room at a station (controlRoom.data.ts), the look turned by yaw and pitch from its own. */
-  | { mode: 'control'; station: number; yaw: number; pitch: number }
+  /**
+   * Inside the control room (controlRoom.data.ts), the look turned by yaw and pitch from the station's own. The
+   * eye is at the station, or at `eye` (body frame [m]) while the player walks.
+   */
+  | { mode: 'control'; station: number; yaw: number; pitch: number; eye?: Vec3 }
   /** Behind the start page: a camera standing still in the water while the boat glides past. */
   | { mode: 'flyby' }
   /**
@@ -125,6 +129,8 @@ export interface SceneView {
   pickCut(clientX: number, clientY: number): Vec3 | null;
   /** Control room: the screen under a screen point (what a tap on it opens), or null. */
   pickControl(clientX: number, clientY: number): StationPanel | null;
+  /** Control room: the place on the deck under a screen point (body x and y [m]), or null. */
+  pickControlDeck(clientX: number, clientY: number): [number, number] | null;
   /** The container changed size (the window, or the shared screen's halves). */
   resize(): void;
   /** Where the camera is and what it looks at (NED, after the last render). */
@@ -165,6 +171,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
   scene.add(sun);
 
   const model = buildSubmarineModel(cfg);
+  modelHull(model);
   scene.add(model.root);
   const cutaway = createCutaway(model, cfg);
   let cutawayOn = false;
@@ -315,7 +322,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     const st = controlRoom.stations[v.station] ?? controlRoom.stations[0]!;
     const k = f.shake;
     setFov(controlFov(camera.aspect));
-    bodyToLocal(st.eye, eye);
+    bodyToLocal(v.eye ?? st.eye, eye);
     if (k > 0) eye.add(new THREE.Vector3(0.03 * k * Math.sin(state.t * 47), 0.03 * k * Math.sin(state.t * 59 + 2), 0.02 * k * Math.sin(state.t * 41 + 1)));
     camera.position.copy(eye);
     qYaw.setFromAxisAngle(AX_Y, -(st.yaw + v.yaw + 0.02 * k * Math.sin(state.t * 37)));
@@ -397,6 +404,14 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       const ray = new THREE.Raycaster();
       ray.setFromCamera(ndc, camera);
       return controlRoom.pick(ray);
+    },
+    pickControlDeck(clientX, clientY) {
+      if (view.mode !== 'control') return null;
+      const r = renderer.domElement.getBoundingClientRect();
+      const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(ndc, camera);
+      return controlRoom.deckAt(ray);
     },
     pickCut(clientX, clientY) {
       if (!cutawayOn) return null;

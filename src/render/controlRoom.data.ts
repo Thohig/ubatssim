@@ -11,6 +11,7 @@
  */
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
+import { interiorItems } from './interior';
 
 export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar';
 /** The stations in the order ←/→ and the Plats button go through them, with their names. */
@@ -81,9 +82,163 @@ export function screenFaces(cfg: SubmarineConfig): ScreenFace[] {
   ];
 }
 
-/** How far the look may turn from a station's own direction [rad]. */
-export const LOOK_YAW = 2.6;
+/** How far the look may tilt from a station's own direction [rad]; it turns all the way round. */
 export const LOOK_PITCH = 1.0;
+
+// ------------------------------------------------------------ walking
+
+/** Walking in the room. */
+export const WALK = {
+  /** Walking pace with the keys [m/s]. */
+  speed: 1.4,
+  /** The pace to a station or to a tapped place on the deck [m/s]. */
+  glide: 2.2,
+  /** How near the body comes to the furniture [m]. */
+  margin: 0.2,
+  /** The grid the way round the furniture is found on [m]. */
+  cell: 0.1,
+  /** A turn of the look counts as this much way when going to a station [m/rad]. */
+  turn: 0.6,
+  /** The eye's bob: height [m] and the length of a step [m]. */
+  bob: 0.02,
+  stride: 1.4,
+} as const;
+
+/**
+ * Where an eye may stand on the upper deck (body x and y [m]): within the room and the hull, and clear of the
+ * furniture by `WALK.margin`. From the same items the room is drawn from (interior.ts), so that new furniture is
+ * in the way without more data.
+ */
+export interface WalkSpace {
+  x0: number;
+  x1: number;
+  /** The hull's side at eye height: |y| stays within it. */
+  yMax: number;
+  /** The eye's height while walking, body z [m]. */
+  z: number;
+  /** The furniture's footprints with the margin: boxes [x0, x1, y0, y1] and circles [x, y, r]. */
+  boxes: readonly (readonly [number, number, number, number])[];
+  circles: readonly (readonly [number, number, number])[];
+}
+
+export function walkSpace(cfg: SubmarineConfig): WalkSpace {
+  const c = cfg.compartments.find((x) => x.id === 'control')!;
+  const floor = c.decks[0]!.floor;
+  const z = floor - EYE;
+  const reach = cfg.hull.pressureHullRadius - 0.4;
+  const m = WALK.margin;
+  const boxes: [number, number, number, number][] = [];
+  const circles: [number, number, number][] = [];
+  for (const it of interiorItems(cfg)) {
+    if (it.space !== 'control' || it.material === 'deck') continue;
+    const [x, y, at] = it.at;
+    const s = it.shape;
+    const half = s.type === 'box' ? s.size[2] / 2 : s.axis === 'z' ? s.length / 2 : s.radius;
+    // Overhead things (above the eye) and the lower deck's (under the floor) are no obstacle.
+    if (!(at + half > z - 0.1 && at - half < floor - 0.05)) continue;
+    if (s.type === 'box') boxes.push([x - s.size[0] / 2 - m, x + s.size[0] / 2 + m, y - s.size[1] / 2 - m, y + s.size[1] / 2 + m]);
+    else if (s.axis === 'z') circles.push([x, y, s.radius + m]);
+    else if (s.axis === 'x') boxes.push([x - s.length / 2, x + s.length / 2, y - s.radius - m, y + s.radius + m]);
+    else boxes.push([x - s.radius - m, x + s.radius + m, y - s.length / 2, y + s.length / 2]);
+  }
+  return { x0: c.xRange[0] + 0.35, x1: c.xRange[1] - 0.35, yMax: Math.sqrt(reach * reach - z * z), z, boxes, circles };
+}
+
+/** Whether an eye may stand at (x, y); `pad` [m] keeps it that much further from the furniture (the sides aside). */
+export function canStand(w: WalkSpace, x: number, y: number, pad = 0): boolean {
+  if (x < w.x0 || x > w.x1 || Math.abs(y) > w.yMax) return false;
+  for (const b of w.boxes) if (x > b[0] - pad && x < b[1] + pad && y > b[2] - pad && y < b[3] + pad) return false;
+  for (const c of w.circles) if (Math.hypot(x - c[0], y - c[1]) < c[2] + pad) return false;
+  return true;
+}
+
+/** A step (dx, dy) from a place: all of it, or along the furniture it meets (one axis), or none. */
+export function walkStep(w: WalkSpace, from: readonly [number, number], dx: number, dy: number): [number, number] {
+  const [x, y] = from;
+  if (canStand(w, x + dx, y + dy)) return [x + dx, y + dy];
+  if (dx !== 0 && canStand(w, x + dx, y)) return [x + dx, y];
+  if (dy !== 0 && canStand(w, x, y + dy)) return [x, y + dy];
+  return [x, y];
+}
+
+/** Whether the straight line between two places is free, with a little to spare (it is sampled). */
+function clearLine(w: WalkSpace, a: readonly [number, number], b: readonly [number, number]): boolean {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.03));
+  for (let i = 1; i < n; i++) if (!canStand(w, a[0] + ((b[0] - a[0]) * i) / n, a[1] + ((b[1] - a[1]) * i) / n, 0.02)) return false;
+  return true;
+}
+
+/**
+ * The way from one place to another round the furniture: the corners to pass, the last one the goal (or the free
+ * place nearest to it, within half a metre). Null when there is none. Breadth first on a grid of `WALK.cell`,
+ * then straightened.
+ */
+export function walkPath(w: WalkSpace, from: readonly [number, number], to: readonly [number, number]): [number, number][] | null {
+  const h = WALK.cell;
+  const nx = Math.floor((w.x1 - w.x0) / h) + 1;
+  const ny = Math.floor((2 * w.yMax) / h) + 1;
+  const px = (i: number) => w.x0 + i * h;
+  const py = (j: number) => -w.yMax + j * h;
+  const free = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && canStand(w, px(i), py(j));
+  /** The free cell nearest to a place, within half a metre. */
+  const cell = (p: readonly [number, number]): [number, number] | null => {
+    const i0 = Math.round((p[0] - w.x0) / h);
+    const j0 = Math.round((p[1] + w.yMax) / h);
+    let best: [number, number] | null = null;
+    let d = 0.5;
+    for (let i = i0 - 5; i <= i0 + 5; i++) {
+      for (let j = j0 - 5; j <= j0 + 5; j++) {
+        const r = Math.hypot(px(i) - p[0], py(j) - p[1]);
+        if (r < d && free(i, j)) {
+          d = r;
+          best = [i, j];
+        }
+      }
+    }
+    return best;
+  };
+  const a = cell(from);
+  const b = cell(to);
+  if (!a || !b) return null;
+  const prev = new Int32Array(nx * ny).fill(-1);
+  const start = a[0] * ny + a[1];
+  const goal = b[0] * ny + b[1];
+  prev[start] = start;
+  const queue = [start];
+  for (let q = 0; q < queue.length && prev[goal] === -1; q++) {
+    const k = queue[q]!;
+    const i = Math.floor(k / ny);
+    const j = k % ny;
+    for (let di = -1; di <= 1; di++) {
+      for (let dj = -1; dj <= 1; dj++) {
+        if (di === 0 && dj === 0) continue;
+        const n = (i + di) * ny + j + dj;
+        if (!free(i + di, j + dj) || prev[n] !== -1) continue;
+        // Not across a corner.
+        if (di !== 0 && dj !== 0 && (!free(i + di, j) || !free(i, j + dj))) continue;
+        prev[n] = k;
+        queue.push(n);
+      }
+    }
+  }
+  if (prev[goal] === -1) return null;
+  const cells: [number, number][] = [];
+  for (let k = goal; k !== start; k = prev[k]!) cells.push([px(Math.floor(k / ny)), py(k % ny)]);
+  cells.reverse();
+  if (canStand(w, to[0], to[1])) cells.push([to[0], to[1]]);
+  // Straighten: from each corner on to the furthest one in a free line.
+  const path: [number, number][] = [];
+  let at: readonly [number, number] = canStand(w, from[0], from[1]) ? from : [px(a[0]), py(a[1])];
+  let i = 0;
+  while (i < cells.length) {
+    let j = cells.length - 1;
+    while (j > i && !clearLine(w, at, cells[j]!)) j--;
+    path.push(cells[j]!);
+    at = cells[j]!;
+    i = j + 1;
+  }
+  return path;
+}
 
 /** How hard a log line shakes the room, 0…1, or 0: a grounding or a collision hard. */
 export function shakeFor(text: string): number {

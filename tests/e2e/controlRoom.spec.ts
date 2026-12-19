@@ -16,6 +16,8 @@ test('the control room: V goes in, ←/→ go round the stations, a click on the
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#mode')).toContainText('Ballastpanelen');
+  // The eye walks there round the furniture: the click waits until it stands at the panel.
+  await expect(page.locator('body')).not.toHaveClass(/\bwalking\b/, { timeout: 60_000 });
   // The ballast panel's screen lies in the middle of the view.
   const canvas = page.locator('#app canvas');
   const c = (await canvas.boundingBox())!;
