@@ -331,6 +331,7 @@ export class Controller {
     this.conn.steer(tel, input);
     this.conn.watchDepthStall(tel, this.lastGroundedAt);
     this.conn.watchSinking(tel, this.lastGroundedAt);
+    this.conn.watchSeaLift();
     this.watchAwash(tel);
     this.watchAscent(tel);
     const target = this.conn.drive(tel, input);

@@ -89,6 +89,10 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Ubåten sjunker förbi {} m utan fart. Ge fart framåt, minst {} knop, eller blås huvudballasten.':
     'The boat is sinking past {} m without way on. Go ahead, at least {} knots, or blow the main ballast.',
   'Maskinen går {} knop under dykningen, så att djuprodren biter.': 'The engine runs {} knots during the dive, so that the stern planes bite.',
+  'Sjögången lyfter ubåten. Maskinen går {} knop tills den är tillbaka på {} m.': 'The seaway lifts the boat. The engine runs {} knots until it is back at {} m.',
+  'Sjögången lyfter ubåten. Öka farten eller gå djupare.': 'The seaway lifts the boat. Increase the speed or go deeper.',
+  'Sjögången är för stor för att ligga still på {} m: besättningen går {} knop. Från {} m går det att stoppa.':
+    'The seaway is too heavy to lie still at {} m: the crew runs {} knots. From {} m it is possible to stop.',
   // conn.ts: the plan line
   ytan: 'the surface',
   'Du styr roder, djuproder och varvtal själv.': 'You steer rudder, stern planes and revolutions yourself.',
@@ -113,6 +117,9 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Back {} knop.': 'Astern {} knots.',
   'Går ned till {} i {} knop.': 'Going down to {} at {} knots.',
   'Ökar till {} knop så att djuprodren biter, mot {}.': 'Speeding up to {} knots so that the stern planes bite, towards {}.',
+  'Sjögången lyfter ubåten: går {} knop ned till {}.': 'The seaway lifts the boat: running {} knots down to {}.',
+  'Kan inte stoppa i sjögången här: går {} knop på {}.': 'Cannot stop in the seaway here: running {} knots at {}.',
+  'Sjögången kräver {} knop på {}.': 'The seaway needs {} knots at {}.',
   'Går ned till {}.': 'Going down to {}.',
   'Går upp till {}.': 'Going up to {}.',
   'På periskopdjup.': 'At periscope depth.',
@@ -145,6 +152,9 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Back {} knop, girar till {}°.': 'Astern {} knots, turning to {}°.',
   'Går ned till {} i {} knop, girar till {}°.': 'Going down to {} at {} knots, turning to {}°.',
   'Ökar till {} knop så att djuprodren biter, mot {}, girar till {}°.': 'Speeding up to {} knots so that the stern planes bite, towards {}, turning to {}°.',
+  'Sjögången lyfter ubåten: går {} knop ned till {}, girar till {}°.': 'The seaway lifts the boat: running {} knots down to {}, turning to {}°.',
+  'Kan inte stoppa i sjögången här: går {} knop på {}, girar till {}°.': 'Cannot stop in the seaway here: running {} knots at {}, turning to {}°.',
+  'Sjögången kräver {} knop på {}, girar till {}°.': 'The seaway needs {} knots at {}, turning to {}°.',
   'Går ned till {}, girar till {}°.': 'Going down to {}, turning to {}°.',
   'Går upp till {}, girar till {}°.': 'Going up to {}, turning to {}°.',
   'På periskopdjup, girar till {}°.': 'At periscope depth, turning to {}°.',
@@ -182,6 +192,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
     'Submerged the crew goes at most {} knots astern: stern first the boat is unstable in pitch, and the stern planes cannot hold the depth any faster.',
   'Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller {} knop, och djuprodren håller djupet.':
     'The suction of the waves towards the surface changes faster than the compensating pump can follow, so the crew does not hover here but keeps {} knots, and the stern planes hold the depth.',
+  'Vågorna suger ubåten mot ytan, mer ju grundare den ligger. Besättningen tar in vatten mot det, och farten ger djuprodren kraft så länge.':
+    'The waves suck the boat towards the surface, more the shallower it lies. The crew takes in water against it, and meanwhile the speed gives the stern planes force.',
   'Nära periskopdjup hålls farten under {} knop: en snabb ubåt skjuter över, och periskopet syns.':
     'Near periscope depth the speed is kept under {} knots: a fast boat overshoots, and the periscope is seen.',
   'Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.':

@@ -38,6 +38,8 @@ export const HOVER = {
   endSpeed: 1.0,
   /** Only fully submerged, below this depth [m], with the target below it too. */
   minDepth: 8,
+  /** …but once it hovers it goes on up to this depth [m], or a boat that overshot 8 m was left to float up. */
+  endDepth: 5,
   /** Wanted vertical speed: depth error / `rateTime` [s], at most `maxRate` [m/s]. */
   // 100 s and 700 kg overshot a short change by 7 m (13 → 30 m): the pump could not take the heaviness
   // back before the target. Measured over 13 → 20, 30, 60 m and 50 → 60 m (the halocline): within 1 m.
@@ -65,6 +67,12 @@ export const HOVER = {
    * the same rates down overshot 60 m by 15 m.
    */
   maxLight: 1000,
+  /**
+   * …but no lighter than this [kg] towards a target shallower than `nearSurface` [m]: stopped at 78 m on the way
+   * to 13 m the boat came up too light for the pump to stop, past 13 m to 5 m.
+   */
+  maxLightShallow: 500,
+  nearSurface: 20,
   maxRateUp: 0.2,
   rateTimeUp: 150,
   /** A new order only when the wanted amount differs by more than this [l] from the one under way… */
@@ -81,9 +89,10 @@ export const HOVER = {
    * The crew does not hover where the waves' suction (`Simulation.seaSuction`) is larger than this [kg]: it
    * swings as much within a minute or so, faster than the compensating pump keeps up (6 l/s), and the boat
    * wandered ±3 m and broke the surface at periscope depth in a rough sea. There the crew keeps way on instead
-   * (`CONN.seawaySpeed`). From the Swift port (milestone 9). APPROX.
+   * (`CONN.seawaySpeed`). 1 t (the Swift port, milestone 9) allowed hovering at periscope depth in a moderate
+   * sea (0,3 t): on most courses the boat came up with the sail out, on others it sank to 24 m. APPROX.
    */
-  maxSuction: 1000,
+  maxSuction: 200,
   /** Below this motor power [W] the boat cannot be driven (an empty battery): the crew hovers whatever the speed order. */
   noDrivePower: 1000,
 } as const;
@@ -124,7 +133,7 @@ export class Hover {
       if (c.setpoints.depth < HOVER.minDepth) return false;
     }
     const t = c.sim.telemetry();
-    if (t.grounded || t.submergedFraction < 0.999 || t.depth < HOVER.minDepth) return false;
+    if (t.grounded || t.submergedFraction < 0.999 || t.depth < (this.active ? HOVER.endDepth : HOVER.minDepth)) return false;
     if (!t.tanks.every((x) => x.kind !== 'mainBallast' || (x.fill > 0.98 && !x.blowOpen))) return false;
     return Math.abs(t.u) < (this.active ? HOVER.endSpeed : HOVER.startSpeed);
   }
@@ -201,7 +210,7 @@ export class Hover {
       this.bias = Math.max(-HOVER.maxHeavy, Math.min(HOVER.maxHeavy, this.bias + HOVER.rateIntegral * (wWanted - this.wMean) * dt));
     }
     const heavyWanted = Math.max(
-      -HOVER.maxLight,
+      -(goal < HOVER.nearSurface ? HOVER.maxLightShallow : HOVER.maxLight),
       Math.min(HOVER.maxHeavy, HOVER.drag * wWanted * Math.abs(wWanted) + HOVER.rateGain * (wWanted - w) + this.bias),
     );
     const heavy = -t.netBuoyancy / ENVIRONMENT.g;

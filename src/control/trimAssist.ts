@@ -183,6 +183,25 @@ export const ASSIST = {
    * the waves lift a boat near the surface. In a calm sea it sank 2 m past the target with it.
    */
   diveHeavySea: 2,
+  /**
+   * Near the surface in a seaway the waves suck the boat upwards (`Simulation.seaSuction`), which the net
+   * buoyancy does not show. The crew sees it as a depth that stays too shallow and planes that stand at dive, and
+   * takes in water for it, slowly: `seaKgPerM` kg/s per metre of depth error and `seaKgPerRad` kg/s per radian of
+   * plane angle, both averaged over `seaTau` s, at most `seaMost` times the suction computed for the target. How
+   * much is needed depends on the course (0–2 t in a rough sea at 13 m), so the computed suction is only the
+   * ceiling. Where the suction at the target is less than `seaFrom` kg none of this runs.
+   */
+  seaFrom: 100,
+  seaTau: 30,
+  seaKgPerM: 1.5,
+  seaKgPerRad: 5,
+  seaLead: 60,
+  /** Too deep the weight comes off this many times faster: deeper down the suction is smaller, and the boat sinks on. */
+  seaDown: 2,
+  seaMost: 1.2,
+  /** A new order when the wanted weight differs this much [kg], at least this long after the last [s]. */
+  seaDeadband: 120,
+  seaInterval: 15,
 } as const;
 
 const KNOT = 1852 / 3600;
@@ -235,6 +254,23 @@ export class TrimAssist {
   private divePrepared = false;
   /** That dive is on its way to the hovering (`divingToStop`). */
   private diveToStop = false;
+
+  /** Extra weight [kg] against the waves' suction (`ASSIST.seaFrom`), with the averages it follows. */
+  private seaHeavy = 0;
+  private seaErr = 0;
+  private seaOn = false;
+  private seaPlanes = 0;
+  private seaOrderAt = -Infinity;
+
+  /** How far the boat lies above its depth target near the surface in a seaway, averaged over `ASSIST.seaTau` [m]; else 0. */
+  get seaError(): number {
+    return this.seaActive ? this.seaErr : 0;
+  }
+
+  /** Whether the crew compensates against the seaway: the depth is then judged on average (`seaError`). */
+  get seaActive(): boolean {
+    return this.ctrl.options.crew.trim && this.seaOn;
+  }
 
   /** Depth without speed: the compensating tank instead of the planes. */
   readonly hover: Hover;
@@ -295,7 +331,10 @@ export class TrimAssist {
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
     if (ctrl.options.crew.trim) {
       this.watchDive(k.depth);
-      if (this.hover.update(ASSIST.interval)) this.netFiltered = null;
+      if (this.hover.update(ASSIST.interval)) {
+        this.netFiltered = null;
+        this.seaHeavy = 0;
+      } else if (this.compensateSea(k.depth)) this.netFiltered = null;
       // On the way down to a stop in a heavy sea the boat keeps the heaviness `watchDive` left until the hovering
       // takes over (the planes carry it while there is way on): trimmed neutral, it rose 2 m when the way came
       // off, faster than the pump could make it heavy again.
@@ -835,6 +874,45 @@ export class TrimAssist {
     if (portion === 0) return;
     ctrl.submit({ kind: 'compensate', litres: portion }, 'assist');
     this.compIdleSince = sim.t;
+  }
+
+  /**
+   * The compensation under way near the surface in a seaway (`ASSIST.seaFrom`). Returns true while it is in
+   * charge. The boat's own weight is taken from `Simulation.heavinessAt`, not from the measured net buoyancy: that
+   * swings with the waves, and when the hull breaks the surface it says nothing. So water goes in then too,
+   * which is when it is needed; the ordinary compensation waits for a submerged boat with a steady depth.
+   */
+  private compensateSea(depth: number): boolean {
+    const ctrl = this.ctrl;
+    const sim = ctrl.sim;
+    const goal = ctrl.conn.depthGoal;
+    const suction = sim.waves.length > 0 && goal >= ASSIST.minDepth ? sim.seaSuction(goal) : 0;
+    const near = Math.abs(goal - depth) < ASSIST.onTheWayLeft;
+    if (suction < ASSIST.seaFrom || !near || !ctrl.ap.depth || !ctrl.mainBallastFull() || sim.groundContacts > 0) {
+      this.seaHeavy = this.seaErr = this.seaPlanes = 0;
+      this.seaOn = false;
+      return false;
+    }
+    if (!this.seaOn) {
+      this.seaOn = true;
+      this.seaErr = goal - depth;
+    }
+    const a = ASSIST.interval / ASSIST.seaTau;
+    // A boat on its way back needs no more: the error is what it will be `seaLead` s on.
+    const before = this.seaErr;
+    this.seaErr += (goal - depth - this.seaErr) * a;
+    this.seaPlanes += (sim.actuators.sternPlanes - this.seaPlanes) * a;
+    const rate = ASSIST.seaKgPerM * (this.seaErr + (ASSIST.seaLead * (this.seaErr - before)) / ASSIST.interval) + ASSIST.seaKgPerRad * this.seaPlanes;
+    this.seaHeavy = Math.max(0, Math.min(ASSIST.seaMost * suction, this.seaHeavy + (this.seaErr < 0 ? ASSIST.seaDown : 1) * rate * ASSIST.interval));
+    if (sim.t - this.seaOrderAt < ASSIST.seaInterval) return true;
+    // Kept a little heavy on the way down to a stop, as in a calm (`divingToStop`).
+    const want = Math.max(this.seaHeavy, this.divingToStop() ? ASSIST.diveHeavy : 0);
+    const litres = Math.round((want - sim.heavinessAt(goal)) / (sim.water.rhoSurface / 1000) / 10) * 10;
+    if (Math.abs(litres - sim.compRemaining * 1000) < ASSIST.seaDeadband) return true;
+    this.seaOrderAt = sim.t;
+    ctrl.submit({ kind: 'compensate', litres }, 'assist');
+    this.compIdleSince = sim.t;
+    return true;
   }
 
   private trim(speed: number): void {
