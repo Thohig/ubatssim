@@ -132,6 +132,13 @@ export const CONN = {
   /** Largest rudder near the surface [rad], shallower than `gentleDepth` [m]: a hard turn rolls the sail out. */
   gentleRudder: 15 * DEG,
   gentleDepth: 20,
+  /**
+   * Submerged the rudder is at most the autopilot's 25° up to this speed [m/s], and above it less, with
+   * 1/u² (the same side force). In a hard turn the sail heels the boat, the stern planes then also turn and
+   * the rudder dives: 175° at 19 knots took the boat 23 m down (at 250 m into the emergency blow), and with
+   * 60–90 m of water aground.
+   */
+  fullRudderSpeed: 5,
   /** The plan line's depth rate is smoothed over this [s], so that the waves do not change the text. */
   planRateTime: 6,
   /** The plan line says that the boat rises or sinks above the first rate, until it is under the second [m/s]. */
@@ -396,8 +403,14 @@ export class Conn {
     // Near the surface, submerged, the rudder is gentler: a hard turn heels the boat and the sail breaks the surface.
     const gentle = !this.surfaceHold && tel.depth > CONN.diveTargetDepth && tel.depth < CONN.gentleDepth;
     sim.commands.rudder = c.ap.heading
-      ? c.autopilot.rudder((c.ascent.headingGoal() ?? c.setpoints.heading) * DEG, input, DT, gentle ? CONN.gentleRudder : undefined)
+      ? c.autopilot.rudder((c.ascent.headingGoal() ?? c.setpoints.heading) * DEG, input, DT, Math.min(gentle ? CONN.gentleRudder : Infinity, this.rudderLimit(tel)))
       : c.manual.rudder * DEG;
+  }
+
+  /** The largest rudder for the heading autopilot at this speed [rad] (see `CONN.fullRudderSpeed`); surfaced no limit. */
+  rudderLimit(tel: Kinematics): number {
+    if (this.surfaceHold || tel.depth <= CONN.diveTargetDepth || tel.u <= CONN.fullRudderSpeed) return Infinity;
+    return this.ctrl.autopilot.tuning.heading.maxRudder * (CONN.fullRudderSpeed / tel.u) ** 2;
   }
 
   /** The largest bow-down pitch for the depth autopilot going ahead [rad] (see `CONN.diveRate`). */
@@ -706,6 +719,7 @@ export class Conn {
     if (cs?.reason === 'sjögången') details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
     if (cs?.reason === 'periskopdjup') details.push(T`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
     if (k.depth > CONN.diveTargetDepth && k.depth < CONN.gentleDepth && !this.surfaceHold && turning) details.push(T`Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.`);
+    else if (turning && this.rudderLimit(k) < c.autopilot.tuning.heading.maxRudder) details.push(T`I hög fart girar ubåten med mindre roder: ett hårt roder kränger den, och då går den mot djupet.`);
     if (hand.length > 0 && hand.length < 3) {
       // One or two of the three: a template each, so that the English finds the names.
       const names = hand.map((a) => (a === 'depth' ? T`djuprodret` : a === 'heading' ? T`rodret` : T`varvtalet`));

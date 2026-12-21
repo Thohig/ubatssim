@@ -10,7 +10,7 @@ import { recorded, stoppingDistance, turningCircle } from '../manoeuvres';
 const TURN = {
   4: { advance: 3.98, tacticalDiameter: 6.35, steadyDiameter: 6.45, speedLoss: 0.126, time180: 334, heelIn: 0.6, depthLoss: 0.05 },
   10: { advance: 3.33, tacticalDiameter: 4.56, steadyDiameter: 4.65, speedLoss: 0.178, time180: 103, heelIn: 4.57, depthLoss: 1.59 },
-  18: { advance: 3.32, tacticalDiameter: 3.99, steadyDiameter: 4.24, speedLoss: 0.208, time180: 53, heelIn: 15.6, depthLoss: 34.7 },
+  18: { advance: 3.32, tacticalDiameter: 3.99, steadyDiameter: 4.24, speedLoss: 0.208, time180: 53, heelIn: 15.6, depthLoss: 15.7 },
 } as const;
 const SURFACED = {
   6: { steadyDiameter: 5.59, speedLoss: 0.124, time180: 195, heelIn: 1.32 },

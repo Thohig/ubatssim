@@ -100,7 +100,7 @@ function run(): string[] {
 /** Update deliberately (see the comment at the top), per platform: `linux-x64` is what CI runs. */
 const REFERENCE: Record<string, string[]> = {
   'darwin-arm64': ['ffb500b4', 'd930f34a', 'fb6bfc6b', '1ebbc867'],
-  'linux-x64': ['ffb500b4', '8e47b59c', '9445f4e5', '0b53f490'],
+  'linux-x64': ['f4493edc', 'aecbf063', '37d483e7', 'a293d1bf'],
 };
 const PLATFORM = `${process.platform}-${process.arch}`;
 

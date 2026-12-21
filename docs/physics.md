@@ -304,7 +304,8 @@ In a shared world (`SharedWorld`, see `docs/multiplayer.md`) the submarines can 
 ## Autopilot (src/control)
 
 - **Depth:** cascade. A depth PID gives a set-point for the pitch angle (at most ±12°), and a pitch PID controls the stern planes. The depth loop has kp = 0.02 rad/m, ki = 0.0001 rad/(m·s) and kd = 0.3 rad/(m/s): 40 → 13 m at 4 knots takes ~4.5 min with less than 1 m overshoot. The integral works within 1.5 m of the target, and outside that only when the depth is standing still (below 0.005 m/s), otherwise a submarine resting 2 m from the target stays there. With a zone of 8 m it collected a bow-up set-point during the approach, and an ascent from 40 m to periscope depth at 4 knots overshot by ~6 m and broke the surface. With the earlier values (kp 0.012, ki 0.0004, kd 0.45, still below 0.02 m/s) the last 5 m took 2–3 minutes, and the integral, faster than the loop, made the submarine oscillate ±2–3 m around periscope depth after an ascent, so that the snorkel was dunked. The integral stands still while the stern planes are at (almost) full deflection, so that it does not wind up. Downwards the crew limits the pitch angle to asin(1.0 m/s ÷ u), between 5° and 12° (`Conn.diveLimit`): 12 knots gives 9.3° and ~0.9 m/s, and 13 → 100 m takes ~146 s instead of ~128 s. Full fram (Full ahead) is the exception (12°, ~1.9 m/s). Closer to the bottom than 30 m or 30 s of sinking, and deeper than 250 m (the hull collapses at 360 m), 5° applies, also at Full fram. Measured before the limit, overshoot 0.6–2.6 m (8–19 knots), so it is there for the sink rate towards the bottom and the depth, not for the overshoot.
-- **Heading:** PID with the shortest way round 360°.
+- **The pitch loop at high speed:** the gain from pitch error to stern planes grows with the speed above 4 m/s, on top of the scaling with 1/U², at most twofold (`maxPitchBoost`). Without it the submarine lay a few degrees off the pitch set-point, and 50 → 80 m took 165 s at 12 knots and 384 s at 19; now 82 and 83 s with less than 0.4 m overshoot.
+- **Heading:** PID with the shortest way round 360°. Submerged the rudder is at most 25° up to 5 m/s and above it 25°·(5/u)² (`Conn.rudderLimit`, `CONN.fullRudderSpeed`), the same side force at every speed: in a hard turn the sail heels the submarine, and heeled the rudder and the yaw take it down. 175° at 19 knots lowered it 23 m, at 250 m into the safety net's emergency blow; now 1.5 m, and the turn takes 138 s instead of 106 s.
 - **Speed:** PI on the shaft speed, with feedforward from the equilibrium shaft speed (also astern). The correction is allowed to reach full shaft speed, so that the propeller brakes at stop and when changing between ahead and astern. The shaft speed is limited to the limits of the shaft inside the controller, so the integral stops growing there. A target that cannot be reached, such as Full fram (19 knots, just above the top speed), then leaves nothing behind to disturb the next, lower target.
 - **Astern:** with the water from aft a rudder deflection turns the submarine the other way, and a submarine with the bow down rises. The depth and heading controllers therefore reverse the sign of their deflections and of the pitch set-point, which is limited to ±5°. The direction is switched with hysteresis when the speed through the water has passed ±0.2 m/s, and the controllers are reset at the switch, since the integrals hold deflections for the old direction. The gain of the heading controller is doubled astern (`headingAsternGain`), since the Munk moment then makes the submarine unstable in yaw. Submerged, the crew goes at most 3 knots astern (`CONN.asternSubmerged`, the reason "back neddykt", "astern submerged"): faster than that the stern planes cannot hold the depth. Surfaced there is no limit.
 - **The stern planes need speed:** when the depth autopilot has had the stern planes at (almost) full deflection (at least 85 % of 25°; the depth integral stops at 90 %, so a submarine that has stuck rests there) for 30 s, more than 1 m from the target and with a depth change below 0.05 m/s (and not while the main ballast is flooding during a dive from the surface, when it is the air that holds the submarine up), the crew increases the speed to at least 4 knots (if it is handling the speed) until the depth has been within 0.5 m for 30 s or the player orders a new speed (a new speed order applies instead, so that Stopp after Full fram becomes full astern). If the planes still cannot cope after that, on the same depth target and speed, the crew keeps 4 knots until the player changes depth or speed. An example is periscope depth at 3 knots with the periscope up, where the drag of the mast lifts the bow. The player's speed target is not changed. The depth and pitch integrals are reset when the speed changes, and the trim assistant does not trim during the speed increase or the first 120 s after it, since the plane angle then depends on the speed and not on the trim. If the crew is not handling the speed a message is written to the log, at most every other minute. The braking of Stopp (full astern above 0.5 m/s) does not apply during the speed increase.
@@ -348,7 +349,7 @@ Trials as a shipyard runs them, in deep calm water without current (`tests/manoe
 |---|---|---|---|---|---|---|---|
 | 4 knots | 4.0 | 6.3 | 6.4 | 13 % | 334 s | 0.6° | 0 m |
 | 10 knots | 3.3 | 4.6 | 4.6 | 18 % | 103 s | 4.6° | 1.6 m |
-| 18 knots | 3.3 | 4.0 | 4.2 | 21 % | 53 s | 15.6° | 34.7 m |
+| 18 knots | 3.3 | 4.0 | 4.2 | 21 % | 53 s | 15.6° | 15.7 m |
 | Surfaced 6 knots | 3.6 | 5.5 | 5.6 | 12 % | 195 s | 1.3° | |
 | Surfaced 10 knots | 3.3 | 4.7 | 4.8 | 14 % | 104 s | 4.0° | |
 | Surfaced 15 knots | 3.3 | 4.4 | 4.4 | 16 % | 66 s | 9.5° | |
@@ -362,14 +363,14 @@ Trials as a shipyard runs them, in deep calm water without current (`tests/manoe
 | 12 knots | 256 m | 72 s |
 | 19 knots | 461 m | 90 s |
 
-**The crew turns 175°** at 100 m, and **changes the depth from 50 to 80 m** (the time until the depth stays within 0.5 m):
+**The crew turns 175°** at 100 m, and **changes the depth from 50 to 80 m** (the time until the depth stays within 0.5 m). In brackets the value before the rudder was limited and the pitch loop sharpened at high speed:
 
 | Speed | Depth loss of the turn | Time of the turn | Time of the depth change | Overshoot |
 |---|---|---|---|---|
 | 8 knots | 0.7 m | 137 s | 111 s | 0.3 m |
-| 12 knots | 4.8 m | 110 s | 165 s | 1.3 m |
-| 16 knots | 15.0 m | 106 s | 261 s | 1.9 m |
-| 19 knots | 22.8 m | 106 s | 384 s | 1.0 m |
+| 12 knots | 1.5 m (4.8) | 123 s (110) | 82 s (165) | 0.4 m (1.3) |
+| 16 knots | 1.4 m (15.0) | 133 s (106) | 92 s (261) | 0.3 m (1.9) |
+| 19 knots | 1.5 m (22.8) | 138 s (106) | 83 s (384) | 0.4 m (1.0) |
 
 ## Simplifications and known limitations
 

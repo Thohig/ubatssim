@@ -79,6 +79,7 @@ Valen görs av vakthavande officer (`src/control/conn.ts`), som ensam ger order 
 | **Upp från djupet** | Till 35 m (under de största fartygens köl), lyssna runt med en gir på 60°, och sedan upp. Stark kontakt: väntar på 35 m. |
 | **Yta** | Upp på djuprodren, huvudballasten blåses på 15 m. |
 | **Periskopdjup** | De sista 25 m upp och med periskopet uppe håller besättningen farten under 6 knop (inte på Full fram): en snabb ubåt skjuter över, och periskopets plym syns. Grundare än 20 m girar den med högst 15° roder, så att tornet inte bryter ytan. |
+| **Gir i hög fart** | Neddykt över ~10 knop lägger besättningen mindre roder ju fortare ubåten går (~7° i 19 knop). Ett hårt roder kränger ubåten, och då går den mot djupet: en gir på 175° kostade förut 23 m i 19 knop, nu under 2 m. Giren tar upp till en halv minut längre. |
 | **Lägre fart** | Ubåten glider ned i fart utan att propellern backar, vilket är tystare och sparar batteriet. Stopp, och grunt vatten förut, backar för fullt. |
 | **Back** | Rodren verkar omvänt, och djupautopiloten vänder tecken. Djupbyten akterut görs med högst 5° stampvinkel. Neddykt går besättningen högst 3 knop back. |
 | **I ytläge** | Djuprodren ligger i noll och ubåten flyter. Ett djupmål på 5 m eller mer startar dykningen: bryggan utryms och huvudballasten fylls. |

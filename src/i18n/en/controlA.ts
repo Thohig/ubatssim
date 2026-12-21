@@ -186,6 +186,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
     'Near periscope depth the speed is kept under {} knots: a fast boat overshoots, and the periscope is seen.',
   'Nära ytan girar ubåten med högst 15° roder, så att tornet inte bryter ytan.':
     'Near the surface the boat turns with at most 15° of rudder, so that the sail does not break the surface.',
+  'I hög fart girar ubåten med mindre roder: ett hårt roder kränger den, och då går den mot djupet.':
+    'At high speed the boat turns with less rudder: a hard rudder heels it, and then it goes down.',
   djuprodret: 'the stern planes',
   rodret: 'the rudder',
   varvtalet: 'the revolutions',

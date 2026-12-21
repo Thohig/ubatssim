@@ -304,7 +304,8 @@ I en gemensam värld (`SharedWorld`, se `docs/multiplayer.md`) kan ubåtarna st�
 ## Autopilot (src/control)
 
 - **Djup:** kaskad. En djup-PID ger ett börvärde för stampvinkeln (högst ±12°), och en stamp-PID styr djuprodren. Djupslingan har kp = 0,02 rad/m, ki = 0,0001 rad/(m·s) och kd = 0,3 rad/(m/s): 40 → 13 m vid 4 knop tar ~4,5 min med under 1 m överskjutning. Integralen arbetar inom 1,5 m från målet, och utanför det bara när djupet står stilla (under 0,005 m/s), annars blir en ubåt som vilar 2 m från målet kvar där. Med en zon på 8 m samlade den ett börvärde med fören uppåt under inflygningen, och en stigning från 40 m till periskopdjup vid 4 knop svängde över ~6 m och bröt ytan. Med de tidigare värdena (kp 0,012, ki 0,0004, kd 0,45, stilla under 0,02 m/s) tog de sista 5 m 2–3 minuter, och integralen, snabbare än slingan, fick ubåten att pendla ±2–3 m kring periskopdjupet efter en stigning, så att snorkeln doppades. Integralen står still medan djuprodret ligger i (nästan) fullt utslag, så att den inte vrids upp. Nedåt begränsar besättningen stampvinkeln till asin(1,0 m/s ÷ u), mellan 5° och 12° (`Conn.diveLimit`): 12 knop ger 9,3° och ~0,9 m/s, och 13 → 100 m tar ~146 s i stället för ~128 s. Full fram är undantaget (12°, ~1,9 m/s). Närmare botten än 30 m eller 30 s sjunkande, och djupare än 250 m (skrovet kollapsar på 360 m), gäller 5°, också i Full fram. Uppmätt före gränsen överskjutning 0,6–2,6 m (8–19 knop), så den är till för sjunkfarten mot botten och djupet, inte för överskjutningen.
-- **Kurs:** PID med kortaste vägen runt 360°.
+- **Stampslingan i hög fart:** förstärkningen från stampfel till djuproder växer med farten över 4 m/s, utöver skalningen med 1/U², högst två gånger (`maxPitchBoost`). Utan det låg ubåten några grader från stampbörvärdet, och 50 → 80 m tog 165 s i 12 knop och 384 s i 19; nu 82 och 83 s med under 0,4 m översläng.
+- **Kurs:** PID med kortaste vägen runt 360°. Neddykt är rodret högst 25° upp till 5 m/s och däröver 25°·(5/u)² (`Conn.rudderLimit`, `CONN.fullRudderSpeed`), samma sidkraft vid alla farter: i en hård gir kränger tornet ubåten, och krängd för rodret och girrörelsen den mot djupet. 175° i 19 knop sänkte den 23 m, på 250 m in i skyddsnätets nödblåsning; nu 1,5 m, och giren tar 138 s i stället för 106 s.
 - **Fart:** PI på varvtalet, med framkoppling från jämviktsvarvtalet (också back). Korrektionen får nå fullt varvtal, så att propellern bromsar vid stopp och vid byte mellan framåt och back. Varvtalet begränsas till axelns gränser inne i regulatorn, så integralen slutar växa där. Ett mål som inte går att nå, som Full fram (19 knop, strax över toppfarten), lämnar då inget kvar som stör nästa, lägre mål.
 - **Back:** med vattnet bakifrån vänder ett roderutslag ubåten åt andra hållet, och en ubåt med fören nedåt stiger. Djup- och kursregulatorn vänder därför tecknet på sina utslag och på stampvinkelns börvärde, som begränsas till ±5°. Riktningen byts med hysteres när farten genom vattnet passerat ±0,2 m/s, och regulatorerna nollställs vid bytet, eftersom integralerna håller utslag för den gamla riktningen. Kursregulatorns förstärkning är dubbel akterut (`headingAsternGain`), eftersom Munk-momentet då gör ubåten instabil i gir. Neddykt går besättningen högst 3 knop back (`CONN.asternSubmerged`, skälet "back neddykt"): fortare orkar djuprodren inte hålla djupet. I ytläge gäller ingen gräns.
 - **Djuprodren behöver fart:** när djupautopiloten har haft djuprodret i (nästan) fullt utslag (minst 85 % av 25°; djupintegralen stannar vid 90 %, så en ubåt som fastnat vilar där) i 30 s, mer än 1 m från målet och med en djupändring under 0,05 m/s (och inte medan huvudballasten fylls vid dykning från ytan, då det är luften som håller ubåten uppe), ökar besättningen farten till minst 4 knop (om den sköter farten) tills djupet har legat inom 0,5 m i 30 s eller spelaren beordrar en ny fart (en ny fartorder gäller i stället, så att Stopp efter Full fram blir full back). Orkar rodren inte heller därefter, på samma djupmål och fart, behåller besättningen 4 knop tills spelaren ändrar djup eller fart. Ett exempel är periskopdjup vid 3 knop med periskopet uppe, där mastens motstånd lyfter fören. Spelarens fartmål ändras inte. Djup- och stampintegralerna nollställs när farten ändras, och trimassistenten trimmar inte under fartökningen eller de första 120 s efter den, eftersom rodervinkeln då beror på farten och inte på trimmet. Om besättningen inte sköter farten skrivs ett besked i loggen, högst varannan minut. Stopps inbromsning (full back över 0,5 m/s) gäller inte under fartökningen.
@@ -348,7 +349,7 @@ Prov som ett varv gör dem, i djupt lugnt vatten utan ström (`tests/manoeuvres.
 |---|---|---|---|---|---|---|---|
 | 4 knop | 4,0 | 6,3 | 6,4 | 13 % | 334 s | 0,6° | 0 m |
 | 10 knop | 3,3 | 4,6 | 4,6 | 18 % | 103 s | 4,6° | 1,6 m |
-| 18 knop | 3,3 | 4,0 | 4,2 | 21 % | 53 s | 15,6° | 34,7 m |
+| 18 knop | 3,3 | 4,0 | 4,2 | 21 % | 53 s | 15,6° | 15,7 m |
 | Ytläge 6 knop | 3,6 | 5,5 | 5,6 | 12 % | 195 s | 1,3° | |
 | Ytläge 10 knop | 3,3 | 4,7 | 4,8 | 14 % | 104 s | 4,0° | |
 | Ytläge 15 knop | 3,3 | 4,4 | 4,4 | 16 % | 66 s | 9,5° | |
@@ -362,14 +363,14 @@ Prov som ett varv gör dem, i djupt lugnt vatten utan ström (`tests/manoeuvres.
 | 12 knop | 256 m | 72 s |
 | 19 knop | 461 m | 90 s |
 
-**Besättningen girar 175°** på 100 m, och **byter djup från 50 till 80 m** (tiden tills djupet står inom 0,5 m):
+**Besättningen girar 175°** på 100 m, och **byter djup från 50 till 80 m** (tiden tills djupet står inom 0,5 m). Inom parentes värdet innan rodret begränsades och stampslingan skärptes i hög fart:
 
 | Fart | Girens djupförlust | Girens tid | Djupbytets tid | Översläng |
 |---|---|---|---|---|
 | 8 knop | 0,7 m | 137 s | 111 s | 0,3 m |
-| 12 knop | 4,8 m | 110 s | 165 s | 1,3 m |
-| 16 knop | 15,0 m | 106 s | 261 s | 1,9 m |
-| 19 knop | 22,8 m | 106 s | 384 s | 1,0 m |
+| 12 knop | 1,5 m (4,8) | 123 s (110) | 82 s (165) | 0,4 m (1,3) |
+| 16 knop | 1,4 m (15,0) | 133 s (106) | 92 s (261) | 0,3 m (1,9) |
+| 19 knop | 1,5 m (22,8) | 138 s (106) | 83 s (384) | 0,4 m (1,0) |
 
 ## Förenklingar och kända begränsningar
 

@@ -101,6 +101,13 @@ export const AUTOPILOT_TUNING = {
   /** Reference speed for gain scheduling [m/s] and maximum gain multiplier. */
   scheduleSpeed: 4,
   maxGainScale: 3,
+  /**
+   * The pitch loop's gain grows with the speed above `scheduleSpeed` (on top of the schedule with 1/U²), at
+   * most this many times. The planes' lift grows with U², but so does what they work against: the Munk moment
+   * of the angle of attack and the hull's lift. With the gain as for 4 m/s the boat lay a few degrees off the
+   * pitch reference, and at 19 knots 50 → 80 m was within 0.5 m only after 384 s.
+   */
+  maxPitchBoost: 2,
   /** Shaft speed command slew rate [rev/s per s]. */
   rpsSlew: 0.15,
 } as const;
@@ -136,6 +143,11 @@ export class Autopilot {
   private gainScale(speed: number): number {
     const u = Math.max(0.5, Math.abs(speed));
     return Math.min(this.tuning.maxGainScale, (this.tuning.scheduleSpeed / u) ** 2);
+  }
+
+  /** See `maxPitchBoost`. */
+  private pitchBoost(speed: number): number {
+    return Math.min(this.tuning.maxPitchBoost, Math.max(1, Math.abs(speed) / this.tuning.scheduleSpeed));
   }
 
   /**
@@ -174,7 +186,7 @@ export class Autopilot {
     const maxDive = dir === 1 && diveLimit !== undefined ? Math.min(maxPitch, diveLimit) : maxPitch;
     const pitchRef = clamp(-dir * this.depthPid.update(err, s.depthRate, dt, 0, 1, integrate), -maxDive, maxPitch);
     // Pitch above reference → bow down: planes dive (positive) ahead, rise astern.
-    const planes = dir * this.pitchPid.update(s.pitch - pitchRef, -s.pitchRate, dt, 0, this.gainScale(s.speed));
+    const planes = dir * this.pitchPid.update(s.pitch - pitchRef, -s.pitchRate, dt, 0, this.gainScale(s.speed) * this.pitchBoost(s.speed));
     this.planesHardOver = Math.abs(planes) >= 0.9 * this.tuning.pitch.maxPlanes;
     return planes;
   }

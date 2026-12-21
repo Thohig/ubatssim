@@ -38,7 +38,7 @@
   "tests/long/canyon.long.test.ts": 75.8,
   "tests/long/collision.long.test.ts": 17.5,
   "tests/long/crew.long.test.ts": 108.2,
-  "tests/long/crewManoeuvres.long.test.ts": 17,
+  "tests/long/crewManoeuvres.long.test.ts": 15,
   "tests/long/crewScenarios.long.test.ts": 39,
   "tests/long/current.long.test.ts": 19.9,
   "tests/long/depthStall.long.test.ts": 26.8,
