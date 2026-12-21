@@ -338,6 +338,39 @@ The assistant changes nothing in the physics. It gives the same orders as the pl
 - **Drifting:** if the submarine is almost stationary (below 0.3 m/s through the water) and drifting towards shoal water, the crew goes ahead or astern at 2 knots for 60 s, but only in a direction that is clear: from the leading end, along the centreline and 8 m to the sides, with 40 m margin (`clearDistance`). Every second it stops when less than 30 m is clear. If it is shoal both ahead and astern there is a warning, and it tries again every 10 s. In Kanjonen (the Canyon) the crew used to back into the wall it was drifting away from.
 - **Land ahead:** the turn towards deeper water is not made in the direction where the stern swings in towards shoal water within 15 m of the hull, and if the submarine is stationary before the turn is complete the rudder is put amidships: without way the rudder only moves the stern sideways.
 
+## Manoeuvring trials
+
+Trials as a shipyard runs them, in deep calm water without current (`tests/manoeuvres.ts`, `tests/long/manoeuvres.long.test.ts` and `crewManoeuvres.long.test.ts`). The tests have wide limits for what a submarine of this size can do, and also check that the values are the ones measured below (within 5 %), so that every change in the physics or the crew is seen. The measured values are no requirement: when they are moved on purpose they are written in here, in `fysikmodell.md` and in the tests.
+
+**Turning circle**, 25° of starboard rudder at a constant shaft speed (4, 10 and 18 knots at 100 m, 6, 10 and 15 knots surfaced). Lengths in hull lengths (60 m), the speed loss in the steady circle, the largest heel into the turn and the loss of depth during the first 180° with the crew at the stern planes.
+
+| Trial | Advance at 90° | Tactical diameter | Steady diameter | Speed loss | 180° | Heel | Depth loss |
+|---|---|---|---|---|---|---|---|
+| 4 knots | 4.0 | 6.3 | 6.4 | 13 % | 334 s | 0.6° | 0 m |
+| 10 knots | 3.3 | 4.6 | 4.6 | 18 % | 103 s | 4.6° | 1.6 m |
+| 18 knots | 3.3 | 4.0 | 4.2 | 21 % | 53 s | 15.6° | 34.7 m |
+| Surfaced 6 knots | 3.6 | 5.5 | 5.6 | 12 % | 195 s | 1.3° | |
+| Surfaced 10 knots | 3.3 | 4.7 | 4.8 | 14 % | 104 s | 4.0° | |
+| Surfaced 15 knots | 3.3 | 4.4 | 4.4 | 16 % | 66 s | 9.5° | |
+
+**Stopp** (Stop: the crew's full astern until the speed is below 0.1 m/s), at 100 m:
+
+| From | Distance | Time |
+|---|---|---|
+| 4 knots | 55 m | 40 s |
+| 8 knots | 147 m | 58 s |
+| 12 knots | 256 m | 72 s |
+| 19 knots | 461 m | 90 s |
+
+**The crew turns 175°** at 100 m, and **changes the depth from 50 to 80 m** (the time until the depth stays within 0.5 m):
+
+| Speed | Depth loss of the turn | Time of the turn | Time of the depth change | Overshoot |
+|---|---|---|---|---|
+| 8 knots | 0.7 m | 137 s | 111 s | 0.3 m |
+| 12 knots | 4.8 m | 110 s | 165 s | 1.3 m |
+| 16 knots | 15.0 m | 106 s | 261 s | 1.9 m |
+| 19 knots | 22.8 m | 106 s | 384 s | 1.0 m |
+
 ## Simplifications and known limitations
 
 - **Hydrodynamic coefficients:** the hull coefficients, the roll damping, the lift slope of the fins and the data of the motor are estimates (APPROX). They have not been checked against published tables.

@@ -338,6 +338,39 @@ Assistenten ändrar inget i fysiken. Den ger samma order som spelaren kan ge, oc
 - **Drivning:** står ubåten nästan still (under 0,3 m/s genom vattnet) och driver mot grund, går besättningen fram eller back 2 knop i 60 s, men bara åt ett håll som är fritt: från änden som leder, längs mittlinjen och 8 m åt sidorna, med 40 m marginal (`clearDistance`). Varje sekund stoppar den när under 30 m är fritt. Är det grunt både för och akter blir det en varning, och den provar igen var 10:e s. I Kanjonen backade besättningen förut in i väggen den drev bort från.
 - **Land förut:** giren mot djupare vatten görs inte åt det håll där aktern svänger in mot grund inom 15 m från skrovet, och står ubåten still innan giren är klar läggs rodret midskepps: utan fart flyttar rodret bara aktern i sidled.
 
+## Manöverprov
+
+Prov som ett varv gör dem, i djupt lugnt vatten utan ström (`tests/manoeuvres.ts`, `tests/long/manoeuvres.long.test.ts` och `crewManoeuvres.long.test.ts`). Testerna har breda gränser för vad en ubåt i den här storleken kan göra och kontrollerar dessutom att värdena är de uppmätta nedan (inom 5 %), så att varje ändring av fysiken eller besättningen syns. Mätvärdena är inga krav: flyttas de med avsikt skrivs de in här, i `physics.md` och i testerna.
+
+**Svängprov**, 25° roder styrbord med fast propellervarv (4, 10 och 18 knop på 100 m, 6, 10 och 15 knop i ytläge). Längder i skrovlängder (60 m), fartförlusten i den stadiga cirkeln, krängningen inåt som störst och djupförlusten under de första 180° med besättningen vid djuprodren.
+
+| Prov | Framåt vid 90° | Taktisk diameter | Stadig diameter | Fartförlust | 180° | Krängning | Djupförlust |
+|---|---|---|---|---|---|---|---|
+| 4 knop | 4,0 | 6,3 | 6,4 | 13 % | 334 s | 0,6° | 0 m |
+| 10 knop | 3,3 | 4,6 | 4,6 | 18 % | 103 s | 4,6° | 1,6 m |
+| 18 knop | 3,3 | 4,0 | 4,2 | 21 % | 53 s | 15,6° | 34,7 m |
+| Ytläge 6 knop | 3,6 | 5,5 | 5,6 | 12 % | 195 s | 1,3° | |
+| Ytläge 10 knop | 3,3 | 4,7 | 4,8 | 14 % | 104 s | 4,0° | |
+| Ytläge 15 knop | 3,3 | 4,4 | 4,4 | 16 % | 66 s | 9,5° | |
+
+**Stopp** (besättningens fulla back tills farten är under 0,1 m/s), på 100 m:
+
+| Från | Sträcka | Tid |
+|---|---|---|
+| 4 knop | 55 m | 40 s |
+| 8 knop | 147 m | 58 s |
+| 12 knop | 256 m | 72 s |
+| 19 knop | 461 m | 90 s |
+
+**Besättningen girar 175°** på 100 m, och **byter djup från 50 till 80 m** (tiden tills djupet står inom 0,5 m):
+
+| Fart | Girens djupförlust | Girens tid | Djupbytets tid | Översläng |
+|---|---|---|---|---|
+| 8 knop | 0,7 m | 137 s | 111 s | 0,3 m |
+| 12 knop | 4,8 m | 110 s | 165 s | 1,3 m |
+| 16 knop | 15,0 m | 106 s | 261 s | 1,9 m |
+| 19 knop | 22,8 m | 106 s | 384 s | 1,0 m |
+
 ## Förenklingar och kända begränsningar
 
 - **Hydrodynamiska koefficienter:** skrovkoefficienterna, rulldämpningen, fenornas lyftlutning och motorns data är uppskattningar (APPROX). De är inte kontrollerade mot publicerade tabeller.
