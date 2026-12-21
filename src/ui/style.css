@@ -365,7 +365,9 @@ legend { color: var(--muted); padding: 0 4px; }
 #cutaway-info h3 { margin: 0 0 4px; font-size: 15px; color: var(--accent); }
 #cutaway-info p { margin: 0 0 6px; color: var(--muted); }
 #cutaway-info ul { margin: 0; padding-left: 16px; }
-body.cutaway #log { display: none; }
+/* The cutaway is for looking: only warnings show over it (`urgent`, log.ts). */
+body.cutaway #log:not(.urgent), body.cutaway #log .log-entry:not(.error) { display: none; }
+body.cutaway #log { pointer-events: none; }
 #view-btns button.on { border-color: var(--accent); color: var(--accent); }
 /* Small screens: the cutaway is for looking, so it gets the screen (Snitt or Esc goes back). */
 @media (max-width: 840px), (max-height: 500px) {
@@ -417,7 +419,6 @@ body.cutaway #log { display: none; }
   .inst-row { white-space: nowrap; gap: 4px; }
   .inst-value { font-size: 14px; }
   .inst-value.big { font-size: 17px; }
-  body.inst-open #top-center { display: none; }
 
   /* The views, the chart and the sonar behind one button; the view in use shows on the screen itself. */
   .mode { display: none; }
@@ -554,7 +555,6 @@ body.cutaway #log { display: none; }
     top: calc(max(8px, env(safe-area-inset-top)) + 46px); left: max(8px, env(safe-area-inset-left)); right: 76px; width: auto;
     height: calc(100% - var(--helm-h, 200px) - 70px - max(8px, env(safe-area-inset-top)));
   }
-  body.nav-open #top-center { display: none; }
 }
 @media (max-height: 500px) {
   #nav { left: 50%; right: auto; transform: translateX(-50%); width: min(460px, calc(100% - 16px)); height: calc(100% - 62px); z-index: 6; }
@@ -633,6 +633,24 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
 @media (max-height: 500px) {
   /* Sideways: between the status bar and the view menu. */
   #top-center { top: max(8px, env(safe-area-inset-top)); left: calc(max(8px, env(safe-area-inset-left)) + 310px); right: 76px; width: auto; min-width: 0; transform: none; }
+}
+/*
+ * A phone with the chart, the sonar or the instrument panel open: they take the log's place, so only warnings
+ * show, on a solid ground over the panel's lower edge (it has only text there), and they take no taps.
+ */
+@media (max-width: 840px), (max-height: 500px) {
+  body.nav-open #top-center, body.inst-open #top-center {
+    top: auto; bottom: calc(var(--helm-h, 200px) + 14px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); z-index: 7;
+  }
+  body.nav-open #course, body.inst-open #course,
+  body.nav-open #log:not(.urgent), body.inst-open #log:not(.urgent),
+  body.nav-open #log .log-entry:not(.error), body.inst-open #log .log-entry:not(.error),
+  body.nav-open #log .log-entry:not(.live), body.inst-open #log .log-entry:not(.live) { display: none; }
+  body.nav-open #log, body.inst-open #log { pointer-events: none; background: #04101a; border-color: var(--error); }
+}
+@media (max-height: 500px) {
+  /* Sideways the chart covers the screen controls too: the warning lies at its lower edge. */
+  body.nav-open #top-center { bottom: 12px; left: 50%; right: auto; transform: translateX(-50%); width: min(440px, calc(100% - 32px)); }
 }
 /* Floating over the sky and the sea, the grey information text would be faint. */
 #log:not(.expanded) .log-entry.info { color: #dbe9f0; }

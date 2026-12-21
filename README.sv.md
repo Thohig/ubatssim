@@ -47,7 +47,7 @@ Under spelet öppnar du menyn med ☰-knappen eller Esc. Världen går vidare me
 
 ## Till sjöss
 
-Världen går vidare tills du lämnar den (☰ → Lämna världen) eller ubåten går förlorad. Då visar en skärm varför, med Gå med igen. Ingenting sparas mellan besök. Bryts förbindelsen sköter besättningen ubåten en minut medan sidan ansluter igen.
+Världen går vidare tills du lämnar den (☰ → Lämna världen) eller ubåten går förlorad. Då visar en skärm varför, med Gå med igen. Ingenting sparas mellan besök. Bryts förbindelsen behåller du ubåten en minut medan sidan ansluter igen. Efter ett par sekunder tar besättningen över det du styrde för hand och håller djup, kurs och fart. När du är tillbaka säger loggen det, och du tar över igen när du vill.
 
 - **De andra ubåtarna** hörs på sonaren (klassade som ubåt), ger eko av pingen, syns på radarn med tornet över vattnet och ritas i vyerna, över vattnet inom sikten och under vattnet inom 300 m. En kollision ger hål i båda.
 - **Byt miljö:** i menyn föreslår du ett annat område, ljus och sjögång. Förslaget står i en minut, de andra röstar Ja eller Nej i sin meny, och säger fler än hälften ja börjar alla om i den nya miljön 10 s senare, i ytläge nära varandra.
@@ -142,7 +142,7 @@ En flik eller planraden är gul när du sköter något av systemen själv. Håll
 
 Vyknapparna gör samma sak som V, P, N, K och H, och Zoom och Brg uppe till höger samma sak som Z och B. **Ögat** byter mellan yttre vy, brygga, periskop, manöverrum och genomskärning (C går direkt till snittet). Periskopet och snorkeln visas när ubåten är grundare än 25 m eller en mast är uppe. Ögat visas alltid: djupt byter det mellan yttre vy, manöverrum och snitt. **Sjökortet** (K) och **sonaren** (H) öppnar sjökortet och sonaren (se [Sonar och sjökort](#sonar-och-sjökort)).
 
-**Loggboken** visas alltid, överst i mitten, och tar liten plats: högst två rader i ett halvgenomskinligt fönster. En ny rad syns en stund och tonas sedan ut: kvitton efter 2,5 s, information efter 4 s och varningar och fel (röda) efter 6 s, långa rader lite längre. Fönstret tonas ut med den sista raden, så när inget händer ligger ingenting över bilden. Tryck på loggen medan den syns för de senaste raderna, och tryck igen eller Esc för att stänga. Hela loggboken finns under ☰ → **Loggbok**.
+**Loggboken** visas alltid, överst i mitten, och tar liten plats: högst två rader i ett halvgenomskinligt fönster. En ny rad syns en stund och tonas sedan ut: kvitton efter 2,5 s, information efter 4 s och varningar och fel (röda) efter 6 s, långa rader lite längre. Varningar och fel syns också i genomskärningen och på mobil med sjökortet, sonaren eller instrumentpanelen öppen, där vanliga rader är dolda, och en vanlig rad skjuter inte undan en varning. Fönstret tonas ut med den sista raden, så när inget händer ligger ingenting över bilden. Tryck på loggen medan den syns för de senaste raderna, och tryck igen eller Esc för att stänga. Hela loggboken finns under ☰ → **Loggbok**.
 
 ### Mobil
 
@@ -158,7 +158,7 @@ På skärmar som är smalare än 840 px (också surfplattor på höjden) eller l
 
 ### Tangentbord
 
-Piltangenterna följer Auto / Hand (Hand bara i expertläge).
+Piltangenterna följer Auto / Hand (Hand bara i expertläge). Håll in en piltangent så upprepas den i samma takt som en skärmknapp. Andra tangenter verkar en gång per tryck, hur länge du än håller.
 
 | Tangent | Besättningen | Hand (expertläge) |
 |---|---|---|

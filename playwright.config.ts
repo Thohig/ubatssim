@@ -10,6 +10,8 @@ const PORT = 4173;
 export const SERVER_PORT = 18801;
 /** The shared screen's own world (tests/e2e/sharedScreen.spec.ts): no other test's boats, and the usual limits. */
 export const SCREEN_SERVER_PORT = 18802;
+/** The vote's own world (tests/e2e/shared.spec.ts): every boat there has a vote, so no other test's may be in it. */
+export const VOTE_SERVER_PORT = 18803;
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -54,6 +56,17 @@ export default defineConfig({
       reuseExistingServer: false,
       env: {
         UBATSSIM_PORT: String(SCREEN_SERVER_PORT),
+        UBATSSIM_ORIGINS: `http://localhost:${PORT}`,
+        UBATSSIM_SEA: 'calm',
+        UBATSSIM_RECONNECT_S: '2',
+      },
+    },
+    {
+      command: 'npx tsx server/main.ts',
+      url: `http://127.0.0.1:${VOTE_SERVER_PORT}/ubatssim/halsa`,
+      reuseExistingServer: false,
+      env: {
+        UBATSSIM_PORT: String(VOTE_SERVER_PORT),
         UBATSSIM_ORIGINS: `http://localhost:${PORT}`,
         UBATSSIM_SEA: 'calm',
         UBATSSIM_RECONNECT_S: '2',

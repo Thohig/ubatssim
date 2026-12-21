@@ -285,6 +285,7 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'För många försök att koppla till en skärm. Vänta en minut.': 'Too many attempts to pair with a screen. Wait a minute.',
   'Högst två delade skärmar från samma adress.': 'At most two shared screens from the same address.',
   // server/host.ts
+  'Besättningen tog över medan förbindelsen var bruten. Ta över igen när du vill.': 'The crew took over while the connection was down. Take over again when you like.',
   'Ingen ledig plats på en delad skärm har den koden. Skanna koden i en ledig halva igen.': 'No free place on a shared screen has that code. Scan the code in a free half again.',
   'Gå till sjöss innan ubåten kopplas till skärmen.': 'Put to sea before the boat is paired with the screen.',
   'Sidan är äldre än servern. Ladda om sidan.': 'The page is older than the server. Reload the page.',

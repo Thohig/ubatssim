@@ -19,7 +19,7 @@ export interface ScreenButton {
 }
 
 /** Hold this long before repeating [ms]. */
-const HOLD_DELAY = 450;
+export const HOLD_DELAY = 450;
 /** First repeat interval, and the shortest it speeds up to [ms]. */
 export const REPEAT_FIRST = 350;
 export const REPEAT_FASTEST = 120;

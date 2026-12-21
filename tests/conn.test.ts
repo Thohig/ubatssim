@@ -221,3 +221,52 @@ describe('the conn: diving from the surface', () => {
     expect(Math.abs(byKey - byButton)).toBeLessThan(10);
   });
 });
+
+describe('the plan line says what the boat does', () => {
+  it('the stern planes on hand are hand steering, with which way the boat goes: it said "Håller" while it sank', () => {
+    const c = game({ depth: 60, speed: 8 * KN });
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    c.submit({ kind: 'planes', angle: 5 }, 'touch');
+    run(c, 25);
+    expect(c.sim.kinematics().depthRate).toBeGreaterThan(CONN.planRateOn);
+    expect(c.conn.plan().mode).toBe('hand');
+    expect(c.conn.plan().text).toMatch(/^Djuprodret för hand, sjunker, \d+ m\.$/);
+  });
+
+  it('a boat still going down says so when it should go up', () => {
+    const c = game({ depth: 60, speed: 8 * KN });
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    c.submit({ kind: 'planes', angle: 5 }, 'touch');
+    run(c, 25);
+    c.submit({ kind: 'setDepth', depth: 50 }, 'touch');
+    run(c, 1);
+    expect(c.sim.kinematics().depthRate).toBeGreaterThan(CONN.planRateOn);
+    expect(c.conn.plan().text).toBe('Sjunker, ska upp till 50 m.');
+    run(c, 40);
+    expect(c.conn.plan().text).toMatch(/^Går upp till 50 m/);
+  });
+
+  it('a course ordered with the boat stopped needs way on; it said that it was turning', () => {
+    const c = game({});
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'touch');
+    c.submit({ kind: 'setHeading', heading: 90 }, 'touch');
+    run(c, 5);
+    expect(c.conn.plan().text).toBe('I ytläge. Kursen 090° kräver fart.');
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    run(c, 20);
+    expect(c.conn.plan().text).toBe('I ytläge, 8 knop, girar till 090°.');
+  });
+
+  it('the waves do not make the text flicker', () => {
+    const c = game({ depth: 30, speed: 4 * KN, sea: 'rough' });
+    c.submit({ kind: 'planes', angle: 0 }, 'touch');
+    let changes = 0;
+    let last = '';
+    run(c, 60, () => {
+      const word = /sjunker|stiger/.exec(c.conn.plan().text)?.[0] ?? '';
+      if (word !== last) changes++;
+      last = word;
+    });
+    expect(changes).toBeLessThanOrEqual(4);
+  });
+});

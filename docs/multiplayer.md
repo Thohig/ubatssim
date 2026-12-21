@@ -145,9 +145,11 @@ class SharedWorld {    // src/control/sharedWorld.ts, ingen DOM; servern och tes
   har `vesselId`; en annan ubåt får ett eget id (`sub-1`) och klassningen `ubåt`.
 - **Ordningen är fast**, så att världen är deterministisk: spelarna i den ordning de gick med, deras order i den
   ordning servern tog emot dem, verkställda i början av nästa tidssteg som i dag.
-- **En spelare som tappar förbindelsen** behåller sin ubåt i en minut, och besättningen sköter den
-  (`crewTakesAll`). Kommer spelaren tillbaka inom minuten tar den över igen; annars tas ubåten bort och platsen blir
-  ledig. En spelare som lämnar via menyn tas bort direkt.
+- **En spelare som tappar förbindelsen** behåller sin ubåt i en minut. Efter `CREW_AFTER` (2,5 s) tar
+  besättningen över det spelaren styrde för hand (ordern `crew` `'all'` från `'assist'`, `WorldHost.handOver`).
+  Kommer spelaren tillbaka inom minuten säger loggen det (`CREW_TOOK_OVER`), och besättningen har kvar systemen tills
+  spelaren tar över dem; annars tas ubåten bort och platsen blir ledig. En förbindelse som tystnar utan att stängas
+  märks av serverns ping (var 10:e s), alltså först efter 10–20 s. En spelare som lämnar via menyn tas bort direkt.
 - **En förlorad ubåt** (skrovet kollapsar, för mycket vatten inne) sjunker och tas bort efter en stund. Spelaren får
   skärmen `lost` och kan gå med igen med en ny ubåt nära en annan.
 - **Slumpen** (namnen, startpunkten) dras på servern utanför simuleringen och skickas in som vanliga värden, så att

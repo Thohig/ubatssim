@@ -152,3 +152,20 @@ describe('the page’s language', () => {
     }
   });
 });
+
+describe('the plan line in English', () => {
+  afterEach(() => setLang('sv'));
+
+  it('has no Swedish left while turning or with a course that needs way on, whatever the boat does', () => {
+    setCatalogue(EN);
+    setLang('en');
+    const ends = ['. Kursen 090° kräver fart.', ', girar till 090°.'];
+    const lines = [
+      'I ytläge', 'Svävar på 50 m', 'Svävar mot 50 m med kompenseringen', 'Svävar mot 50 m med kompenseringen, ungefär 5 min',
+      'Dyker: fyller huvudballasten, mot periskopdjup', 'Håller 50 m', 'På periskopdjup', 'Går ned till periskopdjup', 'Går upp till ytan',
+      'Stiger, ska ned till periskopdjup', 'Sjunker, ska upp till ytan', 'Djuprodret för hand, 45 m', 'Djuprodret för hand, sjunker, 45 m',
+      'Djuprodret för hand, stiger, 45 m', 'Blåser huvudballasten för ytläge', 'Nödblåsning: upp till ytan',
+    ];
+    for (const line of lines) for (const end of ends) expect(shown(line + end)).not.toMatch(/[åäö]|periskopdjup|ytan|Kursen|girar|mot /i);
+  });
+});

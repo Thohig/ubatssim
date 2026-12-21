@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { open, toSea, watchErrors } from './helpers';
+import { open, toSea, VOTE_SERVER_PORT, watchErrors } from './helpers';
 
 const menu = (page: Page) => page.locator('#menu');
 
@@ -17,9 +17,9 @@ test('two pages share the world: each sees the other, and a proposal reaches the
   const a = await browser.newPage();
   const b = await browser.newPage();
   const errors = [watchErrors(a), watchErrors(b)];
-  await open(a);
+  await open(a, undefined, VOTE_SERVER_PORT);
   await toSea(a);
-  await open(b);
+  await open(b, undefined, VOTE_SERVER_PORT);
   await toSea(b);
   const nameA = await ownName(a);
   const nameB = await ownName(b);
@@ -28,7 +28,7 @@ test('two pages share the world: each sees the other, and a proposal reaches the
   await expect(menu(a).locator('.world-info')).toContainText(nameB);
   await expect(menu(b).locator('.world-info')).toContainText(nameA);
 
-  // A proposes a change; B sees it, with Ja and Nej, and says no (the other tests share this world).
+  // A proposes a change; B sees it, with Ja and Nej, and says no (a world of their own: only these two have a vote).
   await menu(a).locator('[data-arg="change"]').click();
   await menu(a).locator('[data-action="area"][data-arg="fjord"]').click();
   await menu(a).locator('[data-action="propose"]').click();

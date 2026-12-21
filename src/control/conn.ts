@@ -132,6 +132,13 @@ export const CONN = {
   /** Largest rudder near the surface [rad], shallower than `gentleDepth` [m]: a hard turn rolls the sail out. */
   gentleRudder: 15 * DEG,
   gentleDepth: 20,
+  /** The plan line's depth rate is smoothed over this [s], so that the waves do not change the text. */
+  planRateTime: 6,
+  /** The plan line says that the boat rises or sinks above the first rate, until it is under the second [m/s]. */
+  planRateOn: 0.1,
+  planRateOff: 0.05,
+  /** Slower than this through the water, with the engine stopped, the rudder cannot turn the boat [m/s]. */
+  noSteerage: 0.3,
 } as const;
 
 /** What the boat is doing, for the helm's plan line. */
@@ -202,6 +209,9 @@ export class Conn {
    * the whole boat: 7 m up for a target 10 m down) and came to the hovering 7° bow down.
    */
   private stopDepth: number | null = null;
+  /** The smoothed depth rate [m/s] and what the plan line makes of it: sinking 1, rising −1. Only for `plan()`. */
+  private slowRate = 0;
+  private trend: -1 | 0 | 1 = 0;
 
   private boostSettled = 0;
   /** The ordered speed a boost started at: a new speed order ends it (full ahead, then Stopp, is a full stop). */
@@ -366,6 +376,10 @@ export class Conn {
   /** The planes and the rudder (call once per step, before the watches). */
   steer(tel: Kinematics, input: AutopilotInput): void {
     const c = this.ctrl;
+    this.slowRate += ((tel.depthRate - this.slowRate) * DT) / CONN.planRateTime;
+    const rate = Math.abs(this.slowRate);
+    if (rate > CONN.planRateOn) this.trend = this.slowRate > 0 ? 1 : -1;
+    else if (rate < CONN.planRateOff) this.trend = 0;
     const sim = c.sim;
     // Surfaced with empty main ballast and a shallow target, the boat simply floats:
     // the depth autopilot keeps the planes at zero instead of fighting ~200 t of buoyancy.
@@ -594,6 +608,10 @@ export class Conn {
     const target = sp.depth < CONN.diveTargetDepth ? T`ytan` : sp.depth <= PERISCOPE_DEPTH + CONN.periscopeBand && sp.depth >= CONN.diveTargetDepth ? T`periskopdjup` : `${Math.round(sp.depth)} m`;
     const speedNow = kn(Math.abs(k.u) / KNOT);
     const turning = c.ap.heading && Math.abs((((c.ascent.headingGoal() ?? sp.heading) - k.heading / DEG + 540) % 360) - 180) > 5;
+    // The engine stopped and no way on: the course is ordered, but nothing turns the boat.
+    const noSteerage = Math.abs(k.u) < CONN.noSteerage && (c.ap.speed ? this.runSpeed() === 0 : Math.abs(c.rpsCmd) < 0.01);
+    // The boat goes the other way than the target (a hard turn, a sea that lifts it): said, not only the target.
+    const away = goal > k.depth ? this.trend < 0 : this.trend > 0;
     const blowing = sim.tanks.some((t) => t.blowOpen);
     const venting = sim.tanks.some((t) => t.ventOpen);
     let mode: Manoeuvre;
@@ -655,23 +673,31 @@ export class Conn {
       details.push(T`Akterut verkar rodren omvänt, och djupbyten görs med liten vinkel.`);
     } else if (this.depthBoost && this.changeBoost) {
       mode = 'changeDepth';
-      text = goal > k.depth ? T`Går ned till ${target} i ${kn(this.boostKnots)} knop.` : T`Går upp till ${target} i ${kn(this.boostKnots)} knop.`;
+      if (away) text = goal > k.depth ? T`Stiger, ska ned till ${target}.` : T`Sjunker, ska upp till ${target}.`;
+      else text = goal > k.depth ? T`Går ned till ${target} i ${kn(this.boostKnots)} knop.` : T`Går upp till ${target} i ${kn(this.boostKnots)} knop.`;
       details.push(T`Ett stort djupbyte går fortare med fart: besättningen går ${kn(this.boostKnots)} knop tills djupet är nått och sedan ${kn(sp.speed)} knop igen.`);
     } else if (this.depthBoost) {
       mode = 'boost';
       text = T`Ökar till ${kn(this.boostKnots)} knop så att djuprodren biter, mot ${target}.`;
     } else if (Math.abs(goal - k.depth) > 1.5 && c.ap.depth) {
       mode = 'changeDepth';
-      text = goal > k.depth ? T`Går ned till ${target}.` : T`Går upp till ${target}.`;
+      if (away) text = goal > k.depth ? T`Stiger, ska ned till ${target}.` : T`Sjunker, ska upp till ${target}.`;
+      else text = goal > k.depth ? T`Går ned till ${target}.` : T`Går upp till ${target}.`;
     } else if (c.ap.depth && goal >= CONN.diveTargetDepth && goal <= PERISCOPE_DEPTH + CONN.periscopeBand) {
       mode = 'periscope';
       text = T`På periskopdjup.`;
-    } else {
+    } else if (c.ap.depth) {
       mode = 'holding';
-      // On Hand nobody holds anything: "Håller." stood there while the player drifted 15 m.
-      text = c.ap.depth ? T`Håller ${Math.round(goal)} m.` : T`Djuprodret för hand, ${Math.round(k.depth)} m.`;
+      text = T`Håller ${Math.round(goal)} m.`;
+    } else {
+      // On Hand nobody holds anything: "HÅLLER … 45 m" stood there while the boat sank 25 m a minute.
+      mode = 'hand';
+      const depth = Math.round(k.depth);
+      text = this.trend > 0 ? T`Djuprodret för hand, sjunker, ${depth} m.` : this.trend < 0 ? T`Djuprodret för hand, stiger, ${depth} m.` : T`Djuprodret för hand, ${depth} m.`;
     }
-    if (turning && mode !== 'hand' && !(mode === 'ascent' && c.ascent.phase === 'listen')) {
+    if (turning && noSteerage) {
+      text = T`${text} Kursen ${deg3(c.ascent.headingGoal() ?? sp.heading)}° kräver fart.`;
+    } else if (turning && !(mode === 'ascent' && c.ascent.phase === 'listen')) {
       text = T`${text.replace(/\.$/, '')}, girar till ${deg3(c.ascent.headingGoal() ?? sp.heading)}°.`;
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);

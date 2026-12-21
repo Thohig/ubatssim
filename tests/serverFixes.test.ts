@@ -7,7 +7,7 @@ import { BOAT_LOST } from '../src/control/plantWatch';
 import { PROTOCOL_VERSION, type ServerMessage } from '../src/net/protocol';
 import { DT } from '../src/sim/simulation';
 import { DEFAULT_LIMITS, startServer, type RunningServer } from '../server/app';
-import { LOST_STAYS, WorldHost } from '../server/host';
+import { CREW_AFTER, CREW_TOOK_OVER, LOST_STAYS, WorldHost } from '../server/host';
 
 const ENV = { area: 'westCoast', sea: 'calm', conditions: 'day' } as const;
 
@@ -213,5 +213,66 @@ describe('the service', () => {
     const own = b.got.slice(snaps).filter((m): m is Extract<ServerMessage, { type: 'snap' }> => m.type === 'snap');
     expect(own.length).toBeGreaterThan(0);
     expect(own.at(-1)!.own).not.toBeNull();
+  });
+});
+
+describe('a dropped connection with the boat on hand', () => {
+  /** A player in expert mode with the stern planes on hand, 5° down at 12 knots, 60 m down. */
+  function handSteered() {
+    const clock = { t: 0 };
+    let k = 0;
+    const host = new WorldHost({ env: { area: 'atlantic', sea: 'calm', conditions: 'day' }, now: () => clock.t, newKey: () => `key-${++k}`, newName: () => 'U Båt' });
+    const a = client(host);
+    host.receive(a.id, { type: 'join' });
+    host.receive(a.id, { type: 'expert', on: true });
+    const c = host.world.players[0]!.ctrl;
+    const run = (s: number) => {
+      for (let i = 0; i < s * 10; i++) {
+        clock.t += 100;
+        host.advance(0.1);
+      }
+    };
+    host.receive(a.id, { type: 'order', seq: 1, order: { kind: 'setSpeed', knots: 12 } });
+    host.receive(a.id, { type: 'order', seq: 2, order: { kind: 'setDepth', depth: 60 } });
+    run(240);
+    expect(Math.abs(c.sim.kinematics().depth - 60)).toBeLessThan(5);
+    host.receive(a.id, { type: 'order', seq: 3, order: { kind: 'planes', angle: 5 } });
+    run(1);
+    expect(c.duty('depth')).toBe(false);
+    return { host, a, c, run, key: a.of('welcome')[0]!.key };
+  }
+
+  it('the crew takes over and levels out, and the player is told when they come back', () => {
+    const { host, a, c, run, key } = handSteered();
+    host.drop(a.id);
+    run(CREW_AFTER / 1000 - 1);
+    expect(c.duty('depth')).toBe(false);
+    run(2);
+    expect(Object.values(c.duties()).every(Boolean)).toBe(true);
+    const goal = c.setpoints.depth;
+    run(53);
+    // On hand the same dive had reached 115 m by now, still going down at 19°.
+    expect(Math.abs(c.sim.kinematics().depth - goal)).toBeLessThan(8);
+    expect(c.sim.kinematics().depth).toBeLessThan(80);
+    const back = client(host, key);
+    run(1);
+    expect(back.of('log').flatMap((m) => m.entries).filter((e) => e.text === CREW_TOOK_OVER)).toHaveLength(1);
+    expect(c.options.expert).toBe(true);
+  });
+
+  it('a short gap changes nothing, nor does a gap with the crew on everything', () => {
+    const { host, a, c, run, key } = handSteered();
+    host.drop(a.id);
+    run(1);
+    const back = client(host, key);
+    run(5);
+    expect(c.duty('depth')).toBe(false);
+    host.receive(back.id, { type: 'order', seq: 4, order: { kind: 'crew', system: 'all', crew: true } });
+    run(1);
+    host.drop(back.id);
+    run(10);
+    const again = client(host, key);
+    run(1);
+    expect(again.of('log').flatMap((m) => m.entries).some((e) => e.text === CREW_TOOK_OVER)).toBe(false);
   });
 });

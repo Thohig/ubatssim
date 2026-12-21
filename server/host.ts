@@ -58,6 +58,9 @@ interface Screen {
 export const SNAP_STEPS = 10;
 /** How long a lost boat stays in the world, going down, before it is taken away [s, world time]. */
 export const LOST_STAYS = 30;
+/** The crew takes over what a player had by hand when the connection has been gone this long [ms]: a short gap is not noticed. */
+export const CREW_AFTER = 2500;
+export const CREW_TOOK_OVER = T`Besättningen tog över medan förbindelsen var bruten. Ta över igen när du vill.`;
 /** Steps the server catches up at most in one call (a slow machine makes the world go slower, not jump). */
 const MAX_STEPS = 25;
 
@@ -85,6 +88,8 @@ interface Visitor {
   close: (() => void) | null;
   /** When the connection dropped [ms], or null while connected. */
   droppedAt: number | null;
+  /** The crew took over what the player had by hand while the connection was gone: said when they come back. */
+  crewTook: boolean;
   player: Player | null;
   /** Log lines not sent yet. */
   log: (LogEntry & { seq?: number })[];
@@ -181,7 +186,11 @@ export class WorldHost {
       send({ type: 'welcome', version: PROTOCOL_VERSION, name: back.name, key: back.key });
       send(this.worldFor(back));
       // A lost boat is not given back: the player is told (if not yet) and can join again.
-      if (back.player && back.lostAt === null) send({ type: 'joined', name: back.name });
+      if (back.player && back.lostAt === null) {
+        send({ type: 'joined', name: back.name });
+        if (back.crewTook) back.player.ctrl.addLog(CREW_TOOK_OVER, 'info');
+      }
+      back.crewTook = false;
       back.voteSent = '';
       this.sendVote(back);
       if (stale && back.lostText === null && back.lostSaid !== null && (back.lostAt !== null || !back.player)) back.lostText = back.lostSaid;
@@ -191,7 +200,7 @@ export class WorldHost {
     }
     const taken = new Set([...[...this.visitors.values()].map((v) => v.name), ...this.world.players.map((p) => p.name)]);
     const name = (this.config.newName ?? randomBoatName)(taken);
-    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '', screen: null, screenLog: [] };
+    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, crewTook: false, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '', screen: null, screenLog: [] };
     this.visitors.set(v.id, v);
     send({ type: 'welcome', version: PROTOCOL_VERSION, name, key: v.key });
     send(this.worldFor(v));
@@ -266,6 +275,7 @@ export class WorldHost {
    */
   advance(elapsed: number): number {
     this.expire();
+    this.handOver();
     if (this.world.players.length === 0) {
       this.acc = 0;
       return 0;
@@ -500,6 +510,7 @@ export class WorldHost {
     for (const v of this.visitors.values()) {
       if (!v.player) continue;
       v.seqs = [];
+      v.crewTook = false;
       v.lostAt = null;
       v.lostText = null;
       v.lostSaid = null;
@@ -532,6 +543,18 @@ export class WorldHost {
     v.send({ type: 'lost', text: v.lostText });
     v.lostSaid = v.lostText;
     v.lostText = null;
+  }
+
+  /** The crew takes every system the player had by hand, `CREW_AFTER` ms after the connection dropped. */
+  private handOver(): void {
+    const t = this.now();
+    for (const v of this.visitors.values()) {
+      if (v.droppedAt === null || v.crewTook || !v.player || v.lostAt !== null || t - v.droppedAt < CREW_AFTER) continue;
+      const c = v.player.ctrl;
+      if (Object.values(c.pendingDuties()).every(Boolean)) continue;
+      c.submit({ kind: 'crew', system: 'all', crew: true }, 'assist');
+      v.crewTook = true;
+    }
   }
 
   /** Players gone longer than `reconnectMs` lose their boats. */

@@ -2,6 +2,7 @@ import type { BoatView } from '../control/boatView';
 import { PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../control/crew';
 import { LIMITS } from '../control/parser';
 import type { OrderSource } from '../control/orders';
+import { HOLD_DELAY, repeatDelay } from './button';
 import { cycleView, reportViewBearing, toggleCutaway, togglePeriscope, type ViewState } from './views';
 
 /**
@@ -74,6 +75,10 @@ export function submitRpmStep(ctrl: BoatView, delta: number, source: OrderSource
  * In the periscope view ←/→ train the periscope and Shift+←/→ steer; in the
  * control room ←/→ go to the previous or next station, ↑/↓ walk ahead and
  * back the way the player looks, and Shift+←/→ steer.
+ *
+ * A held key acts once; only the arrows (and + / − in the cutaway) repeat, at the pace of a held screen button.
+ * The system repeats up to 30 times a second: ↑ held gave 150 m in a second, and Shift+S held sent more than
+ * the server takes, which then closed the connection.
  */
 export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): void {
   window.addEventListener('keyup', (e) => {
@@ -85,11 +90,27 @@ export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): 
     views.trainDir = 0;
     views.walkDir = 0;
   });
+  /** The held key's repeats so far, and when the next one may act (`timeStamp`) [ms]. */
+  let repeats = 0;
+  let nextRepeat = 0;
   window.addEventListener('keydown', (e) => {
     const ctrl = getCtrl();
     if (!ctrl) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const arrow = key.startsWith('Arrow');
+    if (!e.repeat) {
+      repeats = 0;
+      nextRepeat = e.timeStamp + HOLD_DELAY;
+    } else {
+      const acts = (arrow || ((key === '+' || key === '=' || key === '-') && views.mode === 'cutaway')) && e.timeStamp >= nextRepeat;
+      if (!acts) {
+        // Still the game's keys: the page must not scroll or press a button.
+        if (arrow || key === ' ') e.preventDefault();
+        return;
+      }
+      nextRepeat = e.timeStamp + repeatDelay(repeats++);
+    }
     if (views.mode === 'periscope' && !e.shiftKey && (key === 'ArrowLeft' || key === 'ArrowRight')) {
       views.trainDir = key === 'ArrowLeft' ? -1 : 1;
       e.preventDefault();

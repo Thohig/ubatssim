@@ -95,6 +95,12 @@ export function startApp(): void {
   views.onChange((m) => {
     document.body.classList.toggle('onboard', m === 'bridge' || m === 'periscope');
     document.body.classList.toggle('cutaway', m === 'cutaway');
+    // The cutaway shows warnings only and takes no taps on them: an open history would wait there unseen for Esc.
+    // On a phone it gets the screen: the instrument panel left open lay over it.
+    if (m === 'cutaway') {
+      el('log').classList.remove('expanded');
+      setInstrumentsOpen(false);
+    }
     document.body.classList.toggle('control', m === 'control');
     // On the way to a station or a tapped place in the control room (the tests wait for it to end).
     document.body.classList.toggle('walking', m === 'control' && views.moving);
@@ -578,6 +584,8 @@ export function startApp(): void {
   el('menu-btn').setAttribute('aria-label', tr`Paus och meny`);
 
   window.addEventListener('keydown', (e) => {
+    // A held key acts once: Esc held folded every panel, paused and went on again, over and over.
+    if (e.repeat) return;
     const state = flow.state;
     // M on the start page silences its music too (not while typing in a field).
     if ((e.key === 'm' || e.key === 'M') && state === 'menu' && !(e.target instanceof HTMLInputElement) && !e.metaKey && !e.ctrlKey && !e.altKey) {

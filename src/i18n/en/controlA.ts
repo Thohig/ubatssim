@@ -118,6 +118,11 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'På periskopdjup.': 'At periscope depth.',
   'Håller {} m.': 'Holding {} m.',
   'Djuprodret för hand, {} m.': 'Stern planes by hand, {} m.',
+  'Djuprodret för hand, sjunker, {} m.': 'Stern planes by hand, sinking, {} m.',
+  'Djuprodret för hand, stiger, {} m.': 'Stern planes by hand, rising, {} m.',
+  'Stiger, ska ned till {}.': 'Rising, should go down to {}.',
+  'Sjunker, ska upp till {}.': 'Sinking, should go up to {}.',
+  '{} Kursen {}° kräver fart.': '{} Course {}° needs way on.',
   '{}, girar till {}°.': '{}, turning to {}°.',
   // conn.ts: the plan line while turning. The code takes the line's full stop away and adds the turn, so the
   // line is not found as a value: each has its whole text here (no `T` in the code for these).
@@ -145,6 +150,17 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'På periskopdjup, girar till {}°.': 'At periscope depth, turning to {}°.',
   'Håller {} m, girar till {}°.': 'Holding {} m, turning to {}°.',
   'Djuprodret för hand, {} m, girar till {}°.': 'Stern planes by hand, {} m, turning to {}°.',
+  'Djuprodret för hand, sjunker, {} m, girar till {}°.': 'Stern planes by hand, sinking, {} m, turning to {}°.',
+  'Djuprodret för hand, stiger, {} m, girar till {}°.': 'Stern planes by hand, rising, {} m, turning to {}°.',
+  'Stiger, ska ned till {}, girar till {}°.': 'Rising, should go down to {}, turning to {}°.',
+  'Sjunker, ska upp till {}, girar till {}°.': 'Sinking, should go up to {}, turning to {}°.',
+  // The same with a course that needs way on, for the lines that end in a value (the others go as `{}` above).
+  'Svävar mot {} m med kompenseringen{}. Kursen {}° kräver fart.': 'Hovering towards {} m on the compensating tank{}. Course {}° needs way on.',
+  'Dyker: fyller huvudballasten, mot {}. Kursen {}° kräver fart.': 'Diving: flooding main ballast, towards {}. Course {}° needs way on.',
+  'Går ned till {}. Kursen {}° kräver fart.': 'Going down to {}. Course {}° needs way on.',
+  'Går upp till {}. Kursen {}° kräver fart.': 'Going up to {}. Course {}° needs way on.',
+  'Stiger, ska ned till {}. Kursen {}° kräver fart.': 'Rising, should go down to {}. Course {}° needs way on.',
+  'Sjunker, ska upp till {}. Kursen {}° kräver fart.': 'Sinking, should go up to {}. Course {}° needs way on.',
   // conn.ts: the plan's reasons
   'Luften lyfter ubåten. Med fart i den snabba stigningen går fören ned, så maskinen står still tills ubåten är uppe.':
     'The air lifts the boat. With way on in the fast rise the bow goes down, so the engine is stopped until the boat is up.',

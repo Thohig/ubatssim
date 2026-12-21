@@ -7,6 +7,8 @@
  * behind them is half transparent and fades out too once no line is left
  * (`idle`), so nothing lies over the view while nothing happens. A tap on
  * the log shows the recent history in a panel; another tap, or Esc, folds it.
+ * A warning is not pushed out by ordinary lines, and it shows (`urgent`) also where the rest of the log is hidden:
+ * in the cutaway, and on a phone with the chart, the sonar or the instrument panel open (style.css).
  *
  * The timing is the interface's, on the wall clock: it never touches the
  * simulation. `lineLife` is pure and tested.
@@ -39,10 +41,13 @@ export function bindLog(el: HTMLElement, ctrl: BoatView): void {
   bindings.set(el, binding);
   const current = () => bindings.get(el) === binding;
   el.innerHTML = '';
-  el.classList.remove('expanded');
+  el.classList.remove('expanded', 'urgent');
   const live: HTMLElement[] = [];
   /** The window fades out with the last line (style.css, #log.idle). */
-  const idle = () => el.classList.toggle('idle', live.length === 0 || live.every((d) => d.classList.contains('fading')));
+  const idle = () => {
+    el.classList.toggle('idle', live.length === 0 || live.every((d) => d.classList.contains('fading')));
+    el.classList.toggle('urgent', live.some((d) => d.classList.contains('error')));
+  };
   const retire = (div: HTMLElement) => {
     if (!current()) return;
     div.classList.remove('live', 'fading');
@@ -69,9 +74,12 @@ export function bindLog(el: HTMLElement, ctrl: BoatView): void {
     // The open history follows the newest line (the answer to what was just typed).
     if (el.classList.contains('expanded')) el.scrollTop = el.scrollHeight;
     if (!fresh) return;
+    // Warnings on every row: an ordinary line waits in the history instead of pushing one out.
+    if (e.kind !== 'error' && live.filter((d) => d.classList.contains('error')).length >= LIVE_LINES) return;
     div.classList.add('live');
     live.push(div);
-    while (live.length > LIVE_LINES) retire(live[0]!);
+    // The oldest ordinary line goes first (never the new one), then the oldest warning.
+    while (live.length > LIVE_LINES) retire(live.slice(0, -1).find((d) => !d.classList.contains('error')) ?? live[0]!);
     idle();
     const life = lineLife(e.kind, e.text);
     window.setTimeout(() => {

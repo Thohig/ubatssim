@@ -4,6 +4,8 @@ import { expect, type Page } from '@playwright/test';
 export const SERVER_PORT = 18801;
 /** The shared screen's own server (playwright.config.ts), so that the second boat starts next to the first. */
 export const SCREEN_SERVER_PORT = 18802;
+/** The vote's own server (playwright.config.ts): another test's boat would have a vote too. */
+export const VOTE_SERVER_PORT = 18803;
 
 /** Collects console errors and uncaught exceptions; `check()` fails the test if there were any. */
 export function watchErrors(page: Page): { check: () => void } {
@@ -22,7 +24,7 @@ export function watchErrors(page: Page): { check: () => void } {
 const LIGHT = { particles: false, lightRays: false };
 
 /** Opens the game with the introduction already seen (it is tested on its own). */
-export async function open(page: Page, settings: Record<string, unknown> = { crewIntroSeen: true }): Promise<void> {
+export async function open(page: Page, settings: Record<string, unknown> = { crewIntroSeen: true }, port = SERVER_PORT): Promise<void> {
   await page.addInitScript((s) => {
     try {
       localStorage.setItem('ubatssim.settings', JSON.stringify(s));
@@ -30,7 +32,7 @@ export async function open(page: Page, settings: Record<string, unknown> = { cre
       /* private mode: the defaults apply */
     }
   }, { ...LIGHT, ...settings });
-  await page.goto(`./?server=ws://127.0.0.1:${SERVER_PORT}/ubatssim`);
+  await page.goto(`./?server=ws://127.0.0.1:${port}/ubatssim`);
   await expect(page.locator('#menu[data-screen="main"]')).toBeVisible();
 }
 

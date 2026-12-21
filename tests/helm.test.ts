@@ -491,6 +491,49 @@ describe('the keys', () => {
     c.step();
     expect(c.manual.rpm).toBe(rpm + 10);
   });
+
+  it('a held key acts once; only the arrows repeat, at the pace of a held screen button', () => {
+    const c = crewGame({ depth: 100, designTrim: true, speed: 3 * KN });
+    const orders: string[] = [];
+    const submit = c.submit.bind(c);
+    c.submit = (o, source) => {
+      orders.push(o.kind);
+      submit(o, source);
+    };
+    const views = new ViewState();
+    let ctrl: typeof c | null = c;
+    bindKeyboard(() => ctrl, views);
+    /** `key` held for `ms`, repeated by the system 30 times a second; the events the page prevented. */
+    const hold = (key: string, ms: number, shiftKey = false) => {
+      orders.length = 0;
+      let prevented = 0;
+      for (let t = 0; t <= ms; t += 33) {
+        const e = new KeyboardEvent('keydown', { key, shiftKey, repeat: t > 0, cancelable: true });
+        Object.defineProperty(e, 'timeStamp', { value: 1e6 + t });
+        window.dispatchEvent(e);
+        if (e.defaultPrevented) prevented++;
+      }
+      return prevented;
+    };
+    // Shift + S: three orders in all, however long it is held.
+    hold('S', 3000, true);
+    expect(orders).toEqual(['surface', 'setSpeed', 'setDepth']);
+    for (const k of ['p', 'n', 'y', 'g', 'd', 'a', ' ']) {
+      hold(k, 1000);
+      const once = orders.length;
+      hold(k, 33);
+      expect(orders.length, k).toBe(once);
+      expect(once, k).toBeLessThanOrEqual(2);
+    }
+    hold('ArrowDown', 1000);
+    expect(orders.length).toBeGreaterThanOrEqual(2);
+    expect(orders.length).toBeLessThanOrEqual(4);
+    // The arrows and Space never scroll the page; other keys held are the browser's (Tab).
+    expect(hold('ArrowDown', 1000)).toBe(31);
+    expect(hold(' ', 1000)).toBe(31);
+    expect(hold('Tab', 1000)).toBe(0);
+    ctrl = null;
+  });
 });
 
 describe('view buttons follow the situation', () => {
@@ -768,6 +811,28 @@ describe('the log book', () => {
     expect(live()).toEqual([]);
     // The history keeps them.
     expect(el.querySelectorAll('.log-entry').length).toBe(6);
+  });
+
+  it('a warning is not pushed out by ordinary lines, and marks the log while it shows', () => {
+    vi.useFakeTimers();
+    const el = document.createElement('div');
+    const c = new Controller(new Simulation({ depth: 30, designTrim: true }));
+    bindLog(el, c);
+    const live = () => [...el.querySelectorAll('.log-entry.live')].map((x) => x.textContent!.replace(/^\[.*?\]/, ''));
+    c.addLog('Varning!', 'error');
+    expect(el.classList.contains('urgent')).toBe(true);
+    c.addLog('Rad 1', 'info');
+    c.addLog('Rad 2', 'info');
+    expect(live()).toEqual(['Varning!', 'Rad 2']);
+    c.addLog('Varning 2!', 'error');
+    c.addLog('Rad 3', 'info');
+    expect(live()).toEqual(['Varning!', 'Varning 2!']);
+    // Only a newer warning takes an older one's place. The history has every line.
+    c.addLog('Varning 3!', 'error');
+    expect(live()).toEqual(['Varning 2!', 'Varning 3!']);
+    expect(el.querySelectorAll('.log-entry')).toHaveLength(6);
+    vi.advanceTimersByTime(7600);
+    expect(el.classList.contains('urgent')).toBe(false);
   });
 
   it('a tap shows the history and another folds it; a new game folds it too', () => {

@@ -292,7 +292,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     connects.prune();
     proposals.prune();
     pairs.prune();
-  }, config.pingMs ?? 30_000);
+  }, config.pingMs ?? 10_000);
 
   return new Promise((resolve) => {
     server.listen(config.port, config.hostname, () => {
