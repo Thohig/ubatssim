@@ -14,8 +14,11 @@ async function ownName(page: Page): Promise<string> {
 }
 
 test('two pages share the world: each sees the other, and a proposal reaches the other', async ({ browser }) => {
-  const a = await browser.newPage();
-  const b = await browser.newPage();
+  // Two views drawn in software at once: small windows and twice the time, or the test ran out of it on CI.
+  test.setTimeout(240_000);
+  const viewport = { width: 640, height: 520 };
+  const a = await browser.newPage({ viewport });
+  const b = await browser.newPage({ viewport });
   const errors = [watchErrors(a), watchErrors(b)];
   await open(a, undefined, VOTE_SERVER_PORT);
   await toSea(a);
