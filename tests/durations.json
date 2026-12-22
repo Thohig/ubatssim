@@ -43,7 +43,7 @@
   "tests/long/bots.long.test.ts": 9.8,
   "tests/long/canyon.long.test.ts": 75.8,
   "tests/long/collision.long.test.ts": 17.5,
-  "tests/long/collisionWait.long.test.ts": 15,
+  "tests/long/collisionWait.long.test.ts": 20,
   "tests/long/connFixes.long.test.ts": 30,
   "tests/long/crew.long.test.ts": 108.2,
   "tests/long/crewManoeuvres.long.test.ts": 15,

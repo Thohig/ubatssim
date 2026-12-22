@@ -96,5 +96,15 @@ describe('the ship after the wait', () => {
     // Clear of the boat all the way: more than the ship's half beam and the boat's half length apart.
     expect(least).toBeGreaterThan(9 + 30);
   });
+
+  it('backing away from a boat that lies further ahead it still goes round it', () => {
+    // 100 m beyond the bow: after backing 100 m the boat is beyond the lane the ship watches when it lies still. Before,
+    // it then forgot the boat, took up its route and struck it again at full speed.
+    const r = struck();
+    const boat = replace(r, 0.5, 100, 0, 0);
+    expect(goesOn(r, boat, COLLISION.standStill + COLLISION.blockedWait + 250)).toBe(true);
+    expect(r.v.detour).toBeNull();
+    expect(r.v.state.east).toBeGreaterThan(boat.y[1]! + 100);
+  });
 });
 

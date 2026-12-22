@@ -250,7 +250,9 @@ export class World {
       // A ship waiting after a collision does not go on into a boat that still lies in its way; when it has waited
       // long enough it backs away and goes round the boat.
       if (v.stop !== null || v.blocked) {
-        const boat = v.stop !== null && v.stop.kind !== 'stopping' ? slots.find((s) => this.inTheWay(v, s.sim)) : undefined;
+        // Backing away it looks as much further ahead as it backs: the boat it backs from is still the one to go round.
+        const ahead = COLLISION.clearAhead + (v.stop?.kind === 'backing' ? COLLISION.backAway : 0);
+        const boat = v.stop !== null && v.stop.kind !== 'stopping' ? slots.find((s) => this.inTheWay(v, s.sim, ahead)) : undefined;
         v.blocked = v.stop?.kind === 'waiting' && boat !== undefined;
         if (v.stop?.kind === 'backing') v.detour = boat ? this.wayRound(v, boat.sim) : null;
       }
@@ -448,12 +450,12 @@ export class World {
    * beyond the bow. From the bow's shoulders and ahead the lane is `clearAbeam` wider on each side; a boat lying
    * alongside the ship is not in the way.
    */
-  private inTheWay(v: Vessel, sub: Simulation): boolean {
+  private inTheWay(v: Vessel, sub: Simulation, clearAhead: number = COLLISION.clearAhead): boolean {
     const sail = sub.cfg.hull.sail;
     if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearBelow) return false;
     const f = this.footprint(v, sub);
     const half = v.def.length / 2;
-    if (f.along + f.halfAlong < -half || f.along - f.halfAlong > half + COLLISION.clearAhead) return false;
+    if (f.along + f.halfAlong < -half || f.along - f.halfAlong > half + clearAhead) return false;
     const ahead = f.along + f.halfAlong > half - v.hull.bowLength;
     return Math.abs(f.across) < v.def.beam / 2 + f.halfAcross + (ahead ? COLLISION.clearAbeam : 0);
   }
