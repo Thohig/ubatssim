@@ -34,7 +34,7 @@ export const COLLISION = {
   /**
    * The damping per contact point [N s/m], before the scaling by m_v/(m_s + m_v). A collision between hulls is
    * plastic (the plating buckles): near critical damping for a point against the submarine's mass,
-   * 2·√(k·m) ≈ 2·√(2·10⁷ · 1.5·10⁶) ≈ 1.1·10⁷, instead of the grounding's 2·10⁶. Stiffness and friction are the
+   * 2·√(k·m) ≈ 2·√(2·10⁷ · 1.5·10⁶) ≈ 1.1·10⁷, as the grounding's. Stiffness and friction are the
    * grounding's. APPROX.
    */
   damping: 1.0e7,

@@ -447,8 +447,12 @@ export const SUBMARINE = {
   contact: {
     /** Normal stiffness per contact point [N/m]. */
     stiffness: 2.0e7,
-    /** Normal damping per contact point [N s/m]. */
-    damping: 2.0e6,
+    /**
+     * Normal damping per contact point [N s/m]: near critical for one point against the boat's mass,
+     * 2·√(k·m) ≈ 1.1·10⁷, so that the boat stops against a steep rock face. With 2·10⁶ it bounced back at 55 % of its
+     * speed. Stable at 1/100 s with every point on the bottom (the resting boat touches with 8). APPROX.
+     */
+    damping: 1.0e7,
     /** Coulomb friction coefficient, steel on rock/mud. APPROX. */
     friction: 0.4,
     /** Sliding speed below which friction is smoothed [m/s]. */
