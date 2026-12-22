@@ -275,6 +275,10 @@ export class Conn {
   private seawaySaidAt = -Infinity;
   private lastSeaHint = -Infinity;
   private lastStallHint = -Infinity;
+  /** Simulation time of the next look for land ahead of a running boost (`watchDepthStall`). */
+  private landCheckAt = -Infinity;
+  /** A speed order ended a boost: the large depth change is looked at again for the new speed (`boostForChange`). */
+  private changePending = false;
 
   constructor(private readonly ctrl: Controller) {}
 
@@ -396,7 +400,7 @@ export class Conn {
   }
 
   /** See `CONN.bigChange`. */
-  private boostForChange(depth: number, target: number): void {
+  private boostForChange(depth: number, target: number, say: (line: string) => void = (line) => this.ctrl.afterAck.push(line)): void {
     const c = this.ctrl;
     const sp = c.setpoints;
     if (!c.ap.depth || !c.ap.speed || this.depthBoost) return;
@@ -414,7 +418,7 @@ export class Conn {
     this.boostEndedAt = null;
     this.boostSettled = 0;
     c.resetDepthLoops();
-    c.afterAck.push(T`Djupbyte på ${Math.round(Math.abs(target - depth))} m: maskinen går ${CONN.changeSpeed} knop tills djupet är nått.`);
+    say(T`Djupbyte på ${Math.round(Math.abs(target - depth))} m: maskinen går ${CONN.changeSpeed} knop tills djupet är nått.`);
   }
 
   // ------------------------------------------------------------- each step
@@ -548,7 +552,9 @@ export class Conn {
     const err = this.depthGoal - k.depth;
     const near = this.sinkBoost ? CONN.stallMinError : CONN.depthReached;
     // In a seaway the waves move the boat past `near` all the time: what counts is the depth on average.
-    const close = c.assist.seaActive ? Math.abs(c.assist.seaError) < CONN.seaBack : !this.seaBoost && Math.abs(err) < near;
+    // Floating on the surface (target 0 m, the boat lies at ~1.8 m) the target is reached: the boost for the
+    // planes on the way up from 15–40 m without way never ended, and the boat went on at 4 knots on Stopp.
+    const close = this.surfaceHold || (c.assist.seaActive ? Math.abs(c.assist.seaError) < CONN.seaBack : !this.seaBoost && Math.abs(err) < near);
     this.boostSettled = this.depthBoost && close ? this.boostSettled + DT : 0;
     if (this.depthBoost) {
       const changed = this.boostHeld && (sp.depth !== this.boostEndedAt?.depth || sp.speed !== this.boostEndedAt?.speed);
@@ -560,21 +566,33 @@ export class Conn {
       const reached = !this.boostHeld && this.boostSettled >= CONN.depthSettle && dry;
       // A new speed order is the player's: the boost was for the old one. Should the planes stall again, it comes back.
       const newSpeed = sp.speed !== this.boostSpeed;
-      // Land ahead: the crew stops (trimAssist.ts, `watchWall`), the boost would drive on into it.
-      if (!c.ap.depth || !c.ap.speed || changed || reached || newSpeed || c.assist.wallAhead) {
-        this.depthBoost = false;
-        this.boostSettled = 0;
-        this.boostHeld = false;
-        this.boostEndedAt = reached && !this.sinkBoost && !this.seaBoost ? { depth: sp.depth, speed: sp.speed } : null;
-        this.sinkBoost = false;
-        this.changeBoost = false;
-        if (this.seaBoost) this.seaBoostEnded = sim.t;
-        this.seaBoost = false;
-        // The depth and pitch integrals hold a bow angle for the old speed.
-        c.resetDepthLoops();
-        if (c.ap.speed && sp.speed < this.boostKnots && !newSpeed) {
+      // Land ahead: the crew stops (trimAssist.ts, `watchWall`), the boost would drive on into it. Also land that
+      // comes inside the stopping distance while the boost runs (as when it starts; looked for once a second):
+      // near periscope depth under 5 knots a shore is no `wallAhead`, and the 4 knots for the planes ran a boat
+      // ordered to stop aground in a sound.
+      let land = false;
+      if (c.options.crew.safetyNet && sim.t >= this.landCheckAt) {
+        this.landCheckAt = sim.t + 1;
+        land = c.assist.landAheadAt(this.boostKnots);
+      }
+      if (!c.ap.depth || !c.ap.speed || changed || reached || newSpeed || c.assist.wallAhead || land) {
+        const knots = this.boostKnots;
+        this.endBoost(reached);
+        if (c.ap.speed && sp.speed < knots && !newSpeed) {
           c.addLog(T`${reached ? T`Djupet nått. ` : ''}Maskinen går tillbaka till ${kn(this.seawayHeld ? CONN.seawaySpeed : sp.speed)} knop.`, 'info');
         }
+        // The new speed may be one that a large depth change is run faster at (`CONN.bigChange`).
+        this.changePending = newSpeed;
+        // Not again at once when the land ahead comes and goes as the boat swings.
+        if (land) this.stalled = 0;
+      }
+    }
+    if (this.changePending && !this.depthBoost) {
+      // Still at the surface with the main ballast filling: looked at again once the boat is under.
+      const diving = c.ap.depth && c.ap.speed && sp.depth >= CONN.diveTargetDepth && k.depth < CONN.surfaceHoldDepth && sim.tanks.some((t) => t.ventOpen);
+      if (!diving) {
+        this.changePending = false;
+        this.boostForChange(k.depth, sp.depth, (line) => c.addLog(line, 'info'));
       }
     }
     // Nearly hard over counts too: a boat stuck at 24° of 25° is just as stuck. The depth integral stops at 90 %
@@ -624,6 +642,29 @@ export class Conn {
       this.lastStallHint = sim.t;
       c.addLog(T`Djuprodren orkar inte trots farten: ubåten är ur trim. Kompensera med In eller Ut i panelen Trim.`, 'error');
     }
+  }
+
+  /** Ends the boost in hand (`reached`: at its depth target, so that a second stall there keeps it). */
+  private endBoost(reached: boolean): void {
+    const c = this.ctrl;
+    const sp = c.setpoints;
+    this.depthBoost = false;
+    this.boostSettled = 0;
+    this.boostHeld = false;
+    this.boostEndedAt = reached && !this.sinkBoost && !this.seaBoost ? { depth: sp.depth, speed: sp.speed } : null;
+    this.sinkBoost = false;
+    this.changeBoost = false;
+    if (this.seaBoost) this.seaBoostEnded = c.sim.t;
+    this.seaBoost = false;
+    this.changePending = false;
+    // The depth and pitch integrals hold a bow angle for the old speed.
+    c.resetDepthLoops();
+  }
+
+  /** The boat has touched the ground: the crew's own speed (a boost) ends with it, so that Stopp stops (controller.ts). */
+  onGrounding(): void {
+    if (this.depthBoost) this.endBoost(false);
+    this.changePending = false;
   }
 
   /** See `CONN.sinkPast`. Call once per step, after `watchDepthStall`. */

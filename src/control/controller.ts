@@ -389,7 +389,10 @@ export class Controller {
       this.lastGroundingLog = sim.t;
       this.addLog(T`Grundstötning! Fart ${(Math.abs(sim.y[7]!) / KNOT).toFixed(1).replace('.', ',')} knop.`, 'error');
       // The crew stops the engine instead of driving on into the land.
-      if (this.ap.speed && this.setpoints.speed > 0) {
+      // Whatever drives the shaft: an ordered speed ahead or astern, or the crew's own over an ordered Stopp
+      // (a boost for the planes, the ascent's rise), which dragged the boat 900 m along the bottom at 6 knots.
+      if (this.ap.speed && (this.setpoints.speed !== 0 || this.conn.depthBoost || this.ascent.active)) {
+        this.conn.onGrounding();
         this.addLog(T`Stopp i maskin efter grundstötningen.`, 'info');
         this.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
       }
