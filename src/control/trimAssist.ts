@@ -291,6 +291,8 @@ export class TrimAssist {
    * distance for it at the last look, or the crew stopped for it or works the boat off it. Only with the safety net.
    */
   seawayLand = false;
+  /** …and it is not land but water too shallow to lie submerged in (`tooShallowAhead`). */
+  seawayShoal = false;
   /** The land of that look was ground the current sets a stopped boat onto (`setsOnto`), ahead and astern. */
   private landBySet: [boolean, boolean] = [false, false];
   private landSince = -Infinity;
@@ -393,7 +395,7 @@ export class TrimAssist {
     if (!ctrl.options.crew.safetyNet) {
       this.shoal = this.wall = false;
       this.landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
-      this.seawayLand = false;
+      this.seawayLand = this.seawayShoal = false;
     }
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
@@ -614,6 +616,25 @@ export class TrimAssist {
     // Ahead, where that speed takes the boat: with sternway on the look went astern, and the 8 knots for a boat the
     // waves had lifted started towards a shore 190 m off the bow.
     return this.wallWithin(this.limitsAhead(reach, 0, 1), Math.max(u, (ASSIST.shoalSpeed + 1.01) * KNOT), reach);
+  }
+
+  /**
+   * True if the water ahead, within the stopping distance for the way on (the shoal speed at least, as
+   * `wallWithin` reckons it for land), is too shallow for the boat to go submerged in: kept at `HOVER.minDepth`
+   * it would have less than half the keel margin under it. The way the crew keeps in a seaway to hold a depth
+   * (`Conn.seawayHeld`) is not kept on into it: with the target taken to the surface and the main ballast full,
+   * the boat went on at 4 knots between 4 and 9 m in a rough sea and struck a 12 m bank at 3,8 knots.
+   */
+  private tooShallowAhead(): boolean {
+    const sim = this.ctrl.sim;
+    const u = Math.max(Math.abs(sim.kinematics().u), ASSIST.shoalSpeed * KNOT);
+    const reach = ASSIST.wallTime * (u - ASSIST.stopOffset) + ASSIST.bowAhead;
+    const least = HOVER.minDepth + sim.cfg.hull.radius + ASSIST.keelMargin / 2;
+    // In a turn to an ordered course, along that course: the bow sweeps past the bank the boat turns away from.
+    const { ap, setpoints } = this.ctrl;
+    const left = ap.heading ? ((((setpoints.heading * DEG - sim.kinematics().heading) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI : 0;
+    const off = Math.abs(left) < ASSIST.turnFrom * DEG ? 0 : left;
+    return this.limitsAhead(reach, off, 1).some((x) => x.distance <= reach && x.seabed < least);
   }
 
   /**
@@ -1097,7 +1118,11 @@ export class TrimAssist {
     this.watchShoal(all, depth);
     this.watchDrift(depth);
     // Only where there are waves: without them the crew keeps no way of its own in a seaway.
-    if (sim.waves.length > 0) this.seawayLand = this.wallAhead || this.landClose.ahead || this.landClose.aheadFar || this.landAheadAt(ASSIST.shoalSpeed);
+    if (sim.waves.length > 0) {
+      const land = this.wallAhead || this.landClose.ahead || this.landClose.aheadFar || this.landAheadAt(ASSIST.shoalSpeed);
+      this.seawayShoal = !land && this.tooShallowAhead();
+      this.seawayLand = land || this.seawayShoal;
+    }
     const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
     if (this.limitedFrom !== null && (!ctrl.ap.depth || ctrl.setpoints.depth !== this.limitedTo)) this.limitedFrom = null;
     if (ctrl.ap.depth && ctrl.setpoints.depth > limit) {

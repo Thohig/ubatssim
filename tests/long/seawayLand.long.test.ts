@@ -15,7 +15,8 @@ const boat = (init: InitialConditions = {}): Controller => {
   return c;
 };
 const lines = (c: Controller, re: RegExp) => c.log.filter((e) => re.test(e.text));
-const BARRED = /Land förut: besättningen håller inte 4 knop i sjögången mot land\./;
+// For land, or for water too shallow to go submerged in (the shoaling shore is that first, when the boat comes slowly).
+const BARRED = /(Land|Grunt) förut: besättningen håller inte 4 knop i sjögången /;
 const ESCAPE = /driver mot grundet .* Besättningen går (back|fram) 2 knop\./;
 
 describe('the way the crew keeps in a seaway is not kept towards land', () => {

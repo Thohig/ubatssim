@@ -317,10 +317,11 @@ export class Conn {
   private seaBoostEnded = -Infinity;
   private wasSeawayHeld = false;
   /**
-   * The heading [rad] on which the crew gave up the way it keeps in a seaway, for land ahead (`watchSeawayLand`);
-   * null when it has not. Until a new course, speed or depth is ordered, or the crew's own turn has cleared the land.
+   * The crew has given up the way it keeps in a seaway, for land or too shallow water ahead (`watchSeawayLand`),
+   * until the player orders a new course, speed or depth. The crew's own turn for the land does not end it: four
+   * seconds into that turn the 4 knots were back, and took the boat on to the next bank.
    */
-  private seawayBarred: number | null = null;
+  private seawayBarred = false;
   private barSaidAt = -Infinity;
   private barUnsaid = false;
   private seawaySaidAt = -Infinity;
@@ -387,7 +388,7 @@ export class Conn {
    * Not towards land (`watchSeawayLand`).
    */
   get seawayHeld(): boolean {
-    return this.seawayBarred === null && this.seawayWanted;
+    return !this.seawayBarred && this.seawayWanted;
   }
 
   /** `seawayHeld` but for land ahead. */
@@ -682,39 +683,38 @@ export class Conn {
    * Land ahead within the stopping distance for the way the crew keeps in a seaway (`TrimAssist.seawayLand`): it
    * does not keep that way towards it. Stopped for the land (Stopp from the crew, which in a seaway meant 4 knots)
    * the boat ran aground at 3,8 knots, and where the drift watch backed it off, the 4 knots took it back in, round
-   * after round. Said once, with what the player can do. It holds until the player orders a course, a speed or a
-   * depth (`onPlayerOrder`), or the land is no longer ahead on another course than then. Call once per step.
+   * after round. The same for water too shallow to lie submerged in (`TrimAssist.seawayShoal`). Said once, with
+   * what the player can do. It holds until the player orders a course, a speed or a depth (`onPlayerOrder`).
+   * Call once per step.
    */
   private watchSeawayLand(): void {
     const c = this.ctrl;
     const sim = c.sim;
     if (!c.options.crew.safetyNet) {
-      this.seawayBarred = null;
+      this.seawayBarred = false;
       return;
     }
-    const heading = sim.kinematics().heading;
-    const off = (a: number, b: number): number => Math.abs(((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
-    const course = c.ap.heading ? c.setpoints.heading * (Math.PI / 180) : heading;
-    const turn = ASSIST.turnFrom * (Math.PI / 180);
-    if (this.seawayBarred === null) {
+    if (!this.seawayBarred) {
       if (!c.assist.seawayLand || !this.seawayWanted) return;
-      this.seawayBarred = heading;
+      this.seawayBarred = true;
       this.barUnsaid = true;
       if (this.depthBoost && this.seaBoost) this.endBoost(false);
-    } else if (!c.assist.seawayLand && off(course, this.seawayBarred) >= turn) {
-      this.seawayBarred = null;
-      return;
     }
     if (!this.barUnsaid) return;
     this.barUnsaid = false;
     if (sim.t - this.barSaidAt <= CONN.stallHintEvery) return;
     this.barSaidAt = sim.t;
-    c.addLog(T`Land förut: besättningen håller inte ${CONN.seawaySpeed} knop i sjögången mot land. I lägre fart lyfter vågorna ubåten mot ytan: backa undan och ge en ny kurs.`, 'error');
+    c.addLog(
+      c.assist.seawayShoal
+        ? T`Grunt förut: besättningen håller inte ${CONN.seawaySpeed} knop i sjögången in på grundare vatten än ubåten kan gå neddykt i. I lägre fart lyfter vågorna ubåten mot ytan: ge en ny kurs mot djupare vatten.`
+        : T`Land förut: besättningen håller inte ${CONN.seawaySpeed} knop i sjögången mot land. I lägre fart lyfter vågorna ubåten mot ytan: backa undan och ge en ny kurs.`,
+      'error',
+    );
   }
 
   /** An order from the player (not the crew's own): a new course, speed or depth ends `seawayBarred`. */
   onPlayerOrder(kind: string): void {
-    if (PLAYER_GOALS.includes(kind)) this.seawayBarred = null;
+    if (PLAYER_GOALS.includes(kind)) this.seawayBarred = false;
   }
 
   /** Said when the crew does not stop although it is ordered to (`seawayHeld`), with the depth where it could. */
@@ -820,7 +820,7 @@ export class Conn {
         c.addLog(T`Ubåten har ingen fart, så djuprodren verkar inte. Ändra djupet med In och Ut i panelen Trim, eller öka farten.`, 'error');
       }
     } else if (c.ap.speed && sp.speed >= 0 && sp.speed < CONN.planesSpeed) {
-      if (c.options.crew.safetyNet && (this.seawayBarred !== null || c.assist.landAheadAt(CONN.planesSpeed))) return;
+      if (c.options.crew.safetyNet && (this.seawayBarred || c.assist.landAheadAt(CONN.planesSpeed))) return;
       this.depthBoost = true;
       this.boostKnots = CONN.planesSpeed;
       this.boostSpeed = sp.speed;
@@ -927,7 +927,7 @@ export class Conn {
       if (this.depthBoost || v < 0 || v >= CONN.seaLiftSpeed || sim.t - this.seaBoostEnded < CONN.seaQuiet) return;
       if (this.groundedLately()) return;
       // Nor on the course the crew gave up its way in the seaway on, for land ahead (`watchSeawayLand`).
-      if (this.seawayBarred !== null) return;
+      if (this.seawayBarred) return;
       if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.seaLiftSpeed)) return;
       this.depthBoost = true;
       this.seaBoost = true;
