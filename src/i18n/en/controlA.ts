@@ -381,6 +381,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Stigningen avbruten.': 'Ascent cancelled.',
   'Ingen ström till motorn: stigningen avbruten. Besättningen svävar upp med kompenseringen.':
     'No power to the motor: ascent cancelled. The crew hovers up on the compensating tank.',
+  'Ingen ström till motorn: stigningen avbruten. Du sköter trimmet: pumpa ut i panelen Trim, eller blås huvudballasten, så stiger ubåten.':
+    'No power to the motor: ascent cancelled. You have the trim: pump out in the Trim panel, or blow the main ballast, and the boat rises.',
   'Stigning i {} knop. Besättningen planar ut på {} m och lyssnar innan den går upp.':
     'Ascent at {} knots. The crew levels off at {} m and listens before going up.',
   uppe: 'once up',
