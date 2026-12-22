@@ -163,8 +163,17 @@ export const ASSIST = {
   wallTurn: 60,
   /** …but not to a side where the stern, swinging the other way, has ground within this beyond the hull [m]. */
   sternSwing: 15,
+  /**
+   * …nor to a side where the sector the leading end sweeps on the way to its stop has ground: looked for
+   * along lines this far apart [deg], at points this far apart [m], out to the stopping distance.
+   */
+  sweepRay: 5,
+  sweepStep: 10,
   /** Stopped for land below this speed [m/s] before the turn is done, the crew puts the rudder midships. */
   wallTurnSpeed: 0.3,
+  /** Turning more than `turnFrom` [deg] to an ordered course, the crew looks along it too, and every `turnRay` [deg] on the way (`turnsToLand`). */
+  turnFrom: 15,
+  turnRay: 30,
   /** Seconds without danger before the shoal warning re-arms (and the crew's speed limit for it ends). */
   shoalRearm: 30,
   /** On the surface: ground ahead with less than this under the keel [m] is dangerous. */
@@ -249,6 +258,10 @@ export class TrimAssist {
    */
   private limitedFrom: number | null = null;
   private limitedTo = 0;
+  /** When the target was last given back and "måste upp" last said, and whether the limit now in force went unsaid (`wallStopping`). */
+  private restoredAt = -Infinity;
+  private upSaidAt = -Infinity;
+  private limitUnsaid = false;
   /** When `compensateOnTheWay` last looked. */
   private onTheWayAt = -Infinity;
   private deeperSince: number | null = null;
@@ -364,8 +377,30 @@ export class TrimAssist {
     return this.passable(this.limitsAhead()).reduce((m, x) => Math.min(m, x.limit), MAX_DIVE_DEPTH);
   }
 
+  /**
+   * The crew is turning to an ordered course, faster than the shoal speed, and that course, or one the bow
+   * passes on the way round (every `turnRay` degrees), runs into land within the stopping distance from here
+   * (`wallWithin`): the look-ahead follows the bow, and saw a canyon's wall only when the bow had come round,
+   * at 7,5 knots and 140 m. Counts as shoal ahead (`watchShoal`): the crew slows down.
+   */
+  private turnsToLand(): boolean {
+    const { ap, setpoints, sim } = this.ctrl;
+    if (!ap.heading) return false;
+    const k = sim.kinematics();
+    const turn = ((((setpoints.heading * DEG - k.heading) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    if (Math.abs(turn) < ASSIST.turnFrom * DEG) return false;
+    const u = Math.abs(k.u);
+    if (u <= (ASSIST.shoalSpeed + 1) * KNOT) return false;
+    const reach = ASSIST.wallTime * u + ASSIST.wallMargin;
+    const rays = Math.ceil(Math.abs(turn) / (ASSIST.turnRay * DEG));
+    for (let i = 1; i <= rays; i++) {
+      if (this.wallWithin(this.limitsAhead(reach, (turn * i) / rays), u, reach)) return true;
+    }
+    return false;
+  }
+
   /** The depth limit (see `depthLimit`) at each distance [m] ahead, from here to the look-ahead. */
-  private limitsAhead(atLeast = 0): { distance: number; limit: number; seabed: number; wall: boolean }[] {
+  private limitsAhead(atLeast = 0, off = 0): { distance: number; limit: number; seabed: number; wall: boolean }[] {
     const sim = this.ctrl.sim;
     const k = sim.kinematics();
     const n = sim.y[0]!;
@@ -375,7 +410,9 @@ export class TrimAssist {
     const out: { distance: number; limit: number; seabed: number; wall: boolean }[] = [];
     const shore = this.shoreDepth();
     for (let d = 0; d <= range + 1e-9; d += ASSIST.lookAheadStep) {
-      const seabed = sim.ground(n + dir * d * Math.cos(k.heading), e + dir * d * Math.sin(k.heading));
+      // `off` [rad]: along another course than the present one (`turnsToLand`).
+      const course = off === 0 ? k.heading : k.heading + off;
+      const seabed = sim.ground(n + dir * d * Math.cos(course), e + dir * d * Math.sin(course));
       out.push({ distance: d, limit: Math.max(0, Math.floor(seabed - sim.cfg.hull.radius - ASSIST.keelMargin)), seabed, wall: d > 0 && seabed < shore });
     }
     return out;
@@ -393,11 +430,12 @@ export class TrimAssist {
     const sim = ctrl.sim;
     const u = Math.abs(sim.kinematics().u);
     const keel = depth + sim.cfg.hull.radius;
-    const danger =
+    const ahead =
       u > 1 &&
       (depth >= ASSIST.minDepth
         ? limits.some((x) => x.distance > 0 && depth - x.limit > ASSIST.climbRate * (x.distance / u))
         : limits.some((x) => x.distance > 0 && x.seabed - keel < ASSIST.surfaceKeel));
+    const danger = ahead || this.turnsToLand();
     this.shoalDanger = danger;
     if (!danger) {
       if (sim.t - this.shoalSince > ASSIST.shoalRearm) this.shoalArmed = true;
@@ -417,7 +455,7 @@ export class TrimAssist {
         : surface
           ? T`Sakta in och gir undan.`
           : T`Sakta in eller gå upp.`;
-    ctrl.addLog(T`Varning: grunt förut! ${what}`, 'error', 'assist');
+    ctrl.addLog(ahead ? T`Varning: grunt förut! ${what}` : T`Varning: land på den nya kursen! ${what}`, 'error', 'assist');
     if (slow) ctrl.submit({ kind: 'setSpeed', knots: ASSIST.shoalSpeed }, 'assist');
   }
 
@@ -489,7 +527,8 @@ export class TrimAssist {
 
   /**
    * Land within `reach` [m] ahead for a boat going `u` [m/s]: submerged and faster than the shoal speed,
-   * ground no depth passes (`wall`); and at any speed submerged, ground it cannot climb over even at the
+   * ground no depth passes (`wall`), and slower when it is within the stopping distance itself; and at any
+   * speed submerged, ground it cannot climb over even at the
    * shoal speed (`climbRate`): at the end of a canyon the bottom rose 150 m, and slowed to 4 knots the
    * boat ran into it.
    */
@@ -503,7 +542,9 @@ export class TrimAssist {
     if (depth < ASSIST.minDepth) return fast && limits.some((x) => x.distance > 0 && x.distance <= Math.min(reach, close) && x.wall);
     const shoal = ASSIST.shoalSpeed * KNOT;
     const unclimbable = (x: { distance: number; limit: number }) => depth - x.limit > ASSIST.climbRate * (x.distance / shoal) + ASSIST.keelMargin;
-    return limits.some((x) => x.distance > 0 && x.distance <= reach && (x.wall ? fast : unclimbable(x)));
+    // Land itself also slowly, within the stopping distance: at 4 knots at periscope depth the crew warned and
+    // ran on into the shore (the depth limit ends at the land, `passable`, so nothing brought the boat up either).
+    return limits.some((x) => x.distance > 0 && x.distance <= reach && (x.wall ? fast || x.distance <= close : unclimbable(x)));
   }
 
   /**
@@ -552,9 +593,25 @@ export class TrimAssist {
       return true;
     };
     const turn = ASSIST.wallTurn * (Math.PI / 180);
+    // …and the leading end sweeps the sector between the present course and the new one while the boat runs
+    // on to its stop: an islet there, between the two lines looked along, was not seen, and the turn put the
+    // bow on it at 3,9 knots where the same stop with the rudder midships came clear.
+    const shore = this.shoreDepth();
+    const submerged = sim.y[2]! >= ASSIST.minDepth;
+    const stop = Math.max(0, ASSIST.wallTime * (Math.abs(k.u) - ASSIST.stopOffset)) + ASSIST.bowAhead;
+    const sectorFree = (sign: number): boolean => {
+      const ray = ASSIST.sweepRay * (Math.PI / 180);
+      for (let off = ray; off <= turn + 1e-9; off += ray) {
+        for (let d = ASSIST.sweepStep; d <= stop + 1e-9; d += ASSIST.sweepStep) {
+          const seabed = sim.ground(n + d * Math.cos(way + sign * off), e + d * Math.sin(way + sign * off));
+          if (submerged ? seabed - keel < ASSIST.keelMargin / 2 : seabed < shore) return false;
+        }
+      }
+      return true;
+    };
     const ahead = shallowest(0);
-    const port = swingFree(false) ? shallowest(-turn) : -Infinity;
-    const starboard = swingFree(true) ? shallowest(turn) : -Infinity;
+    const port = swingFree(false) && sectorFree(-1) ? shallowest(-turn) : -Infinity;
+    const starboard = swingFree(true) && sectorFree(1) ? shallowest(turn) : -Infinity;
     if (Math.max(port, starboard) <= ahead) return null;
     const right = starboard >= port;
     const deg = Math.round(k.heading / (Math.PI / 180) + (right ? 1 : -1) * ASSIST.wallTurn);
@@ -719,13 +776,29 @@ export class TrimAssist {
     const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
     if (this.limitedFrom !== null && (!ctrl.ap.depth || ctrl.setpoints.depth !== this.limitedTo)) this.limitedFrom = null;
     if (ctrl.ap.depth && ctrl.setpoints.depth > limit) {
+      if (this.limitedFrom === null) this.limitUnsaid = false;
       this.limitedFrom ??= ctrl.setpoints.depth;
       this.limitedTo = limit;
       ctrl.setpoints.depth = limit;
       // Surfaced (or aiming for the surface) the limit changes nothing worth a line.
       // Submerged, a limit up to the surface says so too: the target went to 0 m without a word.
-      if (!this.limiting && limit >= DIVE_LIMIT_NOTICE) ctrl.addLog(T`Assistent: grunt vatten, djupet begränsas till ${limit} m.`, 'info', 'assist');
-      else if (!this.limiting && depth >= ASSIST.minDepth) ctrl.addLog(T`Assistent: grunt vatten, ubåten måste upp till ${limit < 1 ? T`ytan` : T`${limit} m`}.`, 'error', 'assist');
+      // Stopping for land the target is given back at once (below), and the limit comes and goes as the turning
+      // bow's look-ahead sweeps the slope: one that comes back within `restoreTime` is not said again, nor its
+      // giving back (thirteen lines in a minute, "måste upp till ytan" and "tillbaka till 100 m" a second apart).
+      if (!this.limiting && limit >= DIVE_LIMIT_NOTICE) {
+        if (this.wallStopping && sim.t - this.restoredAt < ASSIST.restoreTime) this.limitUnsaid = true;
+        else {
+          this.limitUnsaid = false;
+          ctrl.addLog(T`Assistent: grunt vatten, djupet begränsas till ${limit} m.`, 'info', 'assist');
+        }
+      } else if (!this.limiting && depth >= ASSIST.minDepth) {
+        if (this.wallStopping && sim.t - this.upSaidAt < ASSIST.restoreTime) this.limitUnsaid = true;
+        else {
+          this.limitUnsaid = false;
+          this.upSaidAt = sim.t;
+          ctrl.addLog(T`Assistent: grunt vatten, ubåten måste upp till ${limit < 1 ? T`ytan` : T`${limit} m`}.`, 'error', 'assist');
+        }
+      }
       this.limiting = true;
     } else if (!ctrl.ap.depth || ctrl.setpoints.depth < limit - 5) {
       this.limiting = false;
@@ -748,7 +821,8 @@ export class TrimAssist {
         ctrl.resetDepthLoops();
         if (back === from) {
           this.limitedFrom = null;
-          ctrl.addLog(T`Assistent: djupare vatten, tillbaka till ${back} m.`, 'info', 'assist');
+          this.restoredAt = sim.t;
+          if (!this.limitUnsaid) ctrl.addLog(T`Assistent: djupare vatten, tillbaka till ${back} m.`, 'info', 'assist');
         }
       }
     }

@@ -59,6 +59,8 @@ export const HOVER = {
   integralZone: 3,
   steadyTau: 20,
   steadyRate: 0.02,
+  /** Farther off than `integralZone` the integral decays with this time constant [s]. */
+  biasDecay: 60,
   /** Most heaviness or lightness the crew pumps for [kg]. */
   maxHeavy: 500,
   /**
@@ -208,6 +210,11 @@ export class Hover {
     this.wMean += (w - this.wMean) * Math.min(1, dt / HOVER.steadyTau);
     if (Math.abs(err) < HOVER.integralZone && Math.abs(this.wMean) < HOVER.steadyRate) {
       this.bias = Math.max(-HOVER.maxHeavy, Math.min(HOVER.maxHeavy, this.bias + HOVER.rateIntegral * (wWanted - this.wMean) * dt));
+    } else if (this.bias !== 0 && Math.abs(err) >= HOVER.integralZone) {
+      // Outside the zone what was learnt is forgotten: a bias wound up by a passing force (a leak pulling the
+      // boat down by the target: 188 kg light) stayed for good, and the boat hung 3,5 m above the target,
+      // where the speed terms balanced it and the integral could never unwind.
+      this.bias *= Math.exp(-dt / HOVER.biasDecay);
     }
     const heavyWanted = Math.max(
       -(goal < HOVER.nearSurface ? HOVER.maxLightShallow : HOVER.maxLight),

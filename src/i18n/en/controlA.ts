@@ -370,6 +370,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Du sköter farten, och utan fart lyfter djuprodren inte ubåten. Tryck på telegrafen, så tar besättningen farten, och ge djupmålet igen: då stiger den i {} knop.':
     'You have the speed, and without way on the stern planes do not lift the boat. Press the telegraph, so that the crew takes the speed, and give the depth target again: then it rises at {} knots.',
   'Stigningen avbruten.': 'Ascent cancelled.',
+  'Ingen ström till motorn: stigningen avbruten. Besättningen svävar upp med kompenseringen.':
+    'No power to the motor: ascent cancelled. The crew hovers up on the compensating tank.',
   'Stigning i {} knop. Besättningen planar ut på {} m och lyssnar innan den går upp.':
     'Ascent at {} knots. The crew levels off at {} m and listens before going up.',
   uppe: 'once up',
