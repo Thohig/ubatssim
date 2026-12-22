@@ -22,7 +22,8 @@ describe('the trim assistant in a seaway', () => {
       c.step();
       if (!flooded && c.sim.t >= 130) {
         flooded = true;
-        c.sim.requestCompensation(0.4);
+        // Straight into the tank: taken in with the pump, the crew's next order stopped it before it was in.
+        c.sim.tankById('comp')!.s.water += 0.4;
       }
     }
     expect(c.conn.seawayHeld).toBe(true);

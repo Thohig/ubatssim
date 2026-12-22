@@ -69,6 +69,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'för djuprodren': 'for the stern planes',
   'grunt förut': 'shoal ahead',
   'back neddykt': 'astern submerged',
+  'I ytläge girar besättningen i högst {} knop back: fortare svänger ubåten runt.': 'On the surface the crew turns at {} knots astern at most: faster than that the submarine swings round.',
+  'gir akterut': 'turning astern',
   sjögången: 'the seaway',
   periskopdjup: 'periscope depth',
   // conn.ts: the log
@@ -91,6 +93,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Maskinen går {} knop under dykningen, så att djuprodren biter.': 'The engine runs {} knots during the dive, so that the stern planes bite.',
   'Sjögången lyfter ubåten. Maskinen går {} knop tills den är tillbaka på {} m.': 'The seaway lifts the boat. The engine runs {} knots until it is back at {} m.',
   'Sjögången lyfter ubåten. Öka farten eller gå djupare.': 'The seaway lifts the boat. Increase the speed or go deeper.',
+  'Rodret räcker inte när ubåten backar i sjön: fören viker av. Gå framåt, eller vänd aktern mot sjön.':
+    'The rudder cannot hold her going astern in this sea: the bow falls off. Go ahead, or turn the stern to the sea.',
   'Sjögången är för stor för att ligga still på {} m: besättningen går {} knop. Från {} m går det att stoppa.':
     'The seaway is too heavy to lie still at {} m: the crew runs {} knots. From {} m it is possible to stop.',
   // conn.ts: the plan line

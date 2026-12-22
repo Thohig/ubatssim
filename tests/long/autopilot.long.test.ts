@@ -124,7 +124,10 @@ describe('speed autopilot at the shaft limit', () => {
   // The Munk moment (A1, from the Swift port): submerged the crew holds 3 knots astern (CONN.asternSubmerged),
   // so the top speed astern is tested surfaced; before, it was tested at 100 m.
   it('full astern runs the shaft at its astern limit and reaches the top speed astern surfaced; submerged 3 knots', { timeout: 60000 }, () => {
+    // With the crew on the rudder: with nobody there the boat falls off its course astern (the sail is dry) and
+    // goes round in a circle at 5 knots.
     const c = new Controller(new Simulation({ designTrim: true }));
+    cmd(c, 'kurs 0');
     cmd(c, 'back full');
     for (let i = 0; i < 400 * 100; i++) c.step();
     const t = c.sim.telemetry();

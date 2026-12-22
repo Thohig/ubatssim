@@ -8,7 +8,7 @@ import { MAX_DIVE_DEPTH } from '../../src/control/crew';
 import { crewBoat, crewTurn, depthChange, KN, recorded } from '../manoeuvres';
 
 /** Largest loss of depth [m] and time until within 5° of the course [s]. */
-const TURN = { 8: [0.7, 137], 12: [1.5, 123], 16: [1.4, 133], 19: [1.5, 138] } as const;
+const TURN = { 8: [1.0, 112], 12: [2.0, 105], 16: [1.8, 115], 19: [1.9, 120] } as const;
 /** Time until the depth stays within 0.5 m [s] and overshoot [m], 50 → 80 m. */
 const DEPTH = { 8: [110, 0.2], 12: [82, 0.4], 16: [92, 0.3], 19: [83, 0.4] } as const;
 

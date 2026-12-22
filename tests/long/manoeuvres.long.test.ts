@@ -8,14 +8,14 @@ import { describe, expect, it } from 'vitest';
 import { recorded, stoppingDistance, turningCircle } from '../manoeuvres';
 
 const TURN = {
-  4: { advance: 3.98, tacticalDiameter: 6.35, steadyDiameter: 6.45, speedLoss: 0.126, time180: 334, heelIn: 0.6, depthLoss: 0.05 },
-  10: { advance: 3.33, tacticalDiameter: 4.56, steadyDiameter: 4.65, speedLoss: 0.178, time180: 103, heelIn: 4.57, depthLoss: 1.59 },
-  18: { advance: 3.32, tacticalDiameter: 3.99, steadyDiameter: 4.24, speedLoss: 0.208, time180: 53, heelIn: 15.6, depthLoss: 15.7 },
+  4: { advance: 2.78, tacticalDiameter: 3.77, steadyDiameter: 3.79, speedLoss: 0.172, time180: 211, heelIn: 0.64, depthLoss: 0.12 },
+  10: { advance: 2.89, tacticalDiameter: 3.6, steadyDiameter: 3.62, speedLoss: 0.213, time180: 84.3, heelIn: 4.65, depthLoss: 1.91 },
+  18: { advance: 3.08, tacticalDiameter: 3.5, steadyDiameter: 3.55, speedLoss: 0.236, time180: 47.6, heelIn: 15.6, depthLoss: 20.5 },
 } as const;
 const SURFACED = {
-  6: { steadyDiameter: 5.59, speedLoss: 0.124, time180: 195, heelIn: 1.32 },
-  10: { steadyDiameter: 4.8, speedLoss: 0.143, time180: 104, heelIn: 4.03 },
-  15: { steadyDiameter: 4.44, speedLoss: 0.157, time180: 65.9, heelIn: 9.53 },
+  6: { steadyDiameter: 3.9, speedLoss: 0.163, time180: 143, heelIn: 0.26 },
+  10: { steadyDiameter: 3.82, speedLoss: 0.181, time180: 86.3, heelIn: 0.78 },
+  15: { steadyDiameter: 3.78, speedLoss: 0.192, time180: 58.3, heelIn: 1.84 },
 } as const;
 const STOP = { 4: [55, 40], 8: [147, 58], 12: [256, 72], 19: [461, 90] } as const;
 

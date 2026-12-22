@@ -379,15 +379,20 @@ export const SUBMARINE = {
      * Low-speed linear damping in physical units (keeps motion decaying at U≈0). APPROX. Sway and heave
      * are small without way beside the hull's own cross-flow drag (≈ 1.3e5·w² N), so that a boat hovering
      * rises or sinks as fast as its lightness and that drag give (500 kg ≈ 0.13 m/s); `way` adds the rest
-     * with the speed ahead (below).
+     * with the speed ahead (below), and the yaw damping goes ahead only.
      */
     lowSpeed: {
       Xu: -2.0e3, // N/(m/s)
       Yv: -1.0e4,
       Zw: -1.0e4,
       Kp: -2.0e6, // Nm/(rad/s)
+      /**
+       * The same with the sail dry, in between by its wet part: 5 % of critical at 8 s, the viscous roll damping of
+       * a surfaced submarine used by Hermanski & Kim (2010), as quoted in J. Ocean Eng. Technol. (2022). APPROX.
+       */
+      KpSurfaced: -6.0e5,
       Mq: -4.0e7,
-      Nr: -4.0e7,
+      Nr: -4.0e7, // without way and astern: gone from `way.speed` ahead
     },
     /**
      * Extra linear sway and heave damping with way on [N/(m/s)], in full from `speed` [m/s] ahead or astern

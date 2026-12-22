@@ -38,3 +38,8 @@ export function rotationToThree(R: Mat3, out = new THREE.Quaternion()): THREE.Qu
   tmp4.setFromMatrix3(m);
   return out.setFromRotationMatrix(tmp4);
 }
+
+/** The boat's roll [rad], positive to starboard, from the model's quaternion: how far its starboard side points down. */
+export function rollOf(q: THREE.Quaternion): number {
+  return Math.atan2(-2 * (q.x * q.y + q.w * q.z), 1 - 2 * (q.x * q.x + q.z * q.z));
+}

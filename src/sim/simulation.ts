@@ -11,9 +11,9 @@
  * Momentum flux of water flowing in and out of tanks is neglected.
  */
 import { ENVIRONMENT as E } from './config/environment';
-import { SUBMARINE, type SubmarineConfig, type TankDef } from './config/submarine';
+import { SUBMARINE, type FinDef, type SubmarineConfig, type TankDef } from './config/submarine';
 import { waterDensity } from './environment';
-import { addedMassMatrix, hullDamping, hullMunk, lambFactors, sailAddedMassMatrix, type Munk } from './hydrodynamics';
+import { addedMassMatrix, hullDamping, hullMunk, lambFactors, sailAddedMassMatrix, sailWetness, type Munk } from './hydrodynamics';
 import { waveInertiaForces } from './waveForces';
 import { buildHull, type HullGeometry } from './hull';
 import type { AirState } from './airSystem';
@@ -273,7 +273,12 @@ export class Simulation {
   readonly hull: HullGeometry;
   readonly dry: DryMass;
   readonly tankDefs: readonly TankDef[];
-  readonly MA: MatN;
+  /** The hull's added mass, and M_A with the wet part of the sail's, renewed with the mass properties (`refreshMass`). */
+  private readonly hullMA: MatN;
+  /** The highest crest there can be: all the waves' amplitudes together [m]. */
+  private readonly waveReach: number;
+  private readonly submergedMA: MatN;
+  MA: MatN;
   /** The hull's Munk coefficients, from the same added mass as M_A (`hullMunk`). */
   readonly munk: Munk;
   /** The hull's added-mass coefficient sideways (k₂ from Lamb's factors), the C_a of the waves' inertia force. */
@@ -374,6 +379,7 @@ export class Simulation {
     this.current = init.current ?? AREAS[this.areaId].current;
     this.sea = typeof init.sea === 'object' ? init.sea : SEA_STATES[init.sea ?? 'calm'];
     this.waves = waveComponents(this.sea);
+    this.waveReach = this.waves.reduce((sum, w) => sum + Math.abs(w.a), 0);
     this.surface = this.waves.length > 0 ? (n, e) => waveElevation(this.waves, n, e, this.t) : undefined;
     this.sliceElev = new Float64Array(cfg.hull.slices);
     this.ground = init.ground ?? areaGround(this.areaId);
@@ -384,7 +390,9 @@ export class Simulation {
     this.dry = deriveDryMass(cfg, this.hull, this.water);
     this.tankDefs = cfg.tanks;
     // The hull's and the sail's added mass (`sailAddedMassMatrix`). The Munk moment is the hull's alone.
-    this.MA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]).plus(sailAddedMassMatrix(cfg, this.water.rhoSurface));
+    this.hullMA = addedMassMatrix(cfg, this.hull, this.water.rhoSurface, this.dry.inertiaCg[0]);
+    this.submergedMA = this.hullMA.plus(sailAddedMassMatrix(cfg, this.water.rhoSurface));
+    this.MA = this.submergedMA;
     this.munk = hullMunk(cfg, this.hull, this.water.rhoSurface);
     this.waveAddedMass = lambFactors(cfg.hull.length / 2, cfg.hull.radius).k2;
     this.tanks = cfg.tanks.map(initialTankState);
@@ -575,11 +583,12 @@ export class Simulation {
       tau[4]! += fs[1];
       tau[5]! += fs[2];
     }
-    add(hullDamping(cfg, this.hull, nuR, rho, this.munk));
+    const sailWet = this.sailWet(pos, R);
+    add(hullDamping(cfg, this.hull, nuR, rho, this.munk, sailWet));
     add(surfaceDamping(this.hull, pos, R, nuR, cfg.hydro.surfaceDamping, elev));
     for (const fin of cfg.fins) {
       const delta = fin.actuator === null ? 0 : this.actuators[fin.actuator];
-      add(finForce(fin, nuR, delta, rho));
+      add(finForce(fin.id === 'sail' ? this.wetSail(fin, sailWet) : fin, nuR, delta, rho));
     }
     const prop = propellerForces(cfg.propulsion, y[IDX_SHAFT]!, nuR[0]!, this.commands.rps, rho, this.systems.electrics.powerLimit);
     tau[0]! += prop.thrust;
@@ -591,6 +600,13 @@ export class Simulation {
     const contact = contactForces(this.contactPoints, pos, R, nu, this.ground, cfg.contact);
     add(contact.tau);
     return { tau, hydrostatics: hs, contact, propThrust: prop.thrust, propTorque: prop.torque, motorTorque: prop.motorTorque };
+  }
+
+  /** The sail as a fin with only its wet part: the area, and the middle of that part. */
+  private wetSail(fin: FinDef, wet: number): FinDef {
+    if (wet === 1) return fin;
+    const s = this.cfg.hull.sail;
+    return { ...fin, area: fin.area * wet, position: [fin.position[0], fin.position[1], -(this.cfg.hull.radius + (wet * s.height) / 2)] };
   }
 
   /** Velocity of the water in NED [m/s] at a position: current plus wave orbital velocity. */
@@ -665,6 +681,15 @@ export class Simulation {
     return out;
   }
 
+  /** The part of the sail's height that is under water, 0…1, with the waves where the sail stands. */
+  private sailWet(pos: Vec3, R: Mat3): number {
+    if (!this.surface) return sailWetness(this.cfg, pos, R);
+    // Whole under water in the deepest trough there can be: no wave sum needed, and the same answer.
+    if (sailWetness(this.cfg, pos, R, -this.waveReach) === 1) return 1;
+    const x = this.cfg.hull.sail.position[0];
+    return sailWetness(this.cfg, pos, R, this.surface(pos[0] + R[0] * x, pos[1] + R[3] * x));
+  }
+
   private refreshMass(): void {
     const rhoOf = (def: TankDef) => (def.kind === 'mainBallast' ? waterDensity(Math.max(0, this.tankWorldDepths(def).centre), this.water) : this.water.rhoSurface);
     this.massProps = computeMassProperties(this.dry, this.tankDefs, this.tanks, rhoOf, this.systems.flooding.masses());
@@ -675,6 +700,8 @@ export class Simulation {
     });
     this.freeSurfaces = surfaces.concat(this.systems.flooding.freeSurfaces());
     const MRB = rigidBodyMassMatrix(this.massProps);
+    const wet = this.sailWet(getPos(this.y), quatToMat3(getQuat(this.y)));
+    this.MA = wet === 1 ? this.submergedMA : wet === 0 ? this.hullMA : this.hullMA.plus(sailAddedMassMatrix(this.cfg, this.water.rhoSurface, wet));
     this.body = new RigidBody(MRB.plus(this.MA), MRB);
   }
 
@@ -731,7 +758,7 @@ export class Simulation {
 
   /** Position, attitude and velocities only (no force evaluation). Cheap enough to call every step. */
   /** `u` is the speed through the water (what the log and the autopilot use). */
-  kinematics(): { depth: number; depthRate: number; pitch: number; heading: number; u: number; q: number; r: number } {
+  kinematics(): { depth: number; depthRate: number; pitch: number; heading: number; u: number; v: number; q: number; r: number } {
     const R = quatToMat3(getQuat(this.y));
     const [, pitch, yaw] = quatToEuler(getQuat(this.y));
     const nu = this.y.subarray(IDX.NU, IDX.NU + 6);
@@ -743,6 +770,7 @@ export class Simulation {
       pitch,
       heading: (yaw + 2 * Math.PI) % (2 * Math.PI),
       u: nu[0]! - vc[0],
+      v: nu[1]! - vc[1],
       q: nu[4]!,
       r: nu[5]!,
     };

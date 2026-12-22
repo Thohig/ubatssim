@@ -153,6 +153,8 @@ export const ASSIST = {
   driftSide: 8,
   /** …and at least this far clear [m] (the crew stops again before ground, checking every second). */
   driftMinClear: 30,
+  /** The depth that clears the ground it drifts onto stays the limit this long after it was last seen [s]. */
+  driftHold: 120,
   /** With neither way clear the crew looks again after this [s]. */
   driftRetry: 10,
   /** …and stops when less than this is clear ahead of it [m] (it glides on). */
@@ -230,6 +232,8 @@ export class TrimAssist {
   private driftSince = -Infinity;
   /** Neither ahead nor astern was clear: looks again at `driftRetryAt` [s]. */
   private driftBlocked = false;
+  /** The deepest that clears the ground the boat drifts onto [m], and when it was last seen. */
+  private driftClears = { limit: Infinity, at: -Infinity };
   private driftRetryAt = 0;
   /** The speed the drift watch ordered and when, to stop again after `ASSIST.driftAway` s. */
   private driftOrder: { knots: number; at: number; lastCheck: number } | null = null;
@@ -496,8 +500,11 @@ export class TrimAssist {
   /**
    * True if land is within the stopping distance at `knots` straight ahead (see `wallWithin`): the crew
    * does not run the engine up for the planes then (conn.ts), it drove a stopped boat into a sound's side.
+   * Also while the crew works the boat off ground it drifts onto (`watchDrift`): its 2 knots ahead became 8 for
+   * the depth change, into the wall on the other side.
    */
   landAheadAt(knots: number): boolean {
+    if (this.driftOrder) return true;
     const u = knots * KNOT;
     const reach = ASSIST.wallTime * u + ASSIST.wallMargin;
     return this.wallWithin(this.limitsAhead(reach), Math.max(u, (ASSIST.shoalSpeed + 1.01) * KNOT), reach);
@@ -569,6 +576,30 @@ export class TrimAssist {
   }
 
   /** See `ASSIST.driftSpeed`. Once per drift (re-armed `shoalRearm` s after the danger is gone). */
+  /**
+   * The deepest target, in whole tens of metres, that clears the ground `lookAhead` m along the course `cog` [rad]; a
+   * shore, which no depth clears, is left out.
+   */
+  private overDrift(cog: number): number {
+    const sim = this.ctrl.sim;
+    let least = Infinity;
+    for (let d = 0; d <= ASSIST.lookAhead; d += ASSIST.lookAheadStep / 2) {
+      const seabed = sim.ground(sim.y[0]! + d * Math.cos(cog), sim.y[1]! + d * Math.sin(cog));
+      if (seabed >= this.shoreDepth()) least = Math.min(least, seabed);
+    }
+    return Math.max(0, 10 * Math.floor((least - sim.cfg.hull.radius - ASSIST.keelMargin) / 10));
+  }
+
+  /**
+   * The depth limit from the ground the boat drifts onto, kept while the crew works its way off and `driftHold` s
+   * after. The limit ahead came and went as the boat swung, the target went back down each time, and the boat never
+   * got up over the wall it drifted onto (Kanjonen without orders).
+   */
+  private driftLimit(): number {
+    const held = this.driftOrder !== null || this.ctrl.sim.t - this.driftClears.at <= ASSIST.driftHold;
+    return held ? this.driftClears.limit : Infinity;
+  }
+
   private watchDrift(depth: number): void {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
@@ -619,6 +650,7 @@ export class TrimAssist {
       return;
     }
     this.driftSince = sim.t;
+    if (depth >= ASSIST.minDepth) this.driftClears = { limit: Math.min(this.driftLimit(), this.overDrift(t.courseOverGround)), at: sim.t };
     if (!this.driftArmed && !(this.driftBlocked && !o && sim.t >= this.driftRetryAt)) return;
     this.driftArmed = false;
     const drift = String(Math.round(t.courseOverGround / (Math.PI / 180)) % 360).padStart(3, '0');
@@ -675,7 +707,7 @@ export class TrimAssist {
     this.watchWall(all);
     this.watchShoal(all, depth);
     this.watchDrift(depth);
-    const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), Infinity);
+    const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
     if (this.limitedFrom !== null && (!ctrl.ap.depth || ctrl.setpoints.depth !== this.limitedTo)) this.limitedFrom = null;
     if (ctrl.ap.depth && ctrl.setpoints.depth > limit) {
       this.limitedFrom ??= ctrl.setpoints.depth;

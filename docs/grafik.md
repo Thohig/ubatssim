@@ -127,7 +127,7 @@ Loggboken ligger i `#top-center`, överst i mitten (på mobil under statusraden,
 | Vy | Kamera |
 |---|---|
 | **Yttre** | `OrbitControls` följer ubåten. Du vrider och zoomar med mus eller finger. Avståndet sparas när du byter vy. |
-| **Bryggan** | Fast vid bryggans ögonpunkt och följer ubåtens stamp och krängning. Du drar för att titta runt (±160° åt sidorna, ±40° upp och ner). Synfält 70°. |
+| **Bryggan** | Fast vid bryggans ögonpunkt och följer ubåtens stamp och 40 % av krängningen: den som står där lutar sig emot (`BRIDGE_UPRIGHT`), och ubåten rullar upp till ~20° i grov sjö. Du drar för att titta runt (±160° åt sidorna, ±40° upp och ner). Synfält 70°. |
 | **Periskopet** | I periskophuvudet. Vrids med ←/→ eller genom att dra. Förstoring 1,5× (synfält 32°) eller 6× (8°). Över 6 knop skakar bilden. |
 | **Manöverrum** | Inne i manöverrummet, i ögonhöjd 1,62 m över övre däck: vid en av fem platser (`controlStations`) eller där spelaren har gått (↑ / ↓, ett tryck på durken). Dra för att titta runt (hela varvet, ±57° upp och ner). Synfält 68°, bredare på en stående telefon (`controlFov`: minst ~60° i sidled, högst 100°). Skakar vid grundstötning och kollision. |
 | **Genomskärning** | Utanför ubåten, från styrbord eller ovanifrån, på ett avstånd som får plats med hela ubåten (synfält 40°). Dra för att vrida (±60° åt sidorna, ±45° upp och ner), zooma 1–6×. Ett tryck centrerar på det valda utrymmet. |

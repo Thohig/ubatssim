@@ -326,6 +326,7 @@ export class Controller {
       heading: tel.heading,
       yawRate: tel.r,
       speed: tel.u,
+      sway: tel.v,
     };
 
     this.conn.steer(tel, input);

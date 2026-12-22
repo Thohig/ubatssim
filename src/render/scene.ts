@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Mat3 } from '../sim/math/mat';
 import type { Vec3 } from '../sim/math/vec3';
-import { bodyToLocal, nedToThree, rotationToThree, threeToNed } from './coords';
+import { bodyToLocal, nedToThree, rollOf, rotationToThree, threeToNed } from './coords';
 import { ambientLight, createEnvironment, glowTexture, type AreaDecor, type ConditionsId } from './environment';
 import { LifeView } from './life';
 import type { CreatureDef, CreatureState } from '../sim/life';
@@ -92,6 +92,8 @@ const FLYBY_SIDE = 30;
 const FLYBY_BELOW = 5;
 const FLYBY_PAST = 70;
 const BRIDGE_FOV = 70;
+/** On the bridge the watch leans against this part of the boat's roll (up to ~20° in a rough beam sea): the horizon tilts less. */
+const BRIDGE_UPRIGHT = 0.6;
 const CONTROL_FOV = 68;
 /**
  * The control room's vertical field of view [deg] for a view's aspect: 68°, wider on a
@@ -213,8 +215,10 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
   const look = new THREE.Quaternion();
   const qYaw = new THREE.Quaternion();
   const qPitch = new THREE.Quaternion();
+  const qRoll = new THREE.Quaternion();
   const AX_Y = new THREE.Vector3(0, 1, 0);
   const AX_X = new THREE.Vector3(1, 0, 0);
+  const AX_Z = new THREE.Vector3(0, 0, 1);
   const flybyPos = new THREE.Vector3();
   let flybyPlaced = false;
   const fwd = new THREE.Vector3();
@@ -228,15 +232,17 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
   };
 
   /** Places the camera at a body-frame point, looking along the bow turned by yaw and pitch. */
-  const placeOnBoard = (bodyPoint: [number, number, number], yaw: number, pitch: number) => {
+  /** `upright`: the part of the boat's roll the one looking leans against, 0 (a mast) … 1. */
+  const placeOnBoard = (bodyPoint: [number, number, number], yaw: number, pitch: number, upright = 0) => {
     model.root.updateMatrixWorld();
     model.root.localToWorld(bodyToLocal(bodyPoint, eye));
     camera.position.copy(eye);
     // Local forward is −Z; turning to starboard (+X) is a negative rotation about +Y.
     qYaw.setFromAxisAngle(AX_Y, -yaw);
     qPitch.setFromAxisAngle(AX_X, pitch);
-    look.copy(model.root.quaternion).multiply(qYaw).multiply(qPitch);
-    camera.quaternion.copy(look);
+    look.copy(model.root.quaternion);
+    if (upright > 0) look.multiply(qRoll.setFromAxisAngle(AX_Z, upright * rollOf(model.root.quaternion)));
+    camera.quaternion.copy(look.multiply(qYaw).multiply(qPitch));
   };
 
   /**
@@ -523,7 +529,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
           if (state.cutaway) cutaway.update(state.cutaway);
         } else if (view.mode === 'bridge') {
           setFov(BRIDGE_FOV);
-          placeOnBoard(cfg.bridge.eye, view.yaw, view.pitch);
+          placeOnBoard(cfg.bridge.eye, view.yaw, view.pitch, BRIDGE_UPRIGHT);
         } else {
           setFov(view.fov);
           const p = cfg.periscope;

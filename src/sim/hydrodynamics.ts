@@ -3,7 +3,8 @@
  */
 import type { SubmarineConfig } from './config/submarine';
 import type { HullGeometry } from './hull';
-import { MatN } from './math/mat';
+import { MatN, type Mat3 } from './math/mat';
+import type { Vec3 } from './math/vec3';
 
 /**
  * Lamb's k-factors for a prolate spheroid with semi-axes a > b [F21 §6.3.2].
@@ -41,15 +42,31 @@ export function addedMassMatrix(cfg: SubmarineConfig, hull: HullGeometry, rho: n
 }
 
 /**
+ * `sailWetness(cfg, pos, R, elevation)`: how much of the sail's height is under water, 0 (on the surface) … 1, along
+ * the middle of the sail with the local water surface at `elevation` [m, up] above still water.
+ */
+export function sailWetness(cfg: SubmarineConfig, pos: Vec3, R: Mat3, elevation = 0): number {
+  const s = cfg.hull.sail;
+  const foot = pos[2] + elevation + R[6] * s.position[0] - R[8] * cfg.hull.radius;
+  const rise = R[8] * s.height;
+  if (Math.abs(rise) < 1e-6) return foot > 0 ? 1 : 0;
+  // Upright: the foot is the deepest, the top at foot − rise. On its side or over, the same line the other way.
+  const wet = foot / rise;
+  return rise > 0 ? Math.min(1, Math.max(0, wet)) : Math.min(1, Math.max(0, 1 - wet));
+}
+
+/**
  * `sailAddedMassMatrix(cfg, rho)`: the sail's added mass. The sail is a thin plate that only pushes water
  * sideways: with its mirror image in the hull a plate 2h × c, m = C_A·ρ·(π/4)·c²·2h / 2 [DNV-RP-C205 table D-2].
  * The mass acts at the sail's point, whose sideways velocity is v + r·x − p·z, so M_A gains m·JᵀJ with
  * J = (0, 1, 0, −z, 0, x): the couplings Y_ṗ, Y_ṙ and K_ṙ, and K_ṗ and N_ṙ. The pressure over the plate's height is
  * elliptic (as on a wing): the centroid lies 4h/(3π) above the hull, and the second moment about the hull's axis is
  * r² + 2r·4h/(3π) + h²/4. Symmetric and positive semidefinite. From the Swift port (milestone 9).
+ * `wet`: the part of the sail's height under water (`sailWetness`), counted from its foot; the wet part is a lower
+ * plate of the same kind.
  */
-export function sailAddedMassMatrix(cfg: SubmarineConfig, rho: number): MatN {
-  const s = cfg.hull.sail;
+export function sailAddedMassMatrix(cfg: SubmarineConfig, rho: number, wet = 1): MatN {
+  const s = { ...cfg.hull.sail, height: cfg.hull.sail.height * wet };
   const r = cfg.hull.radius;
   const c = Math.min(s.length, 2 * s.height);
   const a = Math.max(s.length, 2 * s.height);
@@ -117,7 +134,7 @@ export function angleOfAttackMoments(cfg: SubmarineConfig, nu: ArrayLike<number>
  * Returned as a generalized force (negative = opposing motion). `munk`: the hull's Munk coefficients
  * (`hullMunk`), computed here when not given.
  */
-export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayLike<number>, rho: number, munk?: Munk): Float64Array {
+export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayLike<number>, rho: number, munk?: Munk, sailWet = 1): Float64Array {
   const h = cfg.hydro;
   const L = cfg.hull.length;
   const [u, v, w, p, q, r] = [nu[0]!, nu[1]!, nu[2]!, nu[3]!, nu[4]!, nu[5]!];
@@ -133,17 +150,19 @@ export function hullDamping(cfg: SubmarineConfig, hull: HullGeometry, nu: ArrayL
   const Zw = ls.Zw + wayFade * h.way.Zw;
   const tau = new Float64Array(6);
 
+  // …and ahead the yaw damping of a boat lying still goes: N′r has it (180° at 4 knots took 330 s). Astern it stays:
+  // without it a surfaced boat, its sail dry, stands only 0.1–0.2°/s before it swings round.
   tau[0] = k * L2 * h.Xuu * u * Math.abs(u) + ls.Xu * u;
   tau[1] = k * L2 * h.Yv * U * v + k * L3 * h.Yr * U * r + Yv * v;
   tau[2] = k * L2 * h.Zw * U * w + k * L3 * h.Zq * U * q + Zw * w;
-  tau[3] = k * L4 * h.Kp * U * p + ls.Kp * p + h.Kpp * p * Math.abs(p);
+  tau[3] = k * L4 * h.Kp * U * p + (ls.KpSurfaced + (ls.Kp - ls.KpSurfaced) * sailWet) * p + h.Kpp * p * Math.abs(p);
   // The moments from the angle of attack: the Munk part with u, the fin part with |u| (angleOfAttackMoments).
   // Earlier the whole M′w went with u·w and the whole N′v with U·v, so that the fins' part changed sign astern
   // in pitch and the Munk part did not in yaw. Both vanish without way, for a boat rising straight up: with
   // U·w a boat blowing its ballast with little way pitched bow down however it moved.
   const aoa = angleOfAttackMoments(cfg, nu, rho, munk ?? hullMunk(cfg, hull, rho));
   tau[4] = aoa.pitch + k * L4 * h.Mq * U * q + ls.Mq * q;
-  tau[5] = aoa.yaw + k * L4 * h.Nr * U * r + ls.Nr * r;
+  tau[5] = aoa.yaw + k * L4 * h.Nr * U * r + ls.Nr * (1 - (u > 0 ? wayFade : 0)) * r;
 
   // Cross-flow drag integrated along the hull [F21 §6.4].
   for (const sl of hull.slices) {

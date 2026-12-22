@@ -18,8 +18,8 @@ export const FORECAST = {
   /** The marks on the chart [s]. */
   marks: [60, 120, 180],
   /** The turning rate the crew's helmsman manages [°/s]: per knot, and at most (the manoeuvring trials). */
-  turnPerKnot: 0.155,
-  maxTurn: 1.35,
+  turnPerKnot: 0.21,
+  maxTurn: 1.55,
   /** How fast the speed goes towards the ordered one: time constant [s]. */
   speedTime: 45,
 } as const;

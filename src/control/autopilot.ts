@@ -96,6 +96,13 @@ export const AUTOPILOT_TUNING = {
    * The same factor as the Swift port (milestone 9).
    */
   headingAsternGain: 2,
+  /**
+   * Stern first on the surface (`asternRudder`), from a linear model of the boat (docs/fysikmodell.md, "Back"): the
+   * way the hull slides `arm` m forward of midships [m/s], smoothed over `filter` s, and `slide` [rad per m/s] of
+   * rudder against it at 1.5 m/s, less with the speed; `heading` [rad/rad] for the course, within `near` of it.
+   * A larger turn is the heading loop's, under `turnSpeed` [m/s].
+   */
+  asternSurface: { below: 6, arm: 10.7, filter: 4, slide: 16, heading: 2, near: 4 * DEG, turnSpeed: 1.8 },
   /** Speed through the water [m/s] beyond which the loops switch to astern (−) or ahead (+). */
   directionHysteresis: 0.2,
   /** Reference speed for gain scheduling [m/s] and maximum gain multiplier. */
@@ -120,6 +127,8 @@ export interface AutopilotInput {
   heading: number;
   yawRate: number;
   speed: number;
+  /** Speed sideways through the water [m/s], positive to starboard. */
+  sway?: number;
 }
 
 export class Autopilot {
@@ -191,6 +200,21 @@ export class Autopilot {
     return planes;
   }
 
+  /** How the hull slides sideways forward of midships, smoothed [m/s] (`asternRudder`). */
+  private slide = 0;
+
+  /**
+   * The rudder stern first on the surface. With the sail dry nothing holds the boat on its course: the rudder that
+   * turns the bow back pushes the stern the way it already slides, so with the heading alone held the slide grew
+   * until the rudder lay hard over and the boat went round in a circle. The helmsman steers by the bow's slide first.
+   */
+  private asternRudder(err: number, s: AutopilotInput, dt: number, most: number): number {
+    const t = this.tuning.asternSurface;
+    this.slide += ((s.sway ?? 0) + t.arm * s.yawRate - this.slide) * Math.min(1, dt / t.filter);
+    const gain = t.slide * Math.pow(1.5 / Math.max(Math.abs(s.speed), 1), 0.75);
+    return clamp(gain * this.slide + t.heading * err, -most, most);
+  }
+
   /** Rudder command [rad], positive = starboard. */
   rudder(targetHeading: number, s: AutopilotInput, dt: number, maxRudder?: number): number {
     const dir = this.direction(s.speed);
@@ -203,6 +227,14 @@ export class Autopilot {
     // and the boat stood still on its old course: keep turning the way it started.
     if (Math.abs(err) > REVERSAL && this.turnSign !== 0) err = this.turnSign * Math.abs(err);
     else if (Math.abs(err) > DEG) this.turnSign = Math.sign(err);
+    // Near the course stern first on the surface: held by the bow's slide. A turn there is the PID's.
+    if (dir === -1 && s.depth < this.tuning.asternSurface.below) {
+      const t = this.tuning.asternSurface;
+      const near = Math.abs(err) < t.near;
+      const held = this.asternRudder(near ? err : 0, s, dt, most);
+      // Too fast for a turn: straight on until the crew has slowed down (conn.ts, `asternTurn`).
+      if (near || Math.abs(s.speed) > t.turnSpeed) return held;
+    }
     return dir * this.headingPid.update(err, s.yawRate, dt, 0, this.gainScale(s.speed) * (dir === 1 ? 1 : this.tuning.headingAsternGain));
   }
 

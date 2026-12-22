@@ -111,6 +111,16 @@ export const CONN = {
   /** Fraction of full stern planes that counts as hard over for the stall watch. */
   stallPlanes: 0.85,
   stallHintEvery: 120,
+  /** Backing on the surface with the rudder hard over this long [s], this far off the course [°]: the crew says that the sea turns the boat. */
+  asternYawTime: 15,
+  asternYawOff: 15,
+  /**
+   * A turn astern on the surface starts this far off the course [°] and is done this near it, turning slower than
+   * `asternTurnRate` [°/s] (until then the crew keeps `asternSubmerged`).
+   */
+  asternTurnFrom: 5,
+  asternTurnDone: 3,
+  asternTurnRate: 0.05,
   /** Off the depth target by more than this [m], hard-over planes count as stalled (1 m matters at periscope depth). */
   stallMinError: 1,
   /** The boost ends when the depth has been within this of the target [m] for `depthSettle` seconds. */
@@ -240,6 +250,10 @@ export class Conn {
   /** The ordered speed a boost started at: a new speed order ends it (full ahead, then Stopp, is a full stop). */
   private boostSpeed = 0;
   /** Depth target and speed a boost last ended at; a second stall there keeps the boost (`boostHeld`). */
+  /** The boat turns stern first on the surface: at `CONN.asternSubmerged` knots. */
+  private asternTurn = false;
+  private asternYaw = 0;
+  private asternYawSaidAt = -Infinity;
   private boostEndedAt: { depth: number; speed: number } | null = null;
   /** The boost stays until the depth target or the speed is changed (the planes stalled twice at them). */
   private boostHeld = false;
@@ -301,10 +315,10 @@ export class Conn {
     return sim.seaSuction(goal) > (v > HOVER.maxOrderedSpeed ? CONN.creepSuction : HOVER.maxSuction);
   }
 
-  /** True while the crew holds the speed astern down submerged (`CONN.asternSubmerged`). */
+  /** True while the crew holds the speed astern down (`CONN.asternSubmerged`): submerged, and in a turn on the surface. */
   private asternCapped(v: number): boolean {
     const c = this.ctrl;
-    return c.ap.speed && v < -CONN.asternSubmerged && c.sim.y[2]! >= CONN.diveTargetDepth;
+    return c.ap.speed && v < -CONN.asternSubmerged && (this.asternTurn || c.sim.y[2]! >= CONN.diveTargetDepth);
   }
 
   /** The speed before the crew's limits [knots]: the ordered one, the ascent's, or a boost's. */
@@ -356,7 +370,7 @@ export class Conn {
     if (v === c.setpoints.speed) return null;
     const phase = c.ascent.phase;
     const reason =
-      phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? T`back neddykt` : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
+      phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? (this.asternTurn ? T`gir akterut` : T`back neddykt`) : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
     return { knots: v, reason };
   }
 
@@ -428,6 +442,21 @@ export class Conn {
     sim.commands.rudder = c.ap.heading
       ? c.autopilot.rudder((c.ascent.headingGoal() ?? c.setpoints.heading) * DEG, input, DT, Math.min(gentle ? CONN.gentleRudder : Infinity, this.rudderLimit(tel)))
       : c.manual.rudder * DEG;
+    this.watchAsternCourse(tel);
+  }
+
+  /** On the surface stern first a beam sea turns the boat whatever the rudder does (`CONN.asternYaw…`): said, once in a while. */
+  private watchAsternCourse(tel: Kinematics): void {
+    const c = this.ctrl;
+    const off = Math.abs(((c.setpoints.heading - tel.heading / DEG + 540) % 360) - 180);
+    // A turn stern first on the surface: slowly, or the boat swings round past the course (`asternTurn`).
+    const turning = off > CONN.asternTurnFrom || (this.asternTurn && (off > CONN.asternTurnDone || Math.abs(tel.r) > CONN.asternTurnRate * DEG));
+    this.asternTurn = c.ap.heading && tel.u < -0.2 && tel.depth < CONN.diveTargetDepth && turning;
+    const lost = c.ap.heading && tel.u < -0.5 && this.surfaceHold && off > CONN.asternYawOff && Math.abs(c.sim.commands.rudder) > 0.95 * c.autopilot.tuning.heading.maxRudder;
+    this.asternYaw = lost ? this.asternYaw + DT : 0;
+    if (this.asternYaw < CONN.asternYawTime || c.sim.t - this.asternYawSaidAt < CONN.stallHintEvery) return;
+    this.asternYawSaidAt = c.sim.t;
+    c.addLog(T`Rodret räcker inte när ubåten backar i sjön: fören viker av. Gå framåt, eller vänd aktern mot sjön.`, 'info');
   }
 
   /** The largest rudder for the heading autopilot at this speed [rad] (see `CONN.fullRudderSpeed`); surfaced no limit. */
@@ -457,7 +486,9 @@ export class Conn {
     const astern = tel.u > brakeSpeed ? maxRpsBrake : maxRpsAstern;
     // Stopp, as a crew does it: full astern until the way is almost off, then the shaft to zero.
     // Not while the engine gives the planes speed (`depthBoost`) or the boat rises: the two fought.
-    const crashStop = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld && tel.u > CONN.crashStopUntil;
+    // From sternway the same the other way: the speed autopilot alone let the boat run 60–100 m on astern.
+    const stopping = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld;
+    const crashStop = stopping && Math.abs(tel.u) > CONN.crashStopUntil;
     this.sayWhenSeawayHeld();
     // Ground ahead and much faster than the shoal speed: full astern down to it, then the speed autopilot.
     // The autopilot backed less the nearer it came to 4 knots: from 12 knots on the surface in a sound the
@@ -473,7 +504,7 @@ export class Conn {
     else if (input.depthRate < -CONN.blowRiseRate) this.blowStopped = true;
     if (this.blowStopped) return 0;
     if (crashStop || shoalBrake) {
-      target = -astern;
+      target = tel.u > 0 ? -astern : maxRpsAstern;
     } else if (c.ap.speed) {
       const v = this.runSpeed() * KNOT;
       // A lower bell ahead: the way runs off by itself, quietly, unless the ground rises ahead.
@@ -790,6 +821,7 @@ export class Conn {
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
     if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
+    if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);
     if (cs?.reason === 'back neddykt') details.push(T`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
     if (cs?.reason === 'sjögången' && !this.seaBoost) details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
     if (cs?.reason === 'periskopdjup') details.push(T`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);
