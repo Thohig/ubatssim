@@ -198,7 +198,11 @@ export class World {
     this.t += dt;
     const touched = slots.map((s) => this.applyContact(s));
     for (const s of slots) this.applySubContact(s);
-    for (const v of this.vessels) v.step(dt);
+    for (const v of this.vessels) {
+      // A ship waiting after a collision does not go on into a boat that still lies in its way.
+      if (v.stop !== null || v.blocked) v.blocked = v.stop?.kind === 'waiting' && slots.some((s) => this.inTheWay(v, s.sim));
+      v.step(dt);
+    }
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
     for (const s of slots) this.checkTrawls(s);
     for (const v of this.vessels) {
@@ -344,8 +348,27 @@ export class World {
       const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
       s.lastTouch.set(v.def.id, s.sim.t);
       if (fresh) this.impact(s, v, r);
+      // Under way again while still touching the boat (the wait ran out during the contact): the crew stops again.
+      else if (v.stop === null && v.state.speed > COLLISION.underWay) v.collided();
     });
     return touched;
+  }
+
+  /**
+   * True if a boat lies where a ship would strike it going on ahead: shallow enough for the ship's hull, and inside
+   * the lane from the ship's stern to `clearAhead` beyond its bow, `clearAbeam` wider than the ship on each side.
+   */
+  private inTheWay(v: Vessel, sub: Simulation): boolean {
+    const sail = sub.cfg.hull.sail;
+    if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearAbeam) return false;
+    const half = sub.cfg.hull.length / 2;
+    const dn = sub.y[0]! - v.state.north;
+    const de = sub.y[1]! - v.state.east;
+    const ch = Math.cos(v.state.heading);
+    const sh = Math.sin(v.state.heading);
+    const along = dn * ch + de * sh;
+    const across = -dn * sh + de * ch;
+    return along > -v.def.length / 2 - half && along < v.def.length / 2 + half + COLLISION.clearAhead && Math.abs(across) < v.def.beam / 2 + half + COLLISION.clearAbeam;
   }
 
   /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */

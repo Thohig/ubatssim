@@ -64,4 +64,12 @@ export const COLLISION = {
   crashStop: 0.3,
   /** Still for this long [s] before it goes on along its route. APPROX. */
   standStill: 120,
+  /**
+   * It does not go on while a submarine it could strike lies ahead within this distance of the bow [m], or within
+   * `clearAbeam` of its sides. APPROX.
+   */
+  clearAhead: 300,
+  clearAbeam: 15,
+  /** A ship making more than this [m/s] ahead is under way. APPROX. */
+  underWay: 0.3,
 } as const;

@@ -5,7 +5,7 @@
  *
  * A blow from the submarine (`push`) gives the ship speed, sway and a rate of turn on top of the route
  * following, in three degrees of freedom with the mass and damping in vesselHull.ts. After a collision it backs
- * until it lies still, lies still for a while and then goes on (`collided`). From the Swift port (milestone 10).
+ * until it lies still, lies still for a while and then goes on when no boat lies in its way (`collided`, `blocked`). From the Swift port (milestone 10).
  */
 import { COLLISION } from './config/collision';
 import { ENVIRONMENT } from './config/environment';
@@ -97,6 +97,11 @@ export class Vessel {
   readonly hull: VesselHull;
   /** After a collision: backing or lying still, or null. */
   stop: CollisionStop | null = null;
+  /**
+   * A submarine lies in the way ahead (set by the world while the ship waits after a collision): the ship stays
+   * where it is when the wait is over, instead of running the boat down again.
+   */
+  blocked = false;
 
   constructor(
     readonly def: VesselDef,
@@ -167,7 +172,8 @@ export class Vessel {
       if (st.kind === 'stopping') {
         if (Math.abs(s.speed) < 0.05) this.stop = { kind: 'waiting', left: COLLISION.standStill };
       } else {
-        this.stop = st.left - dt <= 0 ? null : { kind: 'waiting', left: st.left - dt };
+        if (st.left - dt > 0) this.stop = { kind: 'waiting', left: st.left - dt };
+        else this.stop = this.blocked ? { kind: 'waiting', left: 0 } : null;
       }
       s.north += s.speed * Math.cos(s.heading) * dt;
       s.east += s.speed * Math.sin(s.heading) * dt;

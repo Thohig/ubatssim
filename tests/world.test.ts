@@ -5,6 +5,7 @@ import { AREAS } from '../src/sim/config/areas';
 import { Simulation } from '../src/sim/simulation';
 import { heightFunction } from '../src/sim/terrain';
 import { Vessel, type VesselDef } from '../src/sim/vessel';
+import { World } from '../src/sim/world';
 
 const ship = (over: Partial<VesselDef> = {}): VesselDef => ({
   id: 'x', name: 'testfartyget', kind: 'freighter', length: 120, beam: 18, draft: 7, speed: 5, turnRate: 0.02,
@@ -87,5 +88,27 @@ describe('world', () => {
     c.world.add([ship({ route: [[250, 0]], speed: 0, propellerRps: 0 })]);
     for (let i = 0; i < 30 * 100; i++) c.step();
     expect(c.log.some((e) => /^Varning: vi går nära testfartyget, som ligger still, \d+ m i \d{3}°\./.test(e.text))).toBe(true);
+  });
+
+  it('a ship that has struck a boat does not go on into it when the wait is over', () => {
+    // The boat lies stopped on the surface across the ship's route.
+    const sim = new Simulation({ area: 'atlantic', current: { speed: 0, toward: 0, decay: 50 } });
+    const world = new World(sim);
+    world.add([ship({ route: [[0, -150], [0, 6000]], repeat: 'loop' })]);
+    const v = world.vessels[0]!;
+    let blows = 0;
+    // The blow (after ~20 s), the 120 s of waiting and a minute more: before, the ship then went on and struck again.
+    for (let i = 0; i < 220 * 100; i++) {
+      world.step();
+      for (const e of world.drainEvents()) if (e.kind === 'collision') blows++;
+    }
+    expect(blows).toBe(1);
+    expect(v.stop).toEqual({ kind: 'waiting', left: 0 });
+    expect(Math.abs(v.state.speed)).toBeLessThan(0.05);
+    // With the boat out of the way (here: gone from the world) it goes on along the route.
+    world.removeSub(sim);
+    for (let i = 0; i < 30 * 100; i++) world.step();
+    expect(v.stop).toBeNull();
+    expect(v.state.speed).toBeGreaterThan(2);
   });
 });
