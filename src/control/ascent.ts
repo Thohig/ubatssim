@@ -72,6 +72,8 @@ export const CANCELLED = T`Stigningen avbruten.`;
 
 /** Logged when the motor loses its power during the ascent. */
 export const NO_POWER = T`Ingen ström till motorn: stigningen avbruten. Besättningen svävar upp med kompenseringen.`;
+/** The same when the player has the trim: the crew does not pump, so nothing brings the boat up by itself. */
+export const NO_POWER_HAND = T`Ingen ström till motorn: stigningen avbruten. Du sköter trimmet: pumpa ut i panelen Trim, eller blås huvudballasten, så stiger ubåten.`;
 
 export type AscentPhase ='rise' | 'listen' | 'hold' | 'final';
 
@@ -197,7 +199,7 @@ export class Ascent {
     // the crew from hovering up (hover.ts), so the boat hung where the way went off.
     if (this.noDrive()) {
       this.end(false, true);
-      c.addLog(NO_POWER, 'error');
+      c.addLog(c.options.crew.trim ? NO_POWER : NO_POWER_HAND, 'error');
       return;
     }
     // Every depth order keeps the target (Ytläge, the player's Blås, the arrow keys): with a stale one the

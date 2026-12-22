@@ -112,7 +112,10 @@ describe('land comes inside the stopping distance while a boost runs', () => {
     expect(boosted).toBe(true);
     expect(c.depthBoost).toBe(false);
     expect(said(c, 'Grundstötning!')).toBe(false);
-    expect(Math.abs(c.sim.kinematics().u)).toBeLessThan(1 * KN);
+    // Not going ahead: stopped, or backing 2 knots off the shore it drifts towards (`watchDrift`, which now also
+    // looks from the bow and sees the shore a minute earlier).
+    expect(c.sim.kinematics().u).toBeLessThan(1 * KN);
+    expect(c.setpoints.speed).toBeLessThanOrEqual(0);
   });
 });
 

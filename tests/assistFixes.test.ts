@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { NO_POWER } from '../src/control/ascent';
+import { NO_POWER, NO_POWER_HAND } from '../src/control/ascent';
 import { Controller } from '../src/control/controller';
 import type { Order } from '../src/control/orders';
 import { Simulation, type InitialConditions } from '../src/sim/simulation';
@@ -52,6 +52,22 @@ describe('the stepped ascent: when it does not start', () => {
     run(2);
     expect(c.ascent.active).toBe(false);
     expect(c.log.some((e) => e.text === NO_POWER)).toBe(true);
+  });
+
+  // The line promised that the crew hovers up, also when the player has the trim and nobody pumps.
+  it('the battery runs flat with the player on the trim: the line does not promise the hovering', () => {
+    const { c, send, run } = start({ depth: 150, speed: 0, neutral: true });
+    send({ kind: 'setSpeed', knots: 6 });
+    send({ kind: 'setDepth', depth: 14 });
+    send({ kind: 'crew', system: 'trim', crew: false });
+    run(2);
+    expect(c.ascent.phase).toBe('rise');
+    c.sim.systems.electrics.soc = 0;
+    run(2);
+    expect(c.ascent.active).toBe(false);
+    expect(c.log.some((e) => e.text === NO_POWER_HAND)).toBe(true);
+    expect(c.log.some((e) => e.text === NO_POWER)).toBe(false);
+    expect(c.hovering).toBe(false);
   });
 });
 

@@ -50,6 +50,15 @@ export const CONN = {
    */
   blowRiseRate: 1,
   /**
+   * The same before the rise is fast: the bow more than `blowBowDown` [rad] down during a committed blow with the
+   * boat already more than `blowLight` [kg] light. With the player's rudder hard over at 19 knots the turn took
+   * the bow to 32° down, and the shaft ran 200 rpm into the depth for a minute while the air lifted the boat
+   * (holding 180 m for 50 s). Never from a boat that is still heavy: there the way on the planes is what holds it
+   * off the crush depth until the air has come in.
+   */
+  blowBowDown: 15 * DEG,
+  blowLight: 5000,
+  /**
    * Submerged the crew goes at most this fast astern [knots]. Stern first the boat is unstable in pitch (the
    * Munk moment changes sign, the fins' part does not: `angleOfAttackMoments`), above ~3 knots also without
    * pitch rate (the Munk moment grows with u², the righting arm does not), and the planes cannot hold the depth
@@ -88,7 +97,8 @@ export const CONN = {
    */
   diveSpeed: 6,
   /**
-   * A boat without way sinking more than `sinkPast` m below its depth target, faster than `sinkRate`
+   * A boat ordered slower than `diveSpeed` (or, the player on the speed, with less way than `planesSpeed`)
+   * sinking more than `sinkPast` m below its depth target, faster than `sinkRate`
    * [m/s] for `sinkTime` s (a leak, or heavier than the hovering can pump out): the crew runs the engine
    * at `diveSpeed` so that the planes carry it, until the depth or the speed is changed. Stopped after a
    * grounding with a leak the boat sank from 13 m to the bottom at 165 m and nobody did anything.
@@ -98,6 +108,13 @@ export const CONN = {
   sinkTime: 10,
   /** The boost for a boat that sank ends once it is within this of neutral [kg] (and dry, at the target). */
   sinkNeutral: 200,
+  /**
+   * With land ahead the 6 knots are not there, and the crew blows the main ballast instead, but only for a boat
+   * more than this heavy [kg] with less way than `planesSpeed`: a sound boat still on its way down when the
+   * safety net lifts the depth target for the land sinks past it for a while too, and the planes bring it
+   * back. Blown there, the shaft stopped for the fast rise and the boat ran on into the land at 4 knots.
+   */
+  sinkHeavy: 1500,
   /**
    * A depth change of more than `bigChange` m ordered submerged with the crew's speed between hovering and
    * `changeSpeed` knots: the crew runs `changeSpeed` until the depth is reached. At 4 knots the boat went down only 0,18 m/s at 11° bow down: 13 → 250 m took over 20 minutes.
@@ -298,6 +315,30 @@ export class Conn {
 
   /** The speed the speed autopilot runs at [knots]: the ordered one, or the crew's own for a while. */
   runSpeed(): number {
+    const v = this.freeSpeed();
+    // Land dead ahead (or astern) within the stopping distance: the crew does not go that way (trimAssist.ts).
+    if (this.landHeld(v)) return 0;
+    // …and a little farther off it creeps.
+    return this.landSlowed(v) ? Math.sign(v) * ASSIST.aheadSlow : v;
+  }
+
+  /** True while land ahead of the way `v` [knots] goes, outside the stopping distance from rest, keeps the crew creeping (`TrimAssist.landSlows`). */
+  private landSlowed(v: number): boolean {
+    return this.ctrl.ap.speed && Math.abs(v) > ASSIST.aheadSlow && this.ctrl.assist.landSlows(v);
+  }
+
+  /** True while land close ahead of the way `v` [knots] goes keeps the crew from going there (`TrimAssist.landHolds`). */
+  private landHeld(v: number): boolean {
+    return this.ctrl.ap.speed && this.ctrl.assist.landHolds(v);
+  }
+
+  /** True for `CONN.groundedQuiet` s after the boat touched the ground: none of the crew's own speeds start. */
+  private groundedLately(): boolean {
+    return this.ctrl.sim.t - this.ctrl.lastGroundedAt < CONN.groundedQuiet;
+  }
+
+  /** The speed the crew would run but for land close ahead [knots]. */
+  private freeSpeed(): number {
     const v = this.uncapped();
     const cap = this.speedCap(v);
     if (cap !== null && v > cap) return cap;
@@ -314,6 +355,8 @@ export class Conn {
   get seawayHeld(): boolean {
     const c = this.ctrl;
     if (!c.ap.speed || !c.ap.depth || !c.options.crew.trim || c.surfaceHold || c.ascent.active) return false;
+    // Aground a moment ago: the engine stays stopped (the 4 knots drove the boat on over the ground, hole after hole).
+    if (this.groundedLately()) return false;
     const v = c.setpoints.speed;
     if (v < 0 || v >= CONN.seawaySpeed) return false;
     const sim = c.sim;
@@ -376,6 +419,8 @@ export class Conn {
     if (!c.ap.speed) return null;
     const v = this.runSpeed();
     if (v === c.setpoints.speed) return null;
+    const free = this.freeSpeed();
+    if (this.landHeld(free) || this.landSlowed(free)) return { knots: v, reason: free > 0 ? T`land förut` : T`land akterut` };
     const phase = c.ascent.phase;
     const reason =
       phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? (this.asternTurn ? T`gir akterut` : T`back neddykt`) : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
@@ -505,7 +550,8 @@ export class Conn {
     // Stopp, as a crew does it: full astern until the way is almost off, then the shaft to zero.
     // Not while the engine gives the planes speed (`depthBoost`) or the boat rises: the two fought.
     // From sternway the same the other way: the speed autopilot alone let the boat run 60–100 m on astern.
-    const stopping = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld;
+    // Land close ahead of where the crew would go: stopped the same way, whatever runs the engine.
+    const stopping = c.ap.speed && (this.landHeld(this.freeSpeed()) || (c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld));
     const crashStop = stopping && Math.abs(tel.u) > CONN.crashStopUntil;
     this.sayWhenSeawayHeld();
     // Ground ahead and much faster than the shoal speed: full astern down to it, then the speed autopilot.
@@ -520,7 +566,11 @@ export class Conn {
     this.coasting = false;
     if (!c.blowCommitted || !c.ap.speed) this.blowStopped = false;
     else if (input.depthRate < -CONN.blowRiseRate) this.blowStopped = true;
-    if (this.blowStopped) return 0;
+    // Bow far down under the blow with the air already carrying the boat: the propeller drives it down.
+    else if (tel.pitch < -CONN.blowBowDown && sim.telemetry().netBuoyancy > CONN.blowLight * 9.81) this.blowStopped = true;
+    // …but not the way towards land close ahead: the rise itself drives the boat on, bow up, and with the shaft
+    // stopped a blown boat came up making 7 knots at a shore 150 m off.
+    if (this.blowStopped && !(crashStop && tel.u > 0 && c.options.crew.safetyNet && c.assist.wallAhead)) return 0;
     if (crashStop || shoalBrake) {
       target = tel.u > 0 ? -astern : maxRpsAstern;
     } else if (c.ap.speed) {
@@ -692,17 +742,25 @@ export class Conn {
     // On or near the bottom the engine would drive it into the ground (as in `watchDepthStall`).
     const nearBottom = sim.t - lastGroundedAt < CONN.groundedQuiet || sim.ground(sim.y[0]!, sim.y[1]!) - (k.depth + sim.cfg.hull.radius) < CONN.nearBottom;
     const sp = c.setpoints;
-    const slow = c.ap.speed ? sp.speed >= 0 && sp.speed < CONN.planesSpeed : Math.abs(k.u) < CONN.planesSpeed * KNOT;
+    // Slower ordered than the speed the crew would run for it: Sakta fram is exactly `planesSpeed`, and with a
+    // leak there the boat got no help (3 and 5 knots came through, 4 knots sank 60 m to the bottom).
+    const slow = c.ap.speed ? sp.speed >= 0 && sp.speed < CONN.diveSpeed : Math.abs(k.u) < CONN.planesSpeed * KNOT;
     // A protection like the emergency blow: part of the safety net ("Nödblåsning" locks it off).
     const sinking =
-      c.options.crew.safetyNet && !nearBottom && c.ap.depth && slow && !this.depthBoost && !c.ascent.active && !c.blowCommitted && !c.assist.wallAhead &&
+      c.options.crew.safetyNet && !nearBottom && c.ap.depth && slow && !this.depthBoost && !c.ascent.active && !c.blowCommitted &&
       k.depth > this.depthGoal + CONN.sinkPast && k.depthRate > CONN.sinkRate && !sim.tanks.some((t) => t.blowOpen);
     this.sinking = sinking ? this.sinking + DT : 0;
     if (this.sinking < CONN.sinkTime) return;
     this.sinking = 0;
     if (c.ap.speed) {
-      // Land ahead: the engine would drive it there (the flooding watch blows for much water anyway).
-      if (c.assist.landAheadAt(CONN.diveSpeed)) return;
+      // Land ahead: the engine would drive it there, so the air must carry it. Left to sink (the flooding watch
+      // blows only for much water), a leaking boat stopped for land went from 160 m to the bottom at 240 m.
+      if (c.assist.wallAhead || c.assist.landAheadAt(CONN.diveSpeed)) {
+        if (Math.abs(k.u) >= CONN.planesSpeed * KNOT || sim.telemetry().netBuoyancy > -CONN.sinkHeavy * 9.81) return;
+        c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m, och med land förut kan maskinen inte bära den: besättningen blåser huvudballasten.`, 'error', 'assist');
+        c.submit({ kind: 'surface' }, 'assist');
+        return;
+      }
       this.depthBoost = true;
       this.boostKnots = CONN.diveSpeed;
       this.boostSpeed = sp.speed;
@@ -712,7 +770,13 @@ export class Conn {
       this.boostSettled = 0;
       this.sinkBoost = true;
       c.resetDepthLoops();
-      c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`, 'error');
+      const past = Math.round(this.depthGoal);
+      c.addLog(
+        sp.speed < CONN.planesSpeed
+          ? T`Ubåten sjunker förbi ${past} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`
+          : T`Ubåten sjunker förbi ${past} m: ${kn(sp.speed)} knop bär den inte. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`,
+        'error',
+      );
     } else if (sim.t - this.lastSinkHint > CONN.stallHintEvery) {
       this.lastSinkHint = sim.t;
       c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Ge fart framåt, minst ${CONN.planesSpeed} knop, eller blås huvudballasten.`, 'error');
@@ -728,6 +792,7 @@ export class Conn {
     if (c.ap.speed) {
       const v = c.setpoints.speed;
       if (this.depthBoost || v < 0 || v >= CONN.seaLiftSpeed || sim.t - this.seaBoostEnded < CONN.seaQuiet) return;
+      if (this.groundedLately()) return;
       if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.seaLiftSpeed)) return;
       this.depthBoost = true;
       this.seaBoost = true;
@@ -881,6 +946,13 @@ export class Conn {
       text = T`${text.replace(/\.$/, '')}, girar till ${deg3(c.ascent.headingGoal() ?? sp.heading)}°.`;
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
+    if (cs?.reason === 'land förut' || cs?.reason === 'land akterut') {
+      details.push(
+        cs.knots === 0
+          ? T`Land rätt i ubåtens väg inom stoppsträckan: besättningen går inte dit. Gå åt andra hållet, och gir sedan undan.`
+          : T`Land rätt i ubåtens väg: besättningen går högst ${ASSIST.aheadSlow} knop dit, och stoppar inom stoppsträckan.`,
+      );
+    }
     if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
     if (!cs && c.ap.speed && k.depth < CONN.diveTargetDepth && sp.speed > CONN.surfacedTop) details.push(T`I ytläge når ubåten bara ~${CONN.surfacedTop} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.`);
     if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);

@@ -68,6 +68,12 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   djupbyte: 'depth change',
   'för djuprodren': 'for the stern planes',
   'grunt förut': 'shoal ahead',
+  'land förut': 'land ahead',
+  'land akterut': 'land astern',
+  'Land rätt i ubåtens väg inom stoppsträckan: besättningen går inte dit. Gå åt andra hållet, och gir sedan undan.':
+    "Land right in the boat's way within the stopping distance: the crew does not go there. Go the other way, and then turn clear.",
+  'Land rätt i ubåtens väg: besättningen går högst {} knop dit, och stoppar inom stoppsträckan.':
+    "Land right in the boat's way: the crew goes at most {} knots there, and stops within the stopping distance.",
   'back neddykt': 'astern submerged',
   'I ytläge når ubåten bara ~{} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.': 'On the surface the submarine makes only ~{} knots: the waves it raises take the rest of the power, and the battery drains. Submerged it goes faster.',
   'I ytläge girar besättningen i högst {} knop back: fortare svänger ubåten runt.': 'On the surface the crew turns at {} knots astern at most: faster than that the submarine swings round.',
@@ -89,6 +95,11 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
     'The stern planes cannot hold it despite the speed: the boat is out of trim. Compensate with In or Out in the Trim panel.',
   'Ubåten sjunker förbi {} m utan fart. Maskinen går {} knop så att djuprodren bär den.':
     'The boat is sinking past {} m without way on. The engine runs {} knots so that the stern planes carry it.',
+  'Ubåten sjunker förbi {} m: {} knop bär den inte. Maskinen går {} knop så att djuprodren bär den.':
+    'The boat is sinking past {} m: {} knots do not carry it. The engine runs {} knots so that the stern planes carry it.',
+  'Ubåten sjunker förbi {} m, och med land förut kan maskinen inte bära den: besättningen blåser huvudballasten.':
+    'The boat is sinking past {} m, and with land ahead the engine cannot carry it: the crew blows the main ballast.',
+  'Ingen fart att stiga på: huvudballasten blåses för ytläge.': 'No way on to rise with: the main ballast is blown for the surface.',
   'Ubåten sjunker förbi {} m utan fart. Ge fart framåt, minst {} knop, eller blås huvudballasten.':
     'The boat is sinking past {} m without way on. Go ahead, at least {} knots, or blow the main ballast.',
   'Maskinen går {} knop under dykningen, så att djuprodren biter.': 'The engine runs {} knots during the dive, so that the stern planes bite.',
@@ -372,6 +383,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Stigningen avbruten.': 'Ascent cancelled.',
   'Ingen ström till motorn: stigningen avbruten. Besättningen svävar upp med kompenseringen.':
     'No power to the motor: ascent cancelled. The crew hovers up on the compensating tank.',
+  'Ingen ström till motorn: stigningen avbruten. Du sköter trimmet: pumpa ut i panelen Trim, eller blås huvudballasten, så stiger ubåten.':
+    'No power to the motor: ascent cancelled. You have the trim: pump out in the Trim panel, or blow the main ballast, and the boat rises.',
   'Stigning i {} knop. Besättningen planar ut på {} m och lyssnar innan den går upp.':
     'Ascent at {} knots. The crew levels off at {} m and listens before going up.',
   uppe: 'once up',
