@@ -34,6 +34,7 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'fram': 'ahead',
   'Varning: ubåten driver mot grundet i {}°. Besättningen går {} {} knop.': 'Warning: the boat is drifting towards the shoal on {}°. The crew goes {} at {} knots.',
   'Varning: ubåten driver mot grundet i {}°. Ge fart bort från det.': 'Warning: the boat is drifting towards the shoal on {}°. Get way on away from it.',
+  'Varning: besättningen får inte ubåten fri från grundet i {}°. Ge själv fart och kurs bort från det.': 'Warning: the crew cannot get the boat clear of the shoal on {}°. Order a speed and a course away from it yourself.',
   'Assistent: nödblåsning! Ubåten närmar sig krossdjupet.': 'Safety net: emergency blow! The boat is nearing crush depth.',
   'Assistent: grunt vatten, djupet begränsas till {} m.': 'Safety net: shallow water, depth limited to {} m.',
   'ytan': 'the surface',

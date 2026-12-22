@@ -184,6 +184,17 @@ export const ASSIST = {
   driftRetry: 10,
   /** …and stops when less than this is clear ahead of it [m] (it glides on). */
   driftStop: 30,
+  /**
+   * After a grounding on its way off the crew tries again, this many attempts in a row at most, and not after an
+   * attempt that had the time to make its way back against the set and still left the boat nearer the ground it
+   * drifts onto (`driftProgress`). The distance to that ground is measured every `driftFine` m along the drift.
+   * From rest at `driftStem` knots the boat is first set nearer and is back where it started after about
+   * `driftBack` s per m/s of set (measured astern on the surface: 28, 52 and 85 s against 0,2, 0,4 and 0,6 m/s;
+   * ahead 23, 41 and 66 s; submerged 31, 58 and 94 s astern).
+   */
+  driftTries: 3,
+  driftFine: 2,
+  driftBack: 140, // APPROX
   /** The crew turns away from it this much [deg], to the side with the deeper water (`turnAway`). */
   wallTurn: 60,
   /** …but not to a side where the stern, swinging the other way, has ground within this beyond the hull [m]. */
@@ -295,9 +306,16 @@ export class TrimAssist {
   private driftRetryAt = 0;
   /** The speed the drift watch ordered and when, to stop again after `ASSIST.driftAway` s. */
   private driftOrder: { knots: number; at: number; lastCheck: number } | null = null;
-  /** The boat touched the ground while the crew worked it off, and the crew has tried once more (`watchDrift`). */
-  private driftTouched = false;
-  private driftRetried = false;
+  /** The attempts in a row to work the boat off that ended in a grounding, and whether the crew has given up (`watchDrift`). */
+  private driftTries = 0;
+  private driftSpent = false;
+  /** When the crew itself last ended an attempt (the time was up, or ground the way it went). */
+  private driftStopAt = -Infinity;
+  /**
+   * The last attempt: the drift over the ground when it started (course [rad] and speed [m/s]), how far off the
+   * ground was along it [m], and, once it has ended in a grounding, for how long it ran [s].
+   */
+  private driftAttempt: { cog: number; set: number; ground: number; at: number; ran: number } | null = null;
   private wallSince = -Infinity;
   /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
   private landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
@@ -999,6 +1017,53 @@ export class TrimAssist {
     return held ? this.driftClears.limit : Infinity;
   }
 
+  /** An attempt to work the boat off, ended at `endedAt` [s], ended in a grounding: the next comes `driftRetry` s on. */
+  private attemptTouched(endedAt: number): void {
+    const sim = this.ctrl.sim;
+    this.driftTries++;
+    if (this.driftAttempt) this.driftAttempt.ran = endedAt - this.driftAttempt.at;
+    this.driftStopAt = -Infinity;
+    this.driftArmed = false;
+    this.driftBlocked = true;
+    this.driftRetryAt = sim.t + ASSIST.driftRetry;
+  }
+
+  private forgetTries(): void {
+    this.driftTries = 0;
+    this.driftSpent = false;
+  }
+
+  /**
+   * How far off [m] the ground the boat drifts onto is along the course `cog` [rad], from the middle, the bow and
+   * the stern as the drift watch looks, every `ASSIST.driftFine` m out to `reach`; `Infinity` with none there.
+   */
+  private groundAlong(cog: number, reach: number, depth: number): number {
+    const sim = this.ctrl.sim;
+    const heading = sim.kinematics().heading;
+    const keel = depth + sim.cfg.hull.radius;
+    const shore = this.shoreDepth();
+    const half = sim.cfg.hull.length / 2;
+    for (let d = ASSIST.driftFine; d <= reach + 1e-9; d += ASSIST.driftFine) {
+      for (const along of [0, half, -half]) {
+        const seabed = sim.ground(sim.y[0]! + along * Math.cos(heading) + d * Math.cos(cog), sim.y[1]! + along * Math.sin(heading) + d * Math.sin(cog));
+        if (depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < shore) return d;
+      }
+    }
+    return Infinity;
+  }
+
+  /**
+   * False when the last attempt to work the boat off (`driftAttempt`), ended by a grounding, left it nearer the
+   * ground it was drifting onto than it was when the attempt started, measured along the drift as it was then.
+   * An attempt cut short before the boat could have made its way back (`ASSIST.driftBack`) tells nothing of
+   * that, and does not end the attempts (their number does, `ASSIST.driftTries`).
+   */
+  private driftProgress(depth: number): boolean {
+    const a = this.driftAttempt;
+    if (!a || a.ground === Infinity || a.ran < ASSIST.driftBack * a.set) return true;
+    return this.groundAlong(a.cog, a.ground, depth) === Infinity;
+  }
+
   private watchDrift(depth: number): void {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
@@ -1008,16 +1073,15 @@ export class TrimAssist {
       this.driftOrder = null; // a new speed order
       // The crew's own stop when the boat touched the ground on the way off: it tries again shortly, the way that
       // is clear then. Left stopped it lay on the ground it drifted onto, with the watch spent.
-      // Once: where it touches again there is no room to work the boat off, and every touch can hole it.
-      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry && !this.driftTouched) {
-        this.driftTouched = true;
-        this.driftBlocked = true;
-        this.driftRetryAt = sim.t + ASSIST.driftRetry;
-      }
-    }
-    else if (o && sim.t - o.at >= ASSIST.driftAway) {
+      // As long as there is a way that is clear and the attempts help, three in a row at most (below).
+      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry) this.attemptTouched(sim.t);
+    } else if (!o && sim.t - this.driftStopAt < ASSIST.driftRetry && ctrl.lastGroundedAt >= this.driftStopAt) {
+      // …and the same when it touches just after the crew's own stop on the way off, gliding on.
+      this.attemptTouched(this.driftStopAt);
+    } else if (o && sim.t - o.at >= ASSIST.driftAway) {
       this.driftOrder = null;
       this.driftArmed = true;
+      this.driftStopAt = sim.t;
       ctrl.addLog(T`Ubåten är fri från grundet. Stopp i maskin.`, 'info', 'assist');
       ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
       return;
@@ -1028,6 +1092,7 @@ export class TrimAssist {
         this.driftOrder = null;
         this.driftArmed = true;
         this.driftSince = sim.t;
+        this.driftStopAt = sim.t;
         ctrl.addLog(T`Grund ${o.knots < 0 ? T`akter` : T`för`} om ubåten. Stopp i maskin.`, 'error', 'assist');
         ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
         return;
@@ -1064,7 +1129,7 @@ export class TrimAssist {
       if (sim.t - this.driftSince > ASSIST.shoalRearm) {
         this.driftArmed = true;
         this.driftBlocked = false;
-        if (!touchedLately) this.driftTouched = false;
+        if (!touchedLately) this.forgetTries();
       }
       return;
     }
@@ -1073,11 +1138,21 @@ export class TrimAssist {
     if (!this.driftArmed && !(this.driftBlocked && !o && sim.t >= this.driftRetryAt)) return;
     // The crew's own way off the ground, which it watches every second (above): not a drift to warn of.
     if (o) return;
-    if (this.driftTouched && touchedLately && sim.t < this.driftRetryAt) return;
-    if (this.driftTouched && touchedLately && this.driftRetried) return;
-    this.driftRetried = this.driftTouched;
-    this.driftArmed = false;
     const drift = String(Math.round(t.courseOverGround / (Math.PI / 180)) % 360).padStart(3, '0');
+    if (!touchedLately) this.forgetTries();
+    if (this.driftTries > 0) {
+      if (sim.t < this.driftRetryAt || this.driftSpent) return;
+      // A new attempt only while they help, and not for ever: where the boat touches time after time there is no
+      // room to work it off, and every touch can hole it.
+      if (this.driftTries >= ASSIST.driftTries || !this.driftProgress(depth)) {
+        this.driftSpent = true;
+        this.driftArmed = false;
+        this.driftBlocked = false;
+        ctrl.addLog(T`Varning: besättningen får inte ubåten fri från grundet i ${drift}°. Ge själv fart och kurs bort från det.`, 'error', 'assist');
+        return;
+      }
+    }
+    this.driftArmed = false;
     const stopped = ctrl.ap.speed && ctrl.setpoints.speed >= 0 && ctrl.setpoints.speed <= HOVER.maxOrderedSpeed;
     if (stopped) {
       // Ahead or astern, away from the ground it drifts onto, without turning: turned into the current in a
@@ -1110,6 +1185,8 @@ export class TrimAssist {
       ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Besättningen går ${knots < 0 ? T`back` : T`fram`} ${ASSIST.driftStem} knop.`, 'error', 'assist');
       ctrl.submit({ kind: 'setSpeed', knots }, 'assist');
       this.driftOrder = { knots, at: sim.t, lastCheck: sim.t };
+      const range = Math.max(ASSIST.driftLook, sog * ASSIST.driftTime);
+      this.driftAttempt = { cog: t.courseOverGround, set: sog, ground: this.groundAlong(t.courseOverGround, range, depth), at: sim.t, ran: 0 };
     } else {
       ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Ge fart bort från det.`, 'error', 'assist');
     }
