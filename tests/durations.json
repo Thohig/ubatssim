@@ -13,6 +13,7 @@
   "tests/chart.test.ts": 0,
   "tests/clientFixes.test.ts": 0.7,
   "tests/collision.test.ts": 0,
+  "tests/collisionEnergy.test.ts": 3,
   "tests/conn.test.ts": 20.7,
   "tests/connFixes.test.ts": 1,
   "tests/controlRoom.test.ts": 0.9,

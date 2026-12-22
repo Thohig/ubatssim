@@ -47,7 +47,15 @@ export const COLLISION = {
    * within the time (a sail scraping along the keel) is the same blow. APPROX.
    */
   episodeGap: 2,
-  /** The blow's energy along the normal, E = ½·m_red·v_n², below which the hull holds [J]: ~0.3 m/s against a big ship. APPROX. */
+  /**
+   * A blow's energy is the work the normal forces take out of the closing motion, counted from the first touch until
+   * it has grown by less than `blowActive` of itself per step for `blowQuiet` s [s], at most `blowTime` s (a touch
+   * that never becomes a blow: the hull held). The hulls close in 0.1–0.5 s. APPROX.
+   */
+  blowQuiet: 0.2,
+  blowTime: 1,
+  blowActive: 0.002,
+  /** The blow's energy below which the hull holds [J]: ~0.3 m/s against a big ship. APPROX. */
   holeEnergy: 6.0e4,
   /** The hole's area at `referenceEnergy`; it grows linearly with the energy [m²]. The earlier fixed hole. APPROX. */
   referenceHole: 1.5e-3,
@@ -59,9 +67,10 @@ export const COLLISION = {
   sinkableMass: 5.0e5,
   /**
    * Such a ship sinks when the blow's energy per kilogram of its mass is larger than this [J/kg]. The fishing boat
-   * (~180 t) sinks from the boat at ~3 m/s, the yacht (~15 t) already at ~2 m/s. APPROX.
+   * (~180 t) sinks from the boat at ~3 m/s, the yacht (~15 t) already at ~2.5 m/s (a ship struck on its side takes
+   * the blow with its added mass in sway, ~0.7·v² J/kg). APPROX.
    */
-  sinkEnergy: 3.0,
+  sinkEnergy: 5.0,
   /** After a collision the ship backs with this deceleration until it lies still [m/s²]. APPROX. */
   crashStop: 0.3,
   /** Still for this long [s] before it goes on along its route. APPROX. */

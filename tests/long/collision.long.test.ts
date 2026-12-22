@@ -41,6 +41,16 @@ function untilContact(w: World, max = 60): number | null {
   return null;
 }
 
+/**
+ * Runs until the boat first touches the ship and the blow's energy is counted: the damage and the event come when the
+ * hulls have closed, at most `COLLISION.blowTime` s after the first touch.
+ */
+function untilBlow(w: World, max = 60): number | null {
+  const t = untilContact(w, max);
+  for (let i = 0; i < steps(COLLISION.blowTime) + 1; i++) w.step();
+  return t;
+}
+
 describe('the contact force on the boat', () => {
   it('a light boat under a ship lying still is pressed in no more than a few cm and does not bounce', () => {
     // The top of the sail 0.3 m under the keel; the boat light, so that it rises against the ship and lies there.
@@ -152,17 +162,17 @@ describe('the damage', () => {
   it('the hole is in the compartment the blow strikes: the bow in the fore room, the sail in the control room, the stern in the motor room', () => {
     // The bow at 3 m/s against a freighter.
     const a = ram(freighter(), 3);
-    untilContact(a.w);
+    untilBlow(a.w);
     expect(compartmentOf(a.w)).toBe('fore');
     // The stern: astern at 2 m/s against a freighter to the south.
     const b = ram(ship('freighter', 120, 18, 7, [[-60, 0], [-60, 100]]), -2);
-    untilContact(b.w);
+    untilBlow(b.w);
     expect(compartmentOf(b.w)).toBe('motor');
     // The sail: a ship at 5 m/s over the boat at 12 m (the hull's top clears the keel at 7 m).
     const s3 = new Simulation({ depth: 12, neutral: true, current: noCurrent });
     const w3 = new World(s3);
     w3.add([ship('freighter', 120, 18, 7, [[-300, 0], [2000, 0]], 5)]);
-    untilContact(w3, 120);
+    untilBlow(w3, 120);
     expect(compartmentOf(w3)).toBe('control');
     expect(s3.systems.flooding.compartments.find((c) => c.id === 'control')!.holeArea).toBeGreaterThan(0);
   });
@@ -170,7 +180,7 @@ describe('the damage', () => {
   it('the area grows with the speed; a light touch makes no hole', () => {
     const hole = (speed: number) => {
       const { s, w } = ram(freighter(), speed);
-      untilContact(w);
+      untilBlow(w);
       return s.systems.flooding.compartments.reduce((a, c) => a + c.holeArea, 0);
     };
     expect(hole(0.2)).toBe(0);
@@ -181,7 +191,7 @@ describe('the damage', () => {
   it('a small ship taking a hard blow sinks; a light blow or a big ship does not', () => {
     const sank = (d: VesselDef, speed: number) => {
       const { w } = ram(d, speed);
-      untilContact(w);
+      untilBlow(w);
       return w.vessels[0]!.state.sinking;
     };
     expect(sank(fishingBoat(), 3)).toBe(true);

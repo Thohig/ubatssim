@@ -61,11 +61,16 @@ export interface ShipContactResult {
   normalForce: number;
   /** The largest speed [m/s] at which a point in contact closes on the ship along the normal. */
   closing: number;
+  /**
+   * The power the normal forces take out of the closing motion, Σ f_n·max(0, −v_n) over the points in contact [W]
+   * (summed over the step: the work [J]). It is what the blow costs in kinetic energy, however many points share it.
+   */
+  work: number;
   /** The contact's place along the boat [m, body x], weighted by the normal force. */
   x: number;
 }
 
-const emptyResult = (): ShipContactResult => ({ force: [0, 0, 0], moment: 0, points: 0, penetration: 0, normalForce: 0, closing: 0, x: 0 });
+const emptyResult = (): ShipContactResult => ({ force: [0, 0, 0], moment: 0, points: 0, penetration: 0, normalForce: 0, closing: 0, work: 0, x: 0 });
 
 /**
  * `shipContactForces(points, pos, R, nu, obstacles, hull, params, tau)`: adds the contact forces on the boat to `tau`
@@ -130,6 +135,7 @@ export function shipContactForces(
       res.penetration = Math.max(res.penetration, pen.depth);
       res.normalForce += fn;
       res.closing = Math.max(res.closing, -vn);
+      if (vn < 0) res.work -= fn * vn;
       xSum += fn * pb[0];
     }
     // The ship's corners inside the boat's hull or sail (as between two boats, subContact.ts): the force on the
@@ -169,6 +175,7 @@ export function shipContactForces(
       res.penetration = Math.max(res.penetration, pen.depth);
       res.normalForce += fn;
       res.closing = Math.max(res.closing, -vn);
+      if (vn < 0) res.work -= fn * vn;
       xSum += fn * q[0];
     }
     if (res.normalForce > 0) res.x = xSum / res.normalForce;
@@ -225,6 +232,7 @@ export class ShipContact implements Subsystem {
         s.penetration = Math.max(s.penetration, r.penetration);
         s.normalForce = Math.max(s.normalForce, r.normalForce);
         s.closing = Math.max(s.closing, r.closing);
+        s.work += w * r.work;
       }
     }
   }

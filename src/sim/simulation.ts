@@ -534,7 +534,7 @@ export class Simulation {
     for (const sys of this.updateOrder) sys.update!(dt);
     this.refreshMass();
     this.systems.shipContact.beginStep(dt);
-    this.systems.subContact.beginStep();
+    this.systems.subContact.beginStep(dt);
     const f = (_t: number, y: Float64Array) => this.derivative(y);
     this.y = rk4Step(f, this.t, this.y, dt);
     normalizeQuatInState(this.y);

@@ -16,7 +16,7 @@ import { SNAG } from './config/hazards';
 import { mat3MulVec } from './math/mat';
 import { quatToMat3 } from './math/quat';
 import { getNu, getPos, getQuat } from './rigidBody';
-import type { ShipContactResult, ShipObstacle } from './systems/shipContact';
+import type { ShipObstacle } from './systems/shipContact';
 import type { SubContactResult, SubObstacle } from './systems/subContact';
 import { Creature, type CreatureDef } from './life';
 import type { GroundDepth } from './contact';
@@ -29,11 +29,12 @@ export type WorldEvent =
   | { kind: 'snagged'; vesselId: string; vessel: string }
   | { kind: 'freed'; vesselId: string; vessel: string }
   /**
-   * A new blow between the boat and a ship: its energy along the normal [J], the hole [m²] (0: the hull held) and the
+   * A blow between the boat and a ship, when its energy is counted (at most `COLLISION.blowTime` s after the first
+   * touch): the work the normal forces took out of the closing motion [J], the hole [m²] (0: the hull held) and the
    * compartment, and whether the ship sinks.
    */
   | { kind: 'collision'; vesselId: string; vessel: string; energy: number; hole: number; compartment: string | null; sinks: boolean }
-  /** A new blow between this boat and another: the other's id and name, the energy [J], and this boat's hole [m²] and compartment. */
+  /** A blow between this boat and another: the other's id and name, this hull's half of the energy [J], and this boat's hole [m²] and compartment. */
   | { kind: 'subCollision'; subId: string; name: string; energy: number; hole: number; compartment: string | null };
 
 /** Range and bearing to a creature (as `Contact` for a vessel). */
@@ -79,7 +80,45 @@ interface SubSlot {
   lastTouch: Map<string, number>;
   /** The other boat it is touching, if any (from the last step). */
   touchingSub: string | null;
+  /** The blows whose energy is still being counted, by vessel or boat id. */
+  blows: Map<string, Blow>;
 }
+
+/**
+ * A blow that has begun: the work the normal forces have taken out of the closing motion so far. The damage is
+ * made when it is over (`blowOver`).
+ */
+interface Blow {
+  /** When it began and when the work last grew noticeably [s]. */
+  start: number;
+  active: number;
+  /** The work so far [J], and the work times the place along the boat [J m]. */
+  work: number;
+  moment: number;
+  /** The latest place along the boat [m, body x], for a blow without work. */
+  x: number;
+  /** The ship, for a blow against one. */
+  vessel?: Vessel;
+}
+
+/** Counts a step's work into a blow. */
+function countBlow(b: Blow, work: number, x: number, t: number): void {
+  b.work += work;
+  b.moment += work * x;
+  b.x = x;
+  if (work > COLLISION.blowActive * b.work) b.active = t;
+}
+
+/**
+ * True when a blow's energy is all counted: the work has stood still for `blowQuiet` s and is enough for a hole, or
+ * `blowTime` s have gone since the first touch (a touch that was no blow).
+ */
+function blowOver(b: Blow, t: number): boolean {
+  return t - b.start >= COLLISION.blowTime - 1e-9 || (b.work >= COLLISION.holeEnergy && t - b.active >= COLLISION.blowQuiet - 1e-9);
+}
+
+/** Where along the boat a blow struck [m, body x]: weighted by the work. */
+const blowPlace = (b: Blow): number => (b.work > 0 ? b.moment / b.work : b.x);
 
 export class World {
   readonly vessels: Vessel[] = [];
@@ -135,7 +174,7 @@ export class World {
     if (this.slots.some((x) => x.sim === sim)) return;
     if (sim.acousticGround !== this.acousticGround) throw new Error('World.addSub: a submarine from another area');
     sim.t = this.t;
-    this.slots.push({ sim, id: `sub-${this.nextSub++}`, name, events: [], collision: null, heldBy: null, caughtAt: null, trawlClear: {}, lastTouch: new Map(), touchingSub: null });
+    this.slots.push({ sim, id: `sub-${this.nextSub++}`, name, events: [], collision: null, heldBy: null, caughtAt: null, trawlClear: {}, lastTouch: new Map(), touchingSub: null, blows: new Map() });
   }
 
   /** A submarine's id in the world ("sub-1" …). */
@@ -349,7 +388,10 @@ export class World {
     return out;
   }
 
-  /** After a boat's step: the impulse on every ship it touched, and a new blow's damage. Returns the ship it touched. */
+  /**
+   * After a boat's step: the impulse on every ship it touched, and a blow's damage when its energy is counted.
+   * Returns the ship it touched.
+   */
   private applyContact(s: SubSlot): Vessel | null {
     const sc = s.sim.systems.shipContact;
     let touched: Vessel | null = null;
@@ -362,10 +404,22 @@ export class World {
       const last = s.lastTouch.get(v.def.id);
       const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
       s.lastTouch.set(v.def.id, s.sim.t);
-      if (fresh) this.impact(s, v, r);
+      const key = `v:${v.def.id}`;
+      if (fresh && !s.blows.has(key)) {
+        // A new blow: the ship's crew stops at once; the energy is counted while the hulls close.
+        s.blows.set(key, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x, vessel: v });
+        v.collided();
+      }
       // Under way again while still touching the boat (the wait ran out during the contact): the crew stops again.
       else if (v.stop === null && v.state.speed > COLLISION.underWay) v.collided();
+      const b = s.blows.get(key);
+      if (b) countBlow(b, r.work, r.x, s.sim.t);
     });
+    for (const [key, b] of s.blows) {
+      if (!b.vessel || !blowOver(b, s.sim.t)) continue;
+      s.blows.delete(key);
+      this.impact(s, b.vessel, b.work, blowPlace(b));
+    }
     return touched;
   }
 
@@ -395,7 +449,10 @@ export class World {
     return { id: s.id, pos: getPos(y), R, points: s.sim.contactPoints, velocity: mat3MulVec(R, [nu[0]!, nu[1]!, nu[2]!]), omega: mat3MulVec(R, [nu[3]!, nu[4]!, nu[5]!]), mass, scale: 0.5 };
   }
 
-  /** After a boat's step: a new blow against another boat makes a hole in this one (the other makes its own). */
+  /**
+   * After a boat's step: a blow against another boat makes a hole in this one (the other makes its own) when its
+   * energy is counted. Both boats count the same work, and each hull takes half of it.
+   */
   private applySubContact(s: SubSlot): void {
     const sc = s.sim.systems.subContact;
     s.touchingSub = null;
@@ -406,15 +463,20 @@ export class World {
       const last = s.lastTouch.get(o.id);
       const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
       s.lastTouch.set(o.id, s.sim.t);
-      if (!fresh) return;
-      const ms = s.sim.massProperties.mass;
-      const energy = 0.5 * ((ms * o.mass) / (ms + o.mass)) * r.closing * r.closing;
-      const hole = collisionHole(energy);
-      const comp = this.compartmentAt(s.sim, r.x);
-      if (hole > 0) s.sim.systems.flooding.damage(comp.id, hole, 'collision');
-      const other = this.slots.find((x) => x.id === o.id);
-      s.events.push({ kind: 'subCollision', subId: o.id, name: other?.name ?? T`ubåten`, energy, hole, compartment: hole > 0 ? comp.id : null });
+      if (fresh && !s.blows.has(o.id)) s.blows.set(o.id, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x });
+      const b = s.blows.get(o.id);
+      if (b) countBlow(b, r.work, r.x, s.sim.t);
     });
+    for (const [id, b] of s.blows) {
+      if (b.vessel || !blowOver(b, s.sim.t)) continue;
+      s.blows.delete(id);
+      const energy = b.work / 2;
+      const hole = collisionHole(energy);
+      const comp = this.compartmentAt(s.sim, blowPlace(b));
+      if (hole > 0) s.sim.systems.flooding.damage(comp.id, hole, 'collision');
+      const other = this.slots.find((x) => x.id === id);
+      s.events.push({ kind: 'subCollision', subId: id, name: other?.name ?? T`ubåten`, energy, hole, compartment: hole > 0 ? comp.id : null });
+    }
   }
 
   /** The compartment at a place along a boat [m, body x]: the end one beyond the ends. */
@@ -423,18 +485,17 @@ export class World {
     return comps.find((c) => x >= c.xRange[0] && x <= c.xRange[1]) ?? (x > 0 ? comps[0]! : comps[comps.length - 1]!);
   }
 
-  /** A new blow: a hole in the compartment where it struck, with the area from the energy, and the ship's crew. */
-  private impact(s: SubSlot, v: Vessel, r: ShipContactResult): void {
+  /**
+   * A blow whose energy [J] is counted: a hole in the compartment where it struck (`x` along the boat), with the area
+   * from the energy, and the ship sinks if it is small enough.
+   */
+  private impact(s: SubSlot, v: Vessel, energy: number, x: number): void {
     const sub = s.sim;
-    const ms = sub.massProperties.mass;
-    const mv = v.physics.surge;
-    const energy = 0.5 * ((ms * mv) / (ms + mv)) * r.closing * r.closing;
     const hole = collisionHole(energy);
-    const comp = this.compartmentAt(sub, r.x);
+    const comp = this.compartmentAt(sub, x);
     if (hole > 0) sub.systems.flooding.damage(comp.id, hole, 'collision');
     const sinks = !v.state.sinking && v.physics.mass < COLLISION.sinkableMass && energy / v.physics.mass > COLLISION.sinkEnergy;
     if (sinks) v.sink();
-    else v.collided();
     s.events.push({ kind: 'collision', vesselId: v.def.id, vessel: v.def.name, energy, hole, compartment: hole > 0 ? comp.id : null, sinks });
   }
 }

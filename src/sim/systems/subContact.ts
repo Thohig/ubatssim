@@ -46,11 +46,16 @@ export interface SubContactResult {
   normalForce: number;
   /** The largest speed [m/s] at which a point closes on the other hull along the normal. */
   closing: number;
+  /**
+   * The power the normal forces take out of the closing motion, Σ f_n·max(0, −v_n) over the points in contact [W]
+   * (summed over the step with RK4's weights: the work [J]), as against a ship (shipContact.ts).
+   */
+  work: number;
   /** The contact's place along the boat [m, body x], weighted by the normal force. */
   x: number;
 }
 
-const emptyResult = (): SubContactResult => ({ points: 0, penetration: 0, normalForce: 0, closing: 0, x: 0 });
+const emptyResult = (): SubContactResult => ({ points: 0, penetration: 0, normalForce: 0, closing: 0, work: 0, x: 0 });
 
 /**
  * `subPenetration(hull, p)`: a point in the other boat's body axes inside its hull or sail: how deep [m] and the
@@ -149,6 +154,7 @@ export function subContactForces(
       res.penetration = Math.max(res.penetration, pen.depth);
       res.normalForce += fn;
       res.closing = Math.max(res.closing, -vn);
+      if (vn < 0) res.work -= fn * vn;
       xSum += fn * pb[0];
     }
     // The other boat's points inside this hull: the force on that point, with the sign reversed, acts on this boat
@@ -185,6 +191,7 @@ export function subContactForces(
       res.penetration = Math.max(res.penetration, pen.depth);
       res.normalForce += fn;
       res.closing = Math.max(res.closing, -vn);
+      if (vn < 0) res.work -= fn * vn;
       xSum += fn * q[0];
     }
     if (res.normalForce > 0) res.x = xSum / res.normalForce;
@@ -202,6 +209,8 @@ export class SubContact implements Subsystem {
   /** The most of the step's force evaluations, per boat in `obstacles`. */
   touches: SubContactResult[] = [];
   private list: SubObstacle[] = [];
+  private stage = 0;
+  private dt = 0;
 
   constructor(private readonly sim: { readonly contactPoints: readonly Vec3[]; readonly cfg: SubmarineConfig }) {}
 
@@ -216,14 +225,18 @@ export class SubContact implements Subsystem {
   }
 
   /** Before the RK4 step: clears the step's record. */
-  beginStep(): void {
+  beginStep(dt: number): void {
     if (this.list.length === 0 && this.touches.length === 0) return;
+    this.dt = dt;
+    this.stage = 0;
     this.touches = this.list.map(emptyResult);
   }
 
-  /** After a force evaluation in the RK4 step: keeps the most of it. */
+  /** After a force evaluation in the RK4 step: keeps the most of it, and the work with RK4's weights. */
   accumulate(): void {
     if (this.list.length === 0) return;
+    const w = ((this.stage === 0 || this.stage === 3 ? 1 : 2) / 6) * this.dt;
+    this.stage++;
     for (let i = 0; i < this.touches.length && i < this.last.length; i++) {
       const r = this.last[i]!;
       const s = this.touches[i]!;
@@ -233,6 +246,7 @@ export class SubContact implements Subsystem {
       s.penetration = Math.max(s.penetration, r.penetration);
       s.normalForce = Math.max(s.normalForce, r.normalForce);
       s.closing = Math.max(s.closing, r.closing);
+      s.work += w * r.work;
     }
   }
 
