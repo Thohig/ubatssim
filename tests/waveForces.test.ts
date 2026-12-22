@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENVIRONMENT } from '../src/sim/config/environment';
 import { SEA_STATES } from '../src/sim/config/seaStates';
-import { sliceSurface } from '../src/sim/hydrostatics';
+import { sliceSurface, submergedCircle } from '../src/sim/hydrostatics';
 import { waterDensity } from '../src/sim/environment';
 import type { Mat3 } from '../src/sim/math/mat';
 import type { Vec3 } from '../src/sim/math/vec3';
@@ -56,6 +56,33 @@ describe("the waves' inertia force", () => {
       const a = waveAcceleration(comps, n, e, d, t);
       const c = waveConvection(comps, n, e, d, t);
       expect(waveTotalAcceleration(comps, n, e, d, t)).toEqual([a[0] + c[0], a[1] + c[1], a[2] + c[2]]);
+    }
+  });
+
+  it('on a hull floating half out the whole Froude–Krylov force acts on what is under water, sideways too', () => {
+    // The hydrostatics gives nothing sideways, and upwards only the pressure as if it did not fade with the depth
+    // (the rest is ρ·A·a_z, the Smith effect). Faded in from a half submerged slice, the coefficient followed the
+    // wave up the hull, and that gave a mean force and yaw moment: no course across the sea under 5–6 knots.
+    const sim = new Simulation({ area: 'atlantic', sea: 'moderate' });
+    const pos: Vec3 = [sim.y[0]!, sim.y[1]!, sim.y[2]!];
+    for (const t of [0, 3.1, 17.7]) {
+      const elev = sliceSurface(sim.hull, pos, I, (a, b) => waveElevation(sim.waves, a, b, t));
+      const tau = waveInertiaForces(sim.hull, pos, I, sim.waves, t, 1025, sim.waveAddedMass, elev);
+      let fy = 0;
+      let fz = 0;
+      let part = 0;
+      sim.hull.slices.forEach((sl, i) => {
+        const area = submergedCircle(sl.r, pos[2] + elev[i]!).area;
+        if (area > 0 && area < Math.PI * sl.r * sl.r) part++;
+        const a = waveTotalAcceleration(sim.waves, pos[0] + sl.x, pos[1], pos[2], t);
+        fy += 1025 * (1 + sim.waveAddedMass) * area * sl.dx * a[1];
+        fz += 1025 * (1 + sim.waveAddedMass) * area * sl.dx * a[2];
+      });
+      // Most of the hull's length lies in the surface.
+      expect(part).toBeGreaterThan(sim.hull.slices.length / 2);
+      expect(Math.abs(fy)).toBeGreaterThan(1e4);
+      expect(tau[1]! / fy).toBeCloseTo(1, 9);
+      expect(tau[2]! / fz).toBeCloseTo(1, 9);
     }
   });
 

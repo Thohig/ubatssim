@@ -6,10 +6,17 @@
  * factors, the same as in M_A, so that a neutral boat without way follows the water) [Morison et al. 1950;
  * DNV-RP-C205 §6].
  *
- * At the surface the hydrostatics already takes the wave's pressure through the waterline slice by slice. The
- * Froude–Krylov part is therefore faded in from half to fully submerged slice, so that the same pressure is not
- * counted twice; the added mass's part applies to the submerged area all the way. APPROX. From the Swift port
- * (milestone 9).
+ * At the surface the hydrostatics takes the wave's pressure as if it reached undiminished to the keel, slice by
+ * slice under the wave's surface: ρ·g·b·η upwards on a slice of waterline breadth b. The pressure fades with the
+ * depth, and to the first order in the wave number what that takes away is ρ·A·a_z on the submerged area A (the
+ * Smith effect: ρ·g·b·η·(1 − k·A/b), with ω² = g·k): the Froude–Krylov part here. Sideways the hydrostatics gives
+ * nothing, and ρ·A·a_y is the whole of it. So both parts apply to the submerged area in full. Before, the
+ * Froude–Krylov part was faded in from a half to a fully submerged slice, as if the hydrostatics had it already:
+ * a coefficient that doubled as the wave rose on the hull gave a mean force and a mean yaw moment of its own
+ * (measured in a moderate sea, Hs 1.25 m: 16–29 kN sideways, 45 % of what a wall reflecting every wave would
+ * feel, and up to 280 kN·m, more than the rudder gives at 3 knots), and a surfaced boat could not hold a course
+ * across the sea under 5–6 knots. Without it 5–8 kN, about what a hull of this beam reflects of 6 s waves.
+ * From the Swift port (milestone 9).
  */
 import { submergedCircle } from './hydrostatics';
 import type { HullGeometry } from './hull';
@@ -45,14 +52,12 @@ export function waveInertiaForces(
     const full = Math.PI * sl.r * sl.r;
     const area = s > 1e-9 ? submergedCircle(sl.r, zc / s).area : zc > 0 ? full : 0;
     if (area <= 0) continue;
-    const f = area / full;
-    const fk = Math.min(1, Math.max(0, (f - 0.5) / 0.5));
     // The total acceleration Du/Dt: the local and the convective part.
     const a = waveTotalAcceleration(comps, n, e, z, t);
     // The acceleration in body axes: Rᵀ·a.
     const ay = R[1] * a[0] + R[4] * a[1] + R[7] * a[2];
     const az = R[2] * a[0] + R[5] * a[1] + R[8] * a[2];
-    const c = rho * (fk + ca) * area * sl.dx;
+    const c = rho * (1 + ca) * area * sl.dx;
     const fy = c * ay;
     const fz = c * az;
     tau[1]! += fy;
