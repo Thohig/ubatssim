@@ -89,6 +89,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
     'The stern planes cannot hold it despite the speed: the boat is out of trim. Compensate with In or Out in the Trim panel.',
   'Ubåten sjunker förbi {} m utan fart. Maskinen går {} knop så att djuprodren bär den.':
     'The boat is sinking past {} m without way on. The engine runs {} knots so that the stern planes carry it.',
+  'Ubåten sjunker förbi {} m: {} knop bär den inte. Maskinen går {} knop så att djuprodren bär den.':
+    'The boat is sinking past {} m: {} knots do not carry it. The engine runs {} knots so that the stern planes carry it.',
   'Ubåten sjunker förbi {} m utan fart. Ge fart framåt, minst {} knop, eller blås huvudballasten.':
     'The boat is sinking past {} m without way on. Go ahead, at least {} knots, or blow the main ballast.',
   'Maskinen går {} knop under dykningen, så att djuprodren biter.': 'The engine runs {} knots during the dive, so that the stern planes bite.',

@@ -73,7 +73,10 @@ describe('trim assistant', () => {
 
 describe('safety net', () => {
   it('blows the main ballast before crush depth', () => {
-    const { c, sim, run } = game({ depth: 200, speed: 4 * 0.5144, tankFills: { comp: 1 }, east: -3000 }, 'crew');
+    // The player has the shaft (60 rpm, the 4 knots the boat starts at): with the speed too, the crew runs
+    // 6 knots for a boat sinking past its target, from Sakta fram as well, and the planes then carry this one.
+    const { c, sim, run, send } = game({ depth: 200, speed: 4 * 0.5144, tankFills: { comp: 1 }, east: -3000 }, 'crew');
+    send({ kind: 'setRpm', rpm: 60 });
     let deepest = 0;
     run(600, () => (deepest = Math.max(deepest, sim.y[2]!)));
     expect(c.log.some((e) => e.source === 'assist' && /nödblåsning/.test(e.text))).toBe(true);

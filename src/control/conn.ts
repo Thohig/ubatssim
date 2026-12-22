@@ -88,7 +88,8 @@ export const CONN = {
    */
   diveSpeed: 6,
   /**
-   * A boat without way sinking more than `sinkPast` m below its depth target, faster than `sinkRate`
+   * A boat ordered slower than `diveSpeed` (or, the player on the speed, with less way than `planesSpeed`)
+   * sinking more than `sinkPast` m below its depth target, faster than `sinkRate`
    * [m/s] for `sinkTime` s (a leak, or heavier than the hovering can pump out): the crew runs the engine
    * at `diveSpeed` so that the planes carry it, until the depth or the speed is changed. Stopped after a
    * grounding with a leak the boat sank from 13 m to the bottom at 165 m and nobody did anything.
@@ -692,7 +693,9 @@ export class Conn {
     // On or near the bottom the engine would drive it into the ground (as in `watchDepthStall`).
     const nearBottom = sim.t - lastGroundedAt < CONN.groundedQuiet || sim.ground(sim.y[0]!, sim.y[1]!) - (k.depth + sim.cfg.hull.radius) < CONN.nearBottom;
     const sp = c.setpoints;
-    const slow = c.ap.speed ? sp.speed >= 0 && sp.speed < CONN.planesSpeed : Math.abs(k.u) < CONN.planesSpeed * KNOT;
+    // Slower ordered than the speed the crew would run for it: Sakta fram is exactly `planesSpeed`, and with a
+    // leak there the boat got no help (3 and 5 knots came through, 4 knots sank 60 m to the bottom).
+    const slow = c.ap.speed ? sp.speed >= 0 && sp.speed < CONN.diveSpeed : Math.abs(k.u) < CONN.planesSpeed * KNOT;
     // A protection like the emergency blow: part of the safety net ("Nödblåsning" locks it off).
     const sinking =
       c.options.crew.safetyNet && !nearBottom && c.ap.depth && slow && !this.depthBoost && !c.ascent.active && !c.blowCommitted && !c.assist.wallAhead &&
@@ -712,7 +715,13 @@ export class Conn {
       this.boostSettled = 0;
       this.sinkBoost = true;
       c.resetDepthLoops();
-      c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`, 'error');
+      const past = Math.round(this.depthGoal);
+      c.addLog(
+        sp.speed < CONN.planesSpeed
+          ? T`Ubåten sjunker förbi ${past} m utan fart. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`
+          : T`Ubåten sjunker förbi ${past} m: ${kn(sp.speed)} knop bär den inte. Maskinen går ${CONN.diveSpeed} knop så att djuprodren bär den.`,
+        'error',
+      );
     } else if (sim.t - this.lastSinkHint > CONN.stallHintEvery) {
       this.lastSinkHint = sim.t;
       c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m utan fart. Ge fart framåt, minst ${CONN.planesSpeed} knop, eller blås huvudballasten.`, 'error');
