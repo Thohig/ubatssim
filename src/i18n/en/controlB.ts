@@ -8,6 +8,7 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Sakta in och gir undan.': 'Slow down and turn away.',
   'Sakta in eller gå upp.': 'Slow down or go shallower.',
   'Varning: grunt förut! {}': 'Warning: shoal ahead! {}',
+  'Varning: land på den nya kursen! {}': 'Warning: land on the new course! {}',
   'Gir {} mot djupare vatten, kurs {}°.': 'Turning to {} towards deeper water, course {}°.',
   'Ingen plats att gira: ubåten stannar.': 'No room to turn: the boat stops.',
   'Gir undan.': 'Turn away.',
