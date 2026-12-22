@@ -220,7 +220,8 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
         title: T`Inne i fjorden`,
         description: T`I ytläge över fjordens djupbassäng, 380 m djup.`,
         text: T`Ubåten ligger i ytläge inne i fjorden.`,
-        initial: { area: 'fjord', north: 2000, east: 320 },
+        // 400 m up the fjord from the ferry's crossing at north 2000 (tests/areas.test.ts).
+        initial: { area: 'fjord', north: 2400, east: 100 },
       },
       {
         id: 'periscope',

@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Controller } from '../src/control/controller';
 import { AREA_INFO, AREA_ORDER } from '../src/control/areas';
+import { patrolShips } from '../src/control/patrol';
 import { ENVIRONMENT as E } from '../src/sim/config/environment';
 import { AREAS } from '../src/sim/config/areas';
 import { WATERS } from '../src/sim/config/waters';
 import { pressureAt, waterDensity } from '../src/sim/environment';
 import { Simulation } from '../src/sim/simulation';
 import { heightFunction } from '../src/sim/terrain';
+import { Vessel } from '../src/sim/vessel';
 
 const G = E.g;
 
@@ -78,6 +80,30 @@ describe('sea areas', () => {
         const t = c.sim.telemetry();
         expect(t.grounded, `${area}/${st.id}`).toBe(false);
         expect(t.depthUnderKeel, `${area}/${st.id}`).toBeGreaterThan(5);
+      }
+    }
+  });
+
+  it("no start lies on a vessel's first minutes of track: the boat is not run down before the player has done anything", () => {
+    // The boat as it starts: still, or going on at its starting speed and heading. Every ship of the area (the
+    // traffic and the depot ship) for three minutes, a whole round of the fjord's ferry.
+    const MINUTES = 3;
+    const CLEAR = 100;
+    for (const area of AREA_ORDER) {
+      for (const st of AREA_INFO[area].starts) {
+        const i = st.initial;
+        const [n0, e0, h, u] = [i.north ?? 0, i.east ?? 0, i.heading ?? 0, i.speed ?? 0];
+        for (const def of [...AREA_INFO[area].traffic, ...patrolShips(area)]) {
+          const v = new Vessel(def);
+          let least = Infinity;
+          for (let k = 0; k <= MINUTES * 60 * 10; k++) {
+            const t = k / 10;
+            least = Math.min(least, Math.hypot(v.state.north - (n0 + u * t * Math.cos(h)), v.state.east - (e0 + u * t * Math.sin(h))));
+            v.step(0.1);
+          }
+          // Between the middles: the ship's half length, the boat's, and room to see it and get out of the way.
+          expect(least, `${area}/${st.id}: ${def.id}`).toBeGreaterThan(def.length / 2 + 31 + CLEAR);
+        }
       }
     }
   });
