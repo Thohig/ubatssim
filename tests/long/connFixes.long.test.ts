@@ -127,3 +127,24 @@ describe('backing on the surface in a calm', () => {
     expect(said(c, 'Rodret räcker inte när ubåten backar')).toBe(false);
   });
 });
+
+describe('an emergency blow with the rudder held hard over', () => {
+  it('is not called spent while the air in the tanks carries the boat, and the shaft stops in the rise', () => {
+    const c = boat({ depth: 240, neutral: true, speed: 19 * KN });
+    c.submit({ kind: 'setSpeed', knots: 19 }, 'keyboard');
+    c.submit({ kind: 'setDepth', depth: 240 }, 'keyboard');
+    c.submit({ kind: 'setHeading', heading: 0 }, 'keyboard');
+    run(c, 30);
+    c.submit({ kind: 'rudder', angle: -25 }, 'keyboard');
+    let stopped = false;
+    let s = 0;
+    while (c.sim.y[2]! > 20 && s++ < 400) {
+      run(c, 1);
+      stopped ||= c.conn.blowStopped;
+    }
+    expect(said(c, 'Assistent: nödblåsning!')).toBe(true);
+    expect(said(c, 'Tryckluften räcker inte')).toBe(false);
+    expect(stopped).toBe(true);
+    expect(c.sim.y[2]!).toBeLessThan(21);
+  });
+});

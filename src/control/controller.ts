@@ -71,6 +71,12 @@ const KNOT = 1852 / 3600;
  */
 const BLOW_SPENT_RATIO = 1.15;
 const BLOW_SPENT_RISE = 0.3;
+/**
+ * …and is not lighter than this [kg]: a boat the air in the tanks already carries goes up by itself, however
+ * slowly it rises just then. Turning hard at 12 knots with the bow going down, a boat 35 % blown was declared
+ * spent, and the crew then drove it 32° bow down at 200 rpm while the air lifted it at 3.6 m/s.
+ */
+const BLOW_SPENT_LIGHT = 2000;
 /** Speed [knots] the crew runs for the planes when the air does not suffice for an emergency blow. */
 const BLOW_SPENT_SPEED = 8;
 /** The crew starts the diesels below this state of charge (and stops them at `CHARGE_STOP`, plantWatch.ts). */
@@ -526,7 +532,8 @@ export class Controller {
     if (
       this.blowCommitted &&
       sim.air.bottlePV / sim.cfg.air.bottleVolume < BLOW_SPENT_RATIO * pressureAt(depth, sim.water) &&
-      sim.kinematics().depthRate > -BLOW_SPENT_RISE
+      sim.kinematics().depthRate > -BLOW_SPENT_RISE &&
+      sim.telemetry().netBuoyancy < BLOW_SPENT_LIGHT * 9.81
     ) {
       this.blowSpent(depth);
     }
