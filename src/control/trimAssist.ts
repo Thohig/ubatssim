@@ -157,7 +157,7 @@ export const ASSIST = {
   /** The depth that clears the ground it drifts onto stays the limit this long after it was last seen [s]. */
   driftHold: 120,
   /**
-   * The track over the ground of that escape (`escapeFree`): the boat gathers and loses way at about this
+   * The track over the ground of that escape (`escapeClear`): the boat gathers and loses way at about this
    * [m/s²] (measured from rest, ahead and astern, at `driftStem` knots: 0,03), is looked at every `escapeStep` s,
    * and must lie clear for `escapeLie` s after it has stopped again (the time it takes to get way on once more).
    */
@@ -205,6 +205,8 @@ export const ASSIST = {
   aheadSlow: 2,
   /** The track ahead is followed over the ground: the current sets the boat for as long as it takes at half its speed, this [m/s] at least. */
   setPace: 1,
+  /** …and a stop the current would set onto ground is avoided by stopping early only with land on the track within this [m]. */
+  setLook: 250,
   /** Seconds without danger before the shoal warning re-arms (and the crew's speed limit for it ends). */
   shoalRearm: 30,
   /** On the surface: ground ahead with less than this under the keel [m] is dangerous. */
@@ -713,7 +715,11 @@ export class TrimAssist {
       if (this.setsOnto(n + stop * (Math.cos(goes) + set[0]), e + stop * (Math.sin(goes) + set[1]), k.heading, land)) setAt = stop;
     }
     const near = this.landReach(ASSIST.aheadCreep);
-    for (let d = ASSIST.aheadStep; d <= close + 1e-9; d += ASSIST.aheadStep) {
+    // Such a place only counts where the crew has to stop anyway: land on the track within `setLook` m. A boat
+    // that passes a skerry down the current under way is not stopped beside it (it was, and lay there needing
+    // the drift watch, where it used to pass clear).
+    const far = setAt < Infinity ? Math.max(close, ASSIST.setLook) : close;
+    for (let d = ASSIST.aheadStep; d <= far + 1e-9; d += ASSIST.aheadStep) {
       const a = way + Math.sign(bend) * turned(d - ASSIST.aheadStep / 2);
       n += ASSIST.aheadStep * Math.cos(a);
       e += ASSIST.aheadStep * Math.sin(a);
@@ -724,14 +730,16 @@ export class TrimAssist {
       for (const off of [0, -ASSIST.aheadSide, ASSIST.aheadSide, -2 * ASSIST.aheadSide, 2 * ASSIST.aheadSide]) {
         if (sim.ground(n - off * Math.sin(a), e + off * Math.cos(a)) < land) {
           // Land dead ahead within the stopping distance is said as that, whatever the current does.
+          if (d > close + 1e-9) {
+            this.landBySet[i] = true;
+            return setAt;
+          }
           this.landBySet[i] = setAt < Infinity && d > near;
           return Math.min(d, setAt);
         }
       }
     }
-    // Set along the track the ground is land ahead as well, only nearer: said as that.
-    this.landBySet[i] = setAt < Infinity && set !== null && Math.abs(set[0] * Math.sin(way) - set[1] * Math.cos(way)) > 0.5 * Math.hypot(set[0], set[1]);
-    return setAt;
+    return Infinity;
   }
 
   /**
@@ -876,18 +884,19 @@ export class TrimAssist {
   }
 
   /**
-   * True if the boat, worked ahead (`sign` 1) or astern (−1) by the drift watch, stays clear of the ground on its
-   * track over the ground: it gathers way slowly (`ASSIST.escapeAccel`) while the current sets it, runs
-   * `driftAway` s, glides to a stop and then lies there, still setting, for `escapeLie` s. The whole hull is
-   * looked at, `driftSide` m to each side. Along the centre line alone the crew went ahead for a minute towards
-   * the skerry the current then set it onto, and backed past a rock abeam that the set carried the hull into.
+   * For how long [s] the boat, worked ahead (`sign` 1) or astern (−1) by the drift watch, stays clear of the
+   * ground on its track over the ground; `Infinity` when it stays clear all the way: it gathers way slowly
+   * (`ASSIST.escapeAccel`) while it is set as it drifts now (`set`, m/s north and east), runs `driftAway` s,
+   * glides to a stop and then lies there, still setting, for `escapeLie` s. The whole hull is looked at,
+   * `driftSide` m to each side, but for the parts of it that lie over such ground already (they tell nothing
+   * of the way out). Along the centre line alone the crew went ahead for a minute towards the skerry the
+   * current then set it onto, and backed past a rock abeam that the set carried the hull into.
    */
-  private escapeFree(sign: number, depth: number): boolean {
+  private escapeClear(sign: number, depth: number, set: readonly [number, number]): number {
     const sim = this.ctrl.sim;
     const heading = sim.kinematics().heading;
     const c = Math.cos(heading);
     const sn = Math.sin(heading);
-    const set = sim.currentAt([sim.y[0]!, sim.y[1]!, sim.y[2]!], false);
     const keel = depth + sim.cfg.hull.radius;
     const shore = this.shoreDepth();
     const half = sim.cfg.hull.length / 2;
@@ -901,19 +910,25 @@ export class TrimAssist {
       const off = Math.min(Math.max(0, t - ASSIST.driftAway), vEnd / ASSIST.escapeAccel);
       return made + vEnd * off - 0.5 * ASSIST.escapeAccel * off * off;
     };
+    const foul = (n: number, e: number): boolean => {
+      const seabed = sim.ground(n, e);
+      return depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < shore;
+    };
+    const points: [number, number][] = [];
+    for (let along = -half; along <= half + 1e-9; along += half / 2) {
+      for (const off of [0, -ASSIST.driftSide, ASSIST.driftSide]) {
+        const p: [number, number] = [along * c - off * sn, along * sn + off * c];
+        if (!foul(sim.y[0]! + p[0], sim.y[1]! + p[1])) points.push(p);
+      }
+    }
     const end = ASSIST.driftAway + tUp + ASSIST.escapeLie;
     for (let t = ASSIST.escapeStep; t <= end + 1e-9; t += ASSIST.escapeStep) {
       const d = sign * run(t);
       const n = sim.y[0]! + d * c + set[0] * t;
       const e = sim.y[1]! + d * sn + set[1] * t;
-      for (let along = -half; along <= half + 1e-9; along += half / 2) {
-        for (const off of [0, -ASSIST.driftSide, ASSIST.driftSide]) {
-          const seabed = sim.ground(n + along * c - off * sn, e + along * sn + off * c);
-          if (depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < shore) return false;
-        }
-      }
+      if (points.some((p) => foul(n + p[0], e + p[1]))) return t;
     }
-    return true;
+    return Infinity;
   }
 
   /** See `ASSIST.driftSpeed`. Once per drift (re-armed `shoalRearm` s after the danger is gone). */
@@ -1027,11 +1042,18 @@ export class TrimAssist {
       const rel = Math.cos(t.courseOverGround - k.heading);
       const away = rel > 0 ? -1 : 1;
       const reach = ASSIST.driftStem * KNOT * ASSIST.driftAway;
-      // …and clear along the track over the ground, the current setting the boat all the while (`escapeFree`).
-      const awayClear = this.escapeFree(away, depth) ? this.clearDistance(away, depth, reach) : 0;
+      const awayClear = this.clearDistance(away, depth, reach);
       // Towards the drift only when it drifts mostly sideways; the other way only as far as it is clear.
-      const otherClear = Math.abs(rel) < 0.7 && this.escapeFree(-away, depth) ? this.clearDistance(-away, depth, reach) : 0;
-      const dir = awayClear >= Math.min(reach, ASSIST.driftMinClear) && awayClear >= otherClear ? away : otherClear >= ASSIST.driftMinClear ? -away : 0;
+      const otherClear = Math.abs(rel) < 0.7 ? this.clearDistance(-away, depth, reach) : 0;
+      const awayOpen = awayClear >= Math.min(reach, ASSIST.driftMinClear);
+      const otherOpen = otherClear >= ASSIST.driftMinClear;
+      // …and along the track over the ground, the boat set all the while as it drifts now (`escapeClear`): the
+      // way that stays clear. Where neither does, the one that stays clear longest: lying still is known to end
+      // on the ground (refused both ways, a boat the crew used to back clear drifted aground at 0,2 knots).
+      const set: [number, number] = [sog * Math.cos(t.courseOverGround), sog * Math.sin(t.courseOverGround)];
+      const awayFor = awayOpen ? this.escapeClear(away, depth, set) : 0;
+      const otherFor = otherOpen ? this.escapeClear(-away, depth, set) : 0;
+      const dir = !awayOpen ? (otherOpen ? -away : 0) : !otherOpen ? away : awayFor !== otherFor ? (awayFor > otherFor ? away : -away) : awayClear >= otherClear ? away : -away;
       if (dir === 0) {
         // Looks again shortly: the drift turns as the way comes off. The warning only once.
         if (!this.driftBlocked) ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°, och det är grunt både för och akter. Gir eller gå upp.`, 'error', 'assist');
