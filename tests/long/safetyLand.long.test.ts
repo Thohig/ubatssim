@@ -165,7 +165,8 @@ describe('land dead ahead at the shoal speed or slower', () => {
   // The cases from the playtest, on the west coast's own ground and current.
   it('west coast, Sakta fram on the surface straight at the land: no grounding', () => {
     const { c, grounded } = play('westCoast', 'surface', [-210, 2300], 90, 4, 0, 300);
-    expect(said(c, /land rätt förut! Besättningen stoppar/)).toBe(true);
+    // The current runs across the course here: the crew stops where it would not be set onto the land (`setsOnto`).
+    expect(said(c, /(land rätt förut|strömmen sätter mot grund förut)! Besättningen stoppar/)).toBe(true);
     expect(grounded).toBe(false);
   });
 
