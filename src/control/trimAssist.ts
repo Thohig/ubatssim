@@ -147,11 +147,16 @@ export const ASSIST = {
    * in and out over `fineFade` [m/s], the weight carries the depth inside `slowBand` too: `slowKgPerM` per metre of
    * the error as it will be `fineLead` s on, at most what the bias is at `slowBand`, and compensated to within
    * `fineDeadbandKg`. There 10° of planes give less than 1 cm/s, and the boat lay 0.6–1 m off its depth for good.
+   * The depth to come and the speed are smoothed over `fineSmooth` s, and the dead band is `fineHeaveKg` wider per
+   * metre the heave takes the depth to come from its smoothed value: read as they are in a seaway, the pump went
+   * in and out every 15 s.
    */
   fineFrom: 1.25,
   fineTo: 1.65,
   fineFade: 0.1,
   fineLead: 20,
+  fineSmooth: 20,
+  fineHeaveKg: 40,
   fineDeadbandKg: 15,
   driftTime: 120,
   driftLook: 50,
@@ -387,6 +392,12 @@ export class TrimAssist {
       this.landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
     }
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
+    // Where the boat will be `fineLead` s on, smoothed over `fineSmooth` s (the rate is taken further ahead by
+    // as much as the smoothing lags, so a steady drift reads the same). Only `fineDepthBias` reads it.
+    const coming = k.depth + (ASSIST.fineLead + ASSIST.fineSmooth) * k.depthRate;
+    this.fineComing = this.fineComing === null ? coming : this.fineComing + (coming - this.fineComing) * (ASSIST.interval / ASSIST.fineSmooth);
+    this.fineHeave += (Math.abs(coming - this.fineComing) - this.fineHeave) * (ASSIST.interval / ASSIST.fineSmooth);
+    this.fineSpeed = this.fineSpeed === null ? k.u : this.fineSpeed + (k.u - this.fineSpeed) * (ASSIST.interval / ASSIST.fineSmooth);
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
     if (ctrl.options.crew.trim) {
       this.watchDive(k.depth);
@@ -1153,14 +1164,26 @@ export class TrimAssist {
    * cannot move the boat there at all, so the weight does, gently. Exactly zero outside those speeds.
    */
   private fineDepthBias(err: number, u: number): number {
-    const share = Math.min(1, (u - ASSIST.fineFrom) / ASSIST.fineFade, (ASSIST.fineTo - u) / ASSIST.fineFade);
+    // The speed smoothed as well: at the edge of these speeds a wave's surge took the share, and with it the
+    // wanted weight, up and down.
+    const steady = this.fineSpeed ?? u;
+    const share = Math.min(1, (steady - ASSIST.fineFrom) / ASSIST.fineFade, (ASSIST.fineTo - steady) / ASSIST.fineFade);
     if (share <= 0) return 0;
     this.fine = true;
     // Sinking towards a deeper target already: less weight, so that it arrives without swinging past.
-    const ahead = err - ASSIST.fineLead * this.ctrl.sim.kinematics().depthRate;
+    // The heave of a seaway is smoothed away first: led by the rate as it is, the wanted weight swung with every
+    // wave and the pump went in and out four times a minute.
+    const ahead = this.fineComing === null ? err : this.ctrl.setpoints.depth - this.fineComing;
     const most = ASSIST.slowKgPerM * (ASSIST.slowBand / 2);
     return -share * Math.max(-most, Math.min(most, ASSIST.slowKgPerM * ahead));
   }
+
+  /** The depth `fineLead` s on, smoothed [m]. */
+  private fineComing: number | null = null;
+  /** The speed through the water smoothed over `fineSmooth` s [m/s]. */
+  private fineSpeed: number | null = null;
+  /** How far the heave takes that depth from its smoothed value, on average [m]: zero in a calm. */
+  private fineHeave = 0;
 
   /** `fineDepthBias` gave the weight at the last compensation: the smaller dead band applies. */
   private fine = false;
@@ -1185,7 +1208,8 @@ export class TrimAssist {
     this.fine = false;
     const want = this.slowDepthBias(t.depth, t.u) + bias;
     const off = this.netFiltered - want;
-    if (Math.abs(off) < (this.fine ? ASSIST.fineDeadbandKg : ASSIST.deadbandKg)) return;
+    // In a seaway what is left of the heave after the smoothing still moves the wanted weight: a wider dead band then.
+    if (Math.abs(off) < (this.fine ? ASSIST.fineDeadbandKg + ASSIST.fineHeaveKg * this.fineHeave : ASSIST.deadbandKg)) return;
     // Light (positive) → take water in. Compensating water has surface density.
     const litres = off / (sim.water.rhoSurface / 1000);
     const most = Math.abs(off) > ASSIST.largeErrorKg ? ASSIST.largePortionLitres : ASSIST.maxPortionLitres;
@@ -1193,6 +1217,9 @@ export class TrimAssist {
     if (portion === 0) return;
     ctrl.submit({ kind: 'compensate', litres: portion }, 'assist');
     this.compIdleSince = sim.t;
+    // With the small dead band the smoothed weight must not lag the crew's own pumping: judged `settleTime` on by
+    // a value still on its way, every order was followed by one back (in and out four times a minute).
+    if (this.fine) this.netFiltered -= portion * (sim.water.rhoSurface / 1000);
   }
 
   /**
