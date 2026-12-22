@@ -50,6 +50,15 @@ export const CONN = {
    */
   blowRiseRate: 1,
   /**
+   * The same before the rise is fast: the bow more than `blowBowDown` [rad] down during a committed blow with the
+   * boat already more than `blowLight` [kg] light. With the player's rudder hard over at 19 knots the turn took
+   * the bow to 32° down, and the shaft ran 200 rpm into the depth for a minute while the air lifted the boat
+   * (holding 180 m for 50 s). Never from a boat that is still heavy: there the way on the planes is what holds it
+   * off the crush depth until the air has come in.
+   */
+  blowBowDown: 15 * DEG,
+  blowLight: 5000,
+  /**
    * Submerged the crew goes at most this fast astern [knots]. Stern first the boat is unstable in pitch (the
    * Munk moment changes sign, the fins' part does not: `angleOfAttackMoments`), above ~3 knots also without
    * pitch rate (the Munk moment grows with u², the righting arm does not), and the planes cannot hold the depth
@@ -536,6 +545,8 @@ export class Conn {
     this.coasting = false;
     if (!c.blowCommitted || !c.ap.speed) this.blowStopped = false;
     else if (input.depthRate < -CONN.blowRiseRate) this.blowStopped = true;
+    // Bow far down under the blow with the air already carrying the boat: the propeller drives it down.
+    else if (tel.pitch < -CONN.blowBowDown && sim.telemetry().netBuoyancy > CONN.blowLight * 9.81) this.blowStopped = true;
     if (this.blowStopped) return 0;
     if (crashStop || shoalBrake) {
       target = tel.u > 0 ? -astern : maxRpsAstern;

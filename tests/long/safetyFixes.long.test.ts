@@ -11,6 +11,7 @@ const boat = (init: InitialConditions): Controller => {
   c.crewTakesAll();
   return c;
 };
+const DEG = Math.PI / 180;
 const said = (c: Controller, re: RegExp) => c.log.some((e) => re.test(e.text));
 const run = (c: Controller, seconds: number, each?: () => void) => {
   for (let i = 0; i < seconds * 100; i++) {
@@ -199,5 +200,34 @@ describe('land dead ahead at the shoal speed or slower', () => {
     expect(said(c, /Djuprodren orkar inte/)).toBe(false);
     expect(grounded).toBe(false);
     expect(c.surfaceHold).toBe(true);
+  });
+});
+
+describe('an emergency blow with the bow far down', () => {
+  // The player's rudder hard over at 19 knots at 240 m: the boat sinks in the turn, the safety net blows, and
+  // the turn takes the bow 30° down. The shaft ran 200 rpm into the depth for a minute, until the rise passed 1 m/s.
+  it('the crew takes the way off once the air carries the boat, not while it is still heavy', () => {
+    const c = boat({ depth: 240, neutral: true, speed: 19 * KN });
+    c.submit({ kind: 'setSpeed', knots: 19 }, 'touch');
+    c.submit({ kind: 'setDepth', depth: 240 }, 'touch');
+    c.submit({ kind: 'setHeading', heading: 0 }, 'touch');
+    run(c, 30);
+    c.submit({ kind: 'rudder', angle: -25 }, 'touch');
+    let driven = 0; // [s] with the bow more than 20° down and the shaft still turning ahead
+    let stoppedHeavy = false;
+    let deepest = 0;
+    let s = 0;
+    while (c.sim.y[2]! > 20 && s++ < 400) {
+      run(c, 1);
+      const t = c.sim.telemetry();
+      deepest = Math.max(deepest, t.depth);
+      if (c.blowCommitted && t.pitch < -20 * DEG && t.rps > 1) driven++;
+      stoppedHeavy ||= c.conn.blowStopped && t.netBuoyancy < 0;
+    }
+    expect(said(c, /Assistent: nödblåsning!/)).toBe(true);
+    expect(driven).toBeLessThan(15);
+    expect(stoppedHeavy).toBe(false);
+    expect(deepest).toBeLessThan(280);
+    expect(c.sim.y[2]!).toBeLessThan(21);
   });
 });
