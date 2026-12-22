@@ -82,6 +82,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #02121c; col
 }
 .touch-btn[hidden] { display: none; }
 .touch-btn.pressed { background: var(--accent); color: #02121c; }
+.touch-btn:focus-visible, .helm-plan:focus-visible, .helm-tab:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 
 
 body.touch .mode { top: max(8px, env(safe-area-inset-top)); }
@@ -224,6 +225,23 @@ legend { color: var(--muted); padding: 0 4px; }
 }
 .helm-readout:empty { visibility: hidden; }
 .helm-depth-row { display: flex; gap: 4px; align-items: stretch; }
+/* The time left of a steady change, on the scale's lower end; it takes no taps. */
+.helm-depth-box { position: relative; display: flex; }
+.helm-depth-time {
+  position: absolute; left: 1px; right: 1px; bottom: 1px; padding: 1px 0; border-radius: 0 0 6px 6px; text-align: center; pointer-events: none;
+  font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--text); background: rgba(4, 16, 24, 0.8);
+}
+.helm-depth-time:empty { display: none; }
+/* ±5 m on phones, where 5 m is a pixel or two of the scale (computers have the arrow keys). */
+.helm-depth-steps { display: none; gap: 4px; }
+/* Expert mode: Auto and Hand take the same room, or the telegraph moved under the pointer. */
+.helm.expert .helm-depth { width: 160px; }
+.helm.expert .helm-depth-row { width: 100%; }
+.helm.expert .helm-depth-side { flex: 1 1 auto; }
+.helm.expert .helm-course { width: 352px; }
+.helm.expert .helm-band-row { width: 100%; }
+.helm.expert .helm-band { flex: 1 1 auto; width: auto; min-width: 0; }
+.helm.expert .helm-course-btns { display: flex; min-height: 34px; }
 .helm-depth-btns { display: flex; flex-direction: column; gap: 4px; justify-content: space-between; }
 .helm-depth-scale, .helm-band {
   display: block; border: 1px solid var(--panel-border); border-radius: 8px; background: var(--panel-bg);
@@ -445,6 +463,10 @@ body.cutaway #log { pointer-events: none; }
   .helm-readout { font-size: 13px; }
   .helm-depth-side { gap: 4px; justify-content: space-between; }
   .helm-depth-side .touch-btn:not(.helm-small) { height: 40px; }
+  .helm-depth-steps:not([hidden]) { display: flex; }
+  .helm .helm-depth-steps .touch-btn.helm-step { flex: 1 1 0; min-width: 0; height: 30px; padding: 0; font-size: 12px; }
+  .helm.expert .helm-depth { width: 178px; }
+  .helm.expert .helm-course { width: 100%; }
   .helm-depth-scale { width: 52px; height: 150px; }
   .helm-course { width: 100%; }
   .helm-band-row { width: 100%; }
@@ -518,6 +540,10 @@ body.cutaway #log { pointer-events: none; }
   .helm-course { grid-area: course; }
   .helm-depth-scale { height: 116px; }
   .helm-depth-side .touch-btn:not(.helm-small) { height: 34px; }
+  /* Low: the ±5 m buttons in a column of their own beside the modes. */
+  .helm-depth-side { flex-direction: row; }
+  .helm-depth-steps { flex-direction: column; width: 40px; }
+  .helm .helm-depth-steps .touch-btn.helm-step { height: auto; }
   /* 300 px before the log: smaller, so that the battery's last digit is not cut off ("Ytläge bat 10"). */
   #status { max-width: 300px; gap: 6px; padding: 0 8px; font-size: 11.5px; }
   /* Low screens: the panel takes the height under the status bar, over the controls' middle (✕ closes it). */
@@ -536,7 +562,7 @@ body.cutaway #log { pointer-events: none; }
 /* The chart's width on a computer: 400 px, narrower on mid-sized screens so the log fits beside it. */
 :root { --nav-w: clamp(260px, calc(100vw - 640px), 400px); }
 #nav {
-  top: 12px; right: 64px; width: var(--nav-w); height: min(460px, calc(100% - var(--helm-h, 200px) - 30px));
+  top: 12px; right: 64px; width: var(--nav-w); height: min(500px, calc(100% - var(--helm-h, 200px) - 30px));
   display: flex; flex-direction: column; gap: 6px; pointer-events: auto; padding: 8px 10px; z-index: 4;
 }
 #nav[hidden] { display: none; }
@@ -607,6 +633,8 @@ body.cutaway #course { display: none; }
 #log.idle:not(.expanded) { opacity: 0; pointer-events: none; }
 #log .log-entry { line-height: 1.4; text-shadow: 0 1px 2px #000; transition: opacity 0.8s ease; }
 #log .log-entry.error { color: #ff8a8a; font-weight: 700; }
+/* On a dense ground of its own: over a bright sky the window alone gave 1.9:1; this gives over 4.5:1 on white. */
+#log:not(.expanded) .log-entry.error { background: rgba(4, 16, 24, 0.86); border-radius: 4px; margin: 0 -4px; padding: 0 4px; }
 #log .log-entry.error.fading { transition-duration: 1.5s; }
 #log .log-entry.fading { opacity: 0; }
 #log:not(.expanded) .log-entry:not(.live) { display: none; }

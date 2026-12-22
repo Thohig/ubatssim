@@ -124,7 +124,7 @@ Kontrollerna längst ner visas alltid, på dator och mobil.
 | Kontroll | Var | Funktion |
 |---|---|---|
 | **Yta / Periskop / Djup** | Vänster | Vilket slags djup du vill ha; det som gäller lyser. **Yta** är en vanlig stigning (se [Hur besättningen väljer](#hur-besättningen-väljer)). **Periskop** är 13 m, och i ytläge dyker ubåten dit. **Djup** går tillbaka till ditt senaste djupa djupmål (först 50 m). |
-| **Djupskala** | Vänster | Visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Skalan är kvadratisk, så de grunda metrarna får plats. Tryck eller dra för att välja djup i steg om 5 m. Målet sätts när du släpper. |
+| **Djupskala** | Vänster | Visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Skalan är kvadratisk, så de grunda metrarna får plats. En vit pil visar djupet om 45 s, och när ändringen är jämn står ungefärlig tid kvar längst ned på skalan. Tryck eller dra för att välja djup i steg om 5 m. Målet sätts när du släpper. På mobil ändrar **▲ 5** och **▼ 5** målet 5 m i taget, och upprepas när du håller in dem. |
 | **Kompass** | Höger | Visar 60° åt varje håll från kursen (röd linje), med kursmålet. Tryck eller dra för att välja kurs i steg om 5°. Bojen (depåfartyget) syns som en gul prick, och **Mot bojen** styr mot den. |
 | **Planraden** | Mitten, ovanför telegrafen | Vad besättningen gör just nu, till exempel "Går ned till 100 m." eller "Låter farten avta mot 4 knop." Ett tryck öppnar detaljerna. |
 | **Auto / Hand** (expertläge) | Vid djupskalan och kompassen | Vem som styr djupet och kursen. På mobil en knapp som visar Auto eller Hand (gul) och växlar vid tryck. |
@@ -140,6 +140,8 @@ Kontrollerna längst ner visas alltid, på dator och mobil.
 | **Vyknapparna** | En kolumn mitt i högerkanten (låga fönster: mellan telegrafen och kompassen; mobil: under Vyer ▾) | Ikoner, uppifrån: ögat byter vy, sjökortet och sonarbågarna öppnar sjökortet och sonaren, och under dem hissar och sänker periskopet, snorkeln och radarn masterna (en mast som är uppe lyser). |
 
 En flik eller planraden är gul när du sköter något av systemen själv. Håll in rodrens knappar så upprepas de, och fortare ju längre du håller.
+
+**Ångra ett drag:** tryck Esc, eller dra långt åt sidan om skalan innan du släpper, så ges ingen order. Höger musknapp ger ingen order. **Med tangentbordet:** Tab går mellan knapparna, och Enter eller mellanslag trycker på den som är markerad. Efter ett klick är mellanslag åter Håll kurs och djup.
 
 Vyknapparna gör samma sak som V, P, N, K och H, och Zoom och Brg uppe till höger samma sak som Z och B. **Ögat** byter mellan yttre vy, brygga, periskop, manöverrum och genomskärning (C går direkt till snittet). Periskopet och snorkeln visas när ubåten är grundare än 25 m eller en mast är uppe. Ögat visas alltid: djupt byter det mellan yttre vy, manöverrum och snitt. **Sjökortet** (K) och **sonaren** (H) öppnar sjökortet och sonaren (se [Sonar och sjökort](#sonar-och-sjökort)).
 
@@ -248,11 +250,11 @@ Besättningen ändrar farten bara när den sköter farten: Stopp (full back till
 
 ## Instrumentpanelen
 
-Panelen uppe till vänster visar från början bara tid, djup, fart, kurs, vatten under kölen och batteri, och det du sköter själv. Resten ligger under knappen **Mer ▾** längst ned. På mobil visas hela panelen när du trycker på statusraden.
+Panelen uppe till vänster visar från början bara tid, djup, fart, kurs, vatten under kölen och batteri, och det du sköter själv. I expertläge står stampvinkel, roder och djuproder alltid kvar på samma plats. Resten ligger under knappen **Mer ▾** längst ned. På mobil visas hela panelen när du trycker på statusraden.
 
 - **Djup, fart och kurs:** med målet (→) när besättningen sköter dem. I ytläge visar djupet "→ yta": ubåten flyter och djuprodret ligger i noll. Farten är farten genom vattnet, som loggen mäter.
 - **Stampvinkel och krängning.**
-- **Under köl:** ekolodets djup under kölen. Rött under 5 m och vid grundstötning.
+- **Under köl:** det minsta vattnet under fören, mitten och aktern, med stampvinkeln: med fören ned är det fören som når botten först. Rött under 5 m och vid grundstötning.
 - **Roder och djuproder:** verkligt utslag och kommenderat utslag (orange markering). Rodren rör sig med begränsad hastighet, ~4°/s.
 - **Trim:** Tung, Neutral eller Lätt (±100 kg), och Ytläge när ubåten inte är helt nedsänkt.
 - **Batteri:** laddningen i procent, "↑ laddas" när dieslarna laddar. Gul under 30 %, röd under 10 %.
@@ -292,7 +294,7 @@ Vatten kan tränga in i tryckskrovets avdelningar genom hål. Inflödet är Q = 
 - **Ubåtens eget ljud** växer med farten (30 log), med kavitation över 6 knop + 1 knop per 10 m djup, och med 24 dB när dieslarna går.
 - **Sonarvyn** (Sonar, H) är ett vattenfall: bäringen från fören tvärs över, tiden nedåt, starkare signal ljusare. Under den syns kontakterna och ubåtens egen ljudnivå, med skälen (kavitation, dieslarna, en mast som syns).
 
-**Sjökortet** (Karta, K) har norr uppåt och ubåten i mitten, med fyra skalor (− / +). Det visar djupet ur samma botten som fysiken använder, spåret, bojen (eller en pil mot den), fyrarna, sonarens bäringar som streckade linjer, fartyg i sikte från periskopet eller bryggan, radarekon (gröna kryss) och ekona från den senaste pingen (ringar).
+**Sjökortet** (Karta, K) har norr uppåt och ubåten i mitten, med fyra skalor (− / +). Det visar djupet ur samma botten som fysiken använder, spåret, bojen (eller en pil mot den), fyrarna, sonarens bäringar som streckade linjer, fartyg i sikte från periskopet eller bryggan, radarekon (gröna kryss) och ekona från den senaste pingen (ringar). Den blå linjen framåt är var ubåten beräknas vara om 1, 2 och 3 minuter, med giren och strömmen, den streckade blå linjen är den beordrade kursen, och det röda strecket är hur långt ett Stopp tar (ungefär 150 m i 8 knop och 460 m i 19). Tryck eller dra på kortet för att ge kursen till den punkten (inte med rodret på Hand); släpp utanför kortet eller tryck Esc för att ångra.
 
 ## Aktiv sonar och radar
 

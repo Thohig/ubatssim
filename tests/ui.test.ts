@@ -254,9 +254,9 @@ describe('instrument panel', () => {
     const el = document.createElement('div');
     const update = createInstruments(el, c);
     const t = c.sim.telemetry();
-    update({ ...t, depthUnderKeel: 3 });
+    update({ ...t, leastUnderKeel: 3 });
     expect(el.querySelector('.alarm')).not.toBeNull();
-    update({ ...t, depthUnderKeel: 200 });
+    update({ ...t, leastUnderKeel: 200 });
     expect(el.querySelector('.alarm')).toBeNull();
   });
 });

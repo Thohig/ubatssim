@@ -18,7 +18,7 @@ export const TIPS: readonly Tip[] = [
   {
     id: 'periscope',
     when: (_, t) => t.periscope > 0.99 && t.periscopeHeadDepth < 0,
-    text: T`Periskopet är uppe. Dra i bilden för att vrida det, och tryck + och − för att förstora. Sänk det innan ubåten går djupare eller fortare.`,
+    text: T`Periskopet är uppe. Dra i bilden för att vrida det, och tryck Z eller Zoom för att förstora. Sänk det innan ubåten går djupare eller fortare.`,
   },
   {
     id: 'contact',

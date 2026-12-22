@@ -9,6 +9,10 @@
  *  lighthouses, sonar bearing lines, vessels in sight from a raised
  *  periscope or the bridge, radar echoes (green crosses) and the last
  *  ping's echoes (rings). "Radar" in the head turns the radar on and off.
+ *  Ahead of the boat: where it is in 1, 2 and 3 minutes (with the turn and
+ *  the current, forecast.ts), the ordered course (dashed) and the distance
+ *  a stop takes (a red bar). A tap or a drag on the chart orders the course
+ *  to that point; let go outside the chart, or Esc, orders nothing.
  *  Sonar: bearing relative to the bow across, time downwards (newest at
  *  the top), brighter for a stronger signal; the contacts and the boat's
  *  own noise below. "Ping" in the head sends
@@ -25,6 +29,8 @@ import { heightFunction, seabedDepth } from '../sim/terrain';
 import { getLang, shown, tr } from '../i18n/lang';
 import { areaCourses } from '../control/courses';
 import { h } from './dom';
+import { FORECAST, forecastTrack, stoppingDistance } from './forecast';
+import { bindDrag } from './helm/drag';
 
 export type NavMode = 'chart' | 'sonar';
 
@@ -151,6 +157,19 @@ export interface NavPanel {
 export interface NavActions {
   ping(): void;
   radar(): void;
+  /** A tap on the chart: the course to that point [°]. */
+  course(heading: number): void;
+}
+
+/** A tap this near the boat [px] gives no course. */
+const TOO_NEAR = 14;
+
+/** The course [°, whole] from the middle of a chart of w × h px to a point on it (fractions), or null too near the boat. */
+export function chartCourse(fx: number, fy: number, w: number, hgt: number): number | null {
+  const e = (fx - 0.5) * w;
+  const n = (0.5 - fy) * hgt;
+  if (Math.hypot(e, n) < TOO_NEAR) return null;
+  return Math.round(((Math.atan2(e, n) * 180) / Math.PI + 360) % 360) % 360;
 }
 
 /** Seconds a ping's echoes stay on the chart. */
@@ -185,6 +204,17 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
   close.addEventListener('click', () => set(null));
   const canvas = h('canvas', { class: 'nav-canvas' });
   const info = h('div', { class: 'nav-info' });
+  // A tap or a drag on the chart: the course there. Not while the player has the rudder in hand, as the
+  // compass band is away then: a tap must not give the rudder back to the crew unseen.
+  let coursePreview: number | null = null;
+  let canSteer = false;
+  bindDrag(
+    canvas,
+    (fx, fy) => chartCourse(fx, fy, size.w, size.h),
+    (v) => (coursePreview = v),
+    (heading) => actions?.course(heading),
+    { along: 'both', enabled: () => mode === 'chart' && !!actions && canSteer },
+  );
   root.replaceChildren(h('div', { class: 'helm-panel-head' }, h('div', { class: 'helm-tabs', role: 'tablist' }, tabs.chart, tabs.sonar), radarBtn, pingBtn, zoomBox, close), canvas, info);
   root.hidden = true;
   if (typeof ResizeObserver !== 'undefined') {
@@ -408,8 +438,71 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
         g.fill();
         g.stroke();
       }
-      // The boat: a triangle along the heading.
+      // The ordered course (dashed), and the one under the finger with its figure.
       const hd = t.heading;
+      const ray = (course: number, len: number, color: string, from = 12): [number, number] => {
+        const a = course * DEG;
+        g.strokeStyle = color;
+        g.lineWidth = 1.5;
+        g.setLineDash([6, 4]);
+        g.beginPath();
+        g.moveTo(bx + Math.sin(a) * from, by - Math.cos(a) * from);
+        g.lineTo(bx + Math.sin(a) * len, by - Math.cos(a) * len);
+        g.stroke();
+        g.setLineDash([]);
+        return [bx + Math.sin(a) * len, by - Math.cos(a) * len];
+      };
+      canSteer = c.ap.heading;
+      const ordered = c.ap.heading ? (c.ascent.headingGoal() ?? c.setpoints.heading) : null;
+      const reach = Math.min(w, H) * 0.36;
+      if (coursePreview !== null) {
+        const [x, y] = ray(coursePreview, reach, '#ffd166');
+        g.fillStyle = '#ffd166';
+        g.fillText(`${String(coursePreview).padStart(3, '0')}°`, x + 4, y - 4);
+      } else if (ordered !== null && (Math.abs(t.u) > 0.3 || Math.abs(((ordered - hd / DEG + 540) % 360) - 180) > 2)) ray(ordered, reach, 'rgba(95, 211, 255, 0.55)');
+      // Where the boat is in 1, 2 and 3 minutes, unless it hardly moves on this scale.
+      const crew = c.crewSpeed();
+      const goalKnots = crew ? crew.knots : c.ap.speed ? c.setpoints.speed : null;
+      const ahead = forecastTrack({
+        at: pos,
+        heading: hd,
+        course: ordered,
+        turnRate: t.r,
+        speed: t.u,
+        goalSpeed: goalKnots === null ? null : goalKnots * KN,
+        current: [t.current[0], t.current[1]],
+      });
+      const [ex, ey] = pt(ahead[ahead.length - 1]!.at);
+      if (Math.hypot(ex - bx, ey - by) > 10) {
+        g.strokeStyle = g.fillStyle = '#8fe3ff';
+        g.lineWidth = 1.5;
+        g.beginPath();
+        g.moveTo(bx, by);
+        for (const p of ahead) g.lineTo(...pt(p.at));
+        g.stroke();
+        for (const p of ahead) {
+          if (!(FORECAST.marks as readonly number[]).includes(p.t)) continue;
+          const [x, y] = pt(p.at);
+          g.beginPath();
+          g.arc(x, y, 3, 0, 2 * Math.PI);
+          g.fill();
+          if (Math.hypot(ex - bx, ey - by) > 40) g.fillText(String(p.t / 60), x + 6, y + 4);
+        }
+      }
+      // The distance a stop takes: a bar across the heading.
+      const stopPx = (stoppingDistance(t.u / KN) * Math.min(w, H)) / 2 / half;
+      if (stopPx > 8) {
+        const sx = bx + Math.sin(hd) * stopPx;
+        const sy = by - Math.cos(hd) * stopPx;
+        g.strokeStyle = '#ff6b6b';
+        g.lineWidth = 2.5;
+        g.beginPath();
+        g.moveTo(sx - Math.cos(hd) * 7, sy - Math.sin(hd) * 7);
+        g.lineTo(sx + Math.cos(hd) * 7, sy + Math.sin(hd) * 7);
+        g.stroke();
+      }
+      g.lineWidth = 1;
+      // The boat: a triangle along the heading.
       g.fillStyle = '#5fd3ff';
       g.beginPath();
       g.moveTo(bx + Math.sin(hd) * 9, by - Math.cos(hd) * 9);
@@ -428,7 +521,8 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
       g.fillText(bar >= 1000 ? `${bar / 1000} km` : `${bar} m`, 8, H - 16);
     }
     const t = sim.telemetry();
-    const lines: (string | [string, string])[] = [tr`Djup under kölen ${Math.max(0, t.depthUnderKeel).toFixed(0)} m · botten ${Math.max(0, t.seabedDepth).toFixed(0)} m`];
+    const stop = Math.round(stoppingDistance(t.u / KN) / 10) * 10;
+    const lines: (string | [string, string])[] = [tr`Djup under kölen ${Math.max(0, t.leastUnderKeel).toFixed(0)} m · botten ${Math.max(0, t.seabedDepth).toFixed(0)} m`];
     if (ctx.waypoint) {
       const dn = ctx.waypoint[0] - pos[0];
       const de = ctx.waypoint[1] - pos[1];
@@ -437,6 +531,8 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
     // Whole sentences: a lone "uppe" stands for something else in the crew's lines.
     const silent = t.radar > 0.99 ? (t.radarHeadDepth < 0 ? tr`Radarn tyst, masten uppe.` : tr`Radarn tyst, masten uppe, under vattnet.`) : t.radar > 0.01 ? tr`Radarn tyst, masten rör sig.` : tr`Radarn tyst, masten nere.`;
     lines.push(c.radar.active ? tr`Radarn sänder (${c.radar.echoes.length} ekon).` : silent);
+    if (stop > 0) lines.push(tr`Stoppsträcka ${stop} m (rött). Blått: läget om 1, 2 och 3 minuter.`);
+    if (c.ap.heading) lines.push(tr`Tryck på kortet för att ge kursen dit.`);
     lines.push(tr`Streckat: bäringar från sonaren. Rutor: fartyg i sikte. Kryss: radarekon. Ringar: ekon från pingen.`);
     setInfo(lines);
   }

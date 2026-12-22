@@ -80,13 +80,13 @@ function changed(canvas: HTMLCanvasElement, key: string): boolean {
 
 /**
  * The depth scale: water, sea bed, the safety net's limit (`limit`), ticks,
- * periscope depth, the present depth and the target (warn colour while the
- * finger is down, `preview`).
+ * periscope depth, the present depth, an arrow to the depth in 45 s (`ahead`,
+ * forecast.ts) and the target (warn colour while the finger is down, `preview`).
  */
-export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: number | null, preview: boolean, limit: number, col: Colors): void {
+export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: number | null, preview: boolean, limit: number, ahead: number | null, col: Colors): void {
   // Rounded to about a pixel: the scale is ~0.7 px/m at 30 m and coarser below.
   const size = sizeOf(canvas);
-  if (!changed(canvas, `${size.w}x${size.h} ${Math.round(t.depth * 2)} ${target} ${preview} ${Math.round(t.seabedDepth)} ${limit}`)) return;
+  if (!changed(canvas, `${size.w}x${size.h} ${Math.round(t.depth * 2)} ${target} ${preview} ${Math.round(t.seabedDepth)} ${limit} ${ahead === null ? '' : Math.round(ahead * 2)}`)) return;
   const g = canvas2d(canvas);
   if (!g) return;
   const { w, h: H } = size;
@@ -122,6 +122,20 @@ export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: 
   // Present depth.
   g.fillStyle = col.text;
   g.fillRect(0, y(t.depth) - 1, w, 2);
+  // Where it goes: an arrow from the present depth, when it is long enough to see.
+  if (ahead !== null && Math.abs(y(ahead) - y(t.depth)) >= 5) {
+    const x = w * 0.62;
+    const tip = y(ahead);
+    const dir = Math.sign(tip - y(t.depth));
+    const head = Math.min(6, Math.abs(tip - y(t.depth)));
+    g.fillRect(x - 1, Math.min(y(t.depth), tip - dir * head), 2, Math.abs(tip - y(t.depth)) - head);
+    g.beginPath();
+    g.moveTo(x, tip);
+    g.lineTo(x - 5, tip - dir * head);
+    g.lineTo(x + 5, tip - dir * head);
+    g.closePath();
+    g.fill();
+  }
   // Target.
   if (target !== null) {
     const ty = y(target);

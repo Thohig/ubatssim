@@ -29,13 +29,15 @@
  * system over and "Ta över". Both phone and computer variants are in the
  * DOM everywhere; style.css picks.
  *
+ * Next to a control the pointer lets go without an order, and Esc undoes a drag (drag.ts).
+ *
  * The parts: mappings.ts (screen position ↔ depth, bearing, angle; pure,
  * exported for the tests), canvas.ts (drawing on 2D canvases), drag.ts
  * (tap or drag), panels.ts (the five panels) and this file, which builds the
  * controls and updates them.
  */
 import type { BoatView } from '../../control/boatView';
-import { CREW_NAME, CREW_NOUN, CREW_ROLE, HELM_MAX_DEPTH, LOCK_TEXT, MANOEUVRE_SYSTEMS, PERISCOPE_DEPTH, TELEGRAPH } from '../../control/crew';
+import { CREW_NAME, CREW_NOUN, CREW_ROLE, HELM_MAX_DEPTH, LOCK_TEXT, MANOEUVRE_SYSTEMS, MAX_DIVE_DEPTH, PERISCOPE_DEPTH, TELEGRAPH } from '../../control/crew';
 import { MANOEUVRE_NAME } from '../../control/conn';
 import { LIMITS } from '../../control/parser';
 import type { Telemetry } from '../../sim/simulation';
@@ -45,8 +47,9 @@ import { submitPeriscopeDepth, submitSurface } from '../keyboard';
 import { haptic, makeButton, type ScreenButton } from '../button';
 import { isCompact } from '../compact';
 import { colors, drawCompassBand, drawDepthScale, drawGauge, observer, type Colors } from './canvas';
+import { DepthForecast } from '../forecast';
 import { bindDrag } from './drag';
-import { DEG, angleText, bandBearing, bearing3, bearingTo, fmt, fractionToDepth, gaugeAngle, setText, setTitle, telegraphIndex } from './mappings';
+import { DEG, angleText, bandBearing, bearing3, bearingTo, fmt, fractionToDepth, gaugeAngle, setText, setTitle, telegraphIndex, timeText } from './mappings';
 import { PANELS, PANEL_SYSTEM, PANEL_TITLE, createPanels, type Panel } from './panels';
 
 export { BAND_HALF_WIDTH, bandBearing, bandFraction, depthToFraction, fractionToDepth, gaugeAngle, telegraphIndex } from './mappings';
@@ -127,17 +130,22 @@ export function createHelm(
 
   // ---- Depth: target scale (Auto) or stern planes (Hand).
   const depthReadout = h('div', { class: 'helm-readout' });
+  // The time left of a steady change of depth, over the scale's lower end (it takes no room of its own).
+  const depthTime = h('div', { class: 'helm-depth-time' });
   const depthSwitch = axisSwitch('depth');
   const depthCanvas = h('canvas', { class: 'helm-depth-scale', 'aria-label': tr`Djupskala: tryck eller dra för att välja djup` });
   let depthPreview: number | null = null;
+  const forecast = new DepthForecast();
   bindDrag(
     depthCanvas,
-    (_fx, fy) => fractionToDepth(fy),
+    // Not deeper than the safety net lets the order go: the preview showed 300 m, the crew went to 250.
+    (_fx, fy) => Math.min(fractionToDepth(fy), getCtx()?.ctrl.options.crew.safetyNet ? MAX_DIVE_DEPTH : HELM_MAX_DEPTH),
     (v) => {
       depthPreview = v;
       redraw();
     },
     (depth) => submit((c) => c.submit({ kind: 'setDepth', depth }, 'touch')),
+    { along: 'y' },
   );
   // The deepest target the player gave last: Djup goes back there.
   let lastDeep: number | null = null;
@@ -151,6 +159,13 @@ export function createHelm(
   });
   const modeBtns = [surfaceBtn, periscopeBtn, deepBtn] as const;
   const depthAutoBtns = h('div', { class: 'helm-depth-btns helm-modes', role: 'group', 'aria-label': tr`Djupläge` }, ...modeBtns);
+  // A few pixels on a phone's scale are 5 m: these give exactly that, faster and faster while held.
+  const stepBtns = h(
+    'div',
+    { class: 'helm-depth-steps', role: 'group', 'aria-label': tr`Ändra djupmålet` },
+    button({ label: '▲ 5', title: tr`Djupmålet 5 m grundare`, order: { kind: 'adjustDepth', deltaMetres: -5 }, repeat: true, className: 'helm-step' }),
+    button({ label: '▼ 5', title: tr`Djupmålet 5 m djupare`, order: { kind: 'adjustDepth', deltaMetres: 5 }, repeat: true, className: 'helm-step' }),
+  );
   const planesGauge = h('canvas', { class: 'helm-depth-scale helm-planes', 'aria-label': tr`Djuproder: tryck eller dra för att lägga rodret` });
   let planesPreview: number | null = null;
   bindDrag(
@@ -161,6 +176,7 @@ export function createHelm(
       redraw();
     },
     (angle) => submit((c) => c.submit({ kind: 'planes', angle }, 'touch')),
+    { along: 'y' },
   );
   const depthHandBtns = h(
     'div',
@@ -175,7 +191,7 @@ export function createHelm(
     'div',
     { class: 'helm-group helm-depth' },
     h('div', { class: 'helm-head' }, h('span', { class: 'touch-label' }, tr`Djup`), depthReadout, depthSwitch.chip),
-    h('div', { class: 'helm-depth-row' }, depthCanvas, planesGauge, h('div', { class: 'helm-depth-side' }, depthSwitch.el, depthAutoBtns, depthHandBtns)),
+    h('div', { class: 'helm-depth-row' }, h('div', { class: 'helm-depth-box' }, depthCanvas, depthTime), planesGauge, h('div', { class: 'helm-depth-side' }, depthSwitch.el, depthAutoBtns, stepBtns, depthHandBtns)),
   );
 
   // ---- Course: compass band (Auto) or rudder (Hand).
@@ -193,8 +209,10 @@ export function createHelm(
     },
     (heading) => submit((c) => c.submit({ kind: 'setHeading', heading }, 'touch')),
     // Freeze the band while the finger is down, so the target does not slide as the boat turns.
-    () => {
-      if (last) bandCentre = last.t.heading * DEG;
+    {
+      onStart: () => {
+        if (last) bandCentre = last.t.heading * DEG;
+      },
     },
   );
   const buoyBtn = button({
@@ -255,8 +273,7 @@ export function createHelm(
       bells.forEach((b, k) => b.el.classList.toggle('preview', k === i));
     },
     (i) => submit((c) => c.submit({ kind: 'setSpeed', knots: TELEGRAPH[i]!.knots }, 'touch')),
-    undefined,
-    isCompact,
+    { enabled: isCompact },
   );
   // While the crew runs its own speed for a while (rising, giving the planes way) the bells dim but still take
   // orders, the readout says why, and the telegraph is back at the ordered bell when it ends.
@@ -352,6 +369,7 @@ export function createHelm(
     });
     depthCanvas.hidden = !depthAutoOn;
     depthAutoBtns.hidden = !depthAutoOn;
+    stepBtns.hidden = !depthAutoOn;
     planesGauge.hidden = depthAutoOn;
     depthHandBtns.hidden = depthAutoOn;
     courseAuto.hidden = !headingAutoOn;
@@ -362,6 +380,12 @@ export function createHelm(
 
     // Readouts.
     const depthTarget = depthPreview ?? (depthAutoOn ? (c.surfaceHold ? 0 : c.setpoints.depth) : null);
+    forecast.add(t.t, t.depthRate);
+    // Where the crew takes the boat now: on the way up from the deep first to 35 m, where it listens.
+    const goal = depthAutoOn ? (c.surfaceHold ? null : c.depthGoal) : null;
+    const left = depthPreview === null && goal !== null && Math.abs(goal - c.setpoints.depth) < 1 ? forecast.timeLeft(depth, goal) : null;
+    setText(depthTime, left === null ? '' : timeText(left));
+    setTitle(depthTime, left === null ? '' : tr`Ungefärlig tid kvar till djupmålet`);
     const planesCmd = planesPreview ?? Math.round(t.sternPlanesCmd * DEG);
     setText(
       depthReadout,
@@ -441,7 +465,7 @@ export function createHelm(
     const col = pal();
     if (depthAutoOn) {
       const limit = c.options.crew.safetyNet ? c.assist.depthLimit() : HELM_MAX_DEPTH;
-      drawDepthScale(depthCanvas, t, depthTarget, depthPreview !== null, limit, col);
+      drawDepthScale(depthCanvas, t, depthTarget, depthPreview !== null, limit, forecast.ahead(depth, goal), col);
     } else drawGauge(planesGauge, true, planesCmd, t.sternPlanes * DEG, LIMITS.maxPlanes, planesPreview !== null, col);
     if (headingAutoOn) drawCompassBand(band, t, heading, bandCentre, courseTarget, coursePreview !== null, ctx.waypoint, col);
     else drawGauge(rudderGauge, false, rudderCmd, t.rudder * DEG, LIMITS.maxRudder, rudderPreview !== null, col);

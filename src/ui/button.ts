@@ -37,9 +37,26 @@ export function haptic(): void {
 }
 
 /**
+ * Whether the player moves between the controls with Tab: Enter and the space bar then press the button in
+ * focus. After a tap or a click the space bar is the game's own key (hold course and depth), though the
+ * button just pressed still has the focus.
+ */
+let tabbing = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => (tabbing ||= e.key === 'Tab'), true);
+  window.addEventListener('pointerdown', () => (tabbing = false), true);
+}
+
+/** Whether a key goes to the button in focus and not to the game (keyboard.ts). */
+export function keyPressesButton(e: KeyboardEvent): boolean {
+  return tabbing && (e.key === ' ' || e.key === 'Enter') && e.target instanceof Element && e.target.closest('button, a, input, select, summary') !== null;
+}
+
+/**
  * A screen button. Steering buttons act on pointerdown (and repeat while
  * held when `repeat` is set); buttons with an `action` act on click, since
  * iOS only shows the on-screen keyboard for focus() inside a click handler.
+ * A click without a press before it comes from the keyboard or a screen reader and acts too, once.
  */
 export function makeButton(b: ScreenButton, fire: (b: ScreenButton) => void): HTMLButtonElement {
   const el = document.createElement('button');
@@ -57,8 +74,21 @@ export function makeButton(b: ScreenButton, fire: (b: ScreenButton) => void): HT
     el.addEventListener('click', () => fire(b));
     return el;
   }
+  let pressed = false;
+  // A held Enter would click up to 30 times a second.
+  el.addEventListener('keydown', (e) => {
+    // After a tap the space bar is the game's (keyboard.ts): no press here, whatever the browser makes of it.
+    pressed = e.key === ' ' && !tabbing;
+    if (e.repeat && e.key === 'Enter') e.preventDefault();
+  });
+  el.addEventListener('click', () => {
+    if (!pressed) fire(b);
+    pressed = false;
+  });
   el.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
     e.preventDefault();
+    pressed = true;
     el.classList.add('pressed');
     haptic();
     fire(b);

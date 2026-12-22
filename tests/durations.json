@@ -23,6 +23,7 @@
   "tests/electrics.test.ts": 6.2,
   "tests/envModel.test.ts": 0,
   "tests/flooding.test.ts": 22.8,
+  "tests/forecast.test.ts": 3.0,
   "tests/freeSurface.test.ts": 2.4,
   "tests/game.test.ts": 4.7,
   "tests/helm.test.ts": 1,

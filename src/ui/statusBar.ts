@@ -48,7 +48,7 @@ export function statusFields(t: Telemetry): {
     time: t.t < 3600 ? formatSimTime(t.t).slice(3) : formatSimTime(t.t),
     speed: kn < -0.05 ? `${tr`back`} ${f1(-kn)} kn` : `${f1(Math.max(0, kn))} kn`,
     // The water under the keel only where it matters (the bar is narrow).
-    keel: t.grounded ? tr`GRUND!` : t.depthUnderKeel < KEEL_SHOWN ? tr`köl ${Math.round(Math.max(0, t.depthUnderKeel))} m` : '',
+    keel: t.grounded ? tr`GRUND!` : t.leastUnderKeel < KEEL_SHOWN ? tr`köl ${Math.round(Math.max(0, t.leastUnderKeel))} m` : '',
     trim,
     battery: `${Math.round(t.battery * 100)} %${t.batteryPower < -1000 ? '↑' : ''}`,
     leak: (() => {
@@ -56,7 +56,7 @@ export function statusFields(t: Telemetry): {
       const open = t.compartments.some((x) => x.holeArea > 0);
       return open || water > 0.05 ? tr`LÄCKA ${water.toFixed(1).replace('.', ',')} m³` : '';
     })(),
-    keelAlarm: t.grounded || t.depthUnderKeel < 5,
+    keelAlarm: t.grounded || t.leastUnderKeel < 5,
     trimWarn: heavy || light,
     batteryWarn: t.battery < 0.3,
   };

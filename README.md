@@ -33,7 +33,7 @@ Press **Till sjöss**. Your boat starts on the surface with the crew in charge.
 
 - **Speed:** the engine telegraph at the bottom, or Shift + ↑ / ↓.
 - **Course:** the compass band, or ← / → (10° at a time).
-- **Depth:** Yta, Periskop or Djup and the depth scale, or ↑ / ↓ (5 m at a time). D dives, S surfaces.
+- **Depth:** Yta, Periskop or Djup and the depth scale, or ↑ / ↓ (5 m at a time). The scale's arrow shows the depth in 45 s. A tap on the chart (K) orders the course there. D dives, S surfaces.
 
 | Key | Does |
 |---|---|

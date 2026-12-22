@@ -141,7 +141,7 @@ export function startApp(): void {
     bindLog(logEl, ctrl);
     setInstrumentsOpen(false);
     updateInstruments = createInstruments(instrumentsEl, ctrl);
-    instrumentsKey = layoutKey(ctrl.duties());
+    instrumentsKey = layoutKey(ctrl.duties(), false, ctrl.options.expert);
     ctrl.onLog((e) => audio.onLog(e.text, e.kind, e.source));
     controlFeed.reset();
     ctrl.onLog((e) => controlFeed.onLog(e.text, sim.t, e.energy));
@@ -567,6 +567,7 @@ export function startApp(): void {
       const c = activeCtrl();
       if (c) submitRadarToggle(c, 'touch');
     },
+    course: (heading) => activeCtrl()?.submit({ kind: 'setHeading', heading }, 'touch'),
   });
   const navSwitch = { mode: () => nav.mode, toggle: (m: 'chart' | 'sonar') => nav.toggle(m) };
   // On computers Vy, Per, Snork, Karta and Sonar sit in the screen controls, between the telegraph and the course.
@@ -786,7 +787,7 @@ export function startApp(): void {
         }
       }
       const flooded = tel.compartments.some((x) => x.water > 0.05 || x.holeArea > 0);
-      const key = layoutKey(s.ctrl.duties(), flooded);
+      const key = layoutKey(s.ctrl.duties(), flooded, s.ctrl.options.expert);
       if (key !== instrumentsKey) {
         instrumentsKey = key;
         updateInstruments = createInstruments(instrumentsEl, s.ctrl, flooded);

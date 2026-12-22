@@ -262,8 +262,10 @@ export interface Telemetry {
   grounded: boolean;
   /** Sea bed depth below the boat [m] (negative over land). */
   seabedDepth: number;
-  /** Echo sounder: water depth below the keel [m]. */
+  /** Echo sounder: water depth below the keel amidships [m], what the crew steers by. */
   depthUnderKeel: number;
+  /** The least water under the hull, with the pitch (`Simulation.leastUnderKeel`) [m]: for what is shown and alarms. */
+  readonly leastUnderKeel: number;
 }
 
 export class Simulation {
@@ -793,6 +795,7 @@ export class Simulation {
     const vc = this.currentBody(pos, R);
     const n = this.y[IDX_SHAFT]!;
     const W = this.massProps.mass * E.g;
+    const least = () => this.leastUnderKeel(pos, R);
     return {
       t: this.t,
       position: pos,
@@ -854,7 +857,25 @@ export class Simulation {
       grounded: ext.contact.points > 0,
       seabedDepth: this.ground(pos[0], pos[1]),
       depthUnderKeel: this.ground(pos[0], pos[1]) - (pos[2] + this.cfg.hull.radius),
+      // Computed when read: the page reads it ten times a second, the crew every step does not.
+      get leastUnderKeel() {
+        return least();
+      },
     };
+  }
+
+  /**
+   * The least water under the hull [m]: from the points that ground (`contact.ts`), so bow down or over a slope the
+   * bow or the stern counts, not amidships. The bow touched while the echo sounder amidships still said 8.5 m.
+   */
+  leastUnderKeel(pos: Vec3 = getPos(this.y), R: Mat3 = quatToMat3(getQuat(this.y))): number {
+    let least = Infinity;
+    for (const p of this.contactPoints) {
+      if (p[2] < 0) continue;
+      const w = mat3MulVec(R, p);
+      least = Math.min(least, this.ground(pos[0] + w[0], pos[1] + w[1]) - pos[2] - w[2]);
+    }
+    return least;
   }
 
   /** Mechanical energy: kinetic + gravitational/buoyant potential is not

@@ -4,7 +4,7 @@
  */
 import { HELM_MAX_DEPTH, PERISCOPE_DEPTH, TELEGRAPH } from '../../control/crew';
 import type { Telemetry } from '../../sim/simulation';
-import { getLang } from '../../i18n/lang';
+import { getLang, tr } from '../../i18n/lang';
 
 export const DEG = 180 / Math.PI;
 
@@ -62,6 +62,11 @@ export const fmt = (v: number): string => {
   const s = String(Math.round(v * 10) / 10);
   return getLang() === 'sv' ? s.replace('.', ',') : s;
 };
+
+/** About how long is left [s]: "40 s", "3 min" (tens of seconds under a minute and a half, then minutes). */
+export function timeText(s: number): string {
+  return s < 90 ? tr`~${Math.max(10, Math.round(s / 10) * 10)} s` : tr`~${Math.round(s / 60)} min`;
+}
 
 export function setText(el: HTMLElement, text: string): void {
   if (el.textContent !== text) el.textContent = text;

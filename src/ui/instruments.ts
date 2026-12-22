@@ -139,9 +139,9 @@ const INSTRUMENTS: Record<string, (c: BoatView) => Instrument> = {
       setpoint: (k) => (k.ap.heading ? `→ ${String(Math.round(k.setpoints.heading) % 360).padStart(3, '0')}` : ''),
     }),
   keel: (c) =>
-    row(tr`Under köl (m)`, (t) => (t.grounded ? tr`GRUND!` : f(Math.max(0, t.depthUnderKeel), 1)), c, {
+    row(tr`Under köl (m)`, (t) => (t.grounded ? tr`GRUND!` : f(Math.max(0, t.leastUnderKeel), 1)), c, {
       big: true,
-      classes: (t) => ({ alarm: t.grounded || t.depthUnderKeel < 5 }),
+      classes: (t) => ({ alarm: t.grounded || t.leastUnderKeel < 5 }),
     }),
   trim: (c) =>
     row(tr`Trim`, (t) => ({ surface: tr`Ytläge`, heavy: tr`Tung`, light: tr`Lätt`, neutral: tr`Neutral` })[trimState(t)], c, {
@@ -217,14 +217,16 @@ const ALL_MORE = ['pitch', 'rudder', 'planes', 'sep', 'depthRate', 'sog', 'curre
  * joins it (planes and pitch for the depth, the rudder for the course, the
  * shaft for the speed, trim, buoyancy and tanks for the trim, tanks and HP air for
  * the ballast, the diesels and the load for the charging). Water inside the
- * hull joins it while there is any (`flooded`). Everything else is under "Mer".
+ * hull joins it while there is any (`flooded`). In expert mode the pitch, the rudder and the planes are always
+ * there, in that order: Auto to Hand moved them about under the player's eyes. Everything else is under "Mer".
  */
-export function instrumentLayout(d: CrewDuties, flooded = false): { main: string[]; more: string[] } {
+export function instrumentLayout(d: CrewDuties, flooded = false, expert = false): { main: string[]; more: string[] } {
   const main = ['time', 'sep', 'depth', 'speed', 'heading', 'keel', 'battery'];
   if (flooded) main.push('flood');
   const extra: string[] = [];
-  if (!d.depth) extra.push('pitch', 'planes');
-  if (!d.heading) extra.push('rudder');
+  if (!d.depth || expert) extra.push('pitch');
+  if (!d.heading || expert) extra.push('rudder');
+  if (!d.depth || expert) extra.push('planes');
   if (!d.speed) extra.push('rpm', 'power');
   if (!d.trim) extra.push('trim', 'net');
   if (!d.trim || !d.ballast) extra.push('tanks');
@@ -239,11 +241,11 @@ export function instrumentLayout(d: CrewDuties, flooded = false): { main: string
 }
 
 /** A key that changes when the layout does (rebuild the panel then). */
-export const layoutKey = (d: CrewDuties, flooded = false): string => instrumentLayout(d, flooded).main.join(',');
+export const layoutKey = (d: CrewDuties, flooded = false, expert = false): string => instrumentLayout(d, flooded, expert).main.join(',');
 
 /** Builds the panel for who handles what now (create it again when that changes) and returns its update function. */
 export function createInstruments(el: HTMLElement, ctrl: BoatView, flooded = false): (t: Telemetry) => void {
-  const layout = instrumentLayout(ctrl.duties(), flooded);
+  const layout = instrumentLayout(ctrl.duties(), flooded, ctrl.options.expert);
   const make = (id: string) => INSTRUMENTS[id]!(ctrl);
   const main = layout.main.map(make);
   const more = layout.more.map(make);

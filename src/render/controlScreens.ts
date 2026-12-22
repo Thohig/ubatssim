@@ -167,23 +167,23 @@ export class ControlScreens {
     gauge(138, tr`RODER`, m.rudder, m.rudderCmd, 30);
     gauge(174, tr`DJUPRODER`, m.planes, m.planesCmd, 30);
     // The inclinometer: a bubble in a curved tube, the pitch (bow up to the left).
-    const cx = w - 70;
+    const cx = w - 52;
     const cy = 214;
     g.strokeStyle = DIM;
     g.lineWidth = 10;
     g.beginPath();
-    g.arc(cx, cy - 150, 160, Math.PI / 2 - 0.35, Math.PI / 2 + 0.35);
+    g.arc(cx, cy - 86, 96, Math.PI / 2 - 0.4, Math.PI / 2 + 0.4);
     g.stroke();
-    const a = Math.PI / 2 + Math.max(-0.33, Math.min(0.33, (m.pitch / 30) * 0.33));
+    const a = Math.PI / 2 + Math.max(-0.38, Math.min(0.38, (m.pitch / 30) * 0.38));
     g.fillStyle = Math.abs(m.pitch) > 15 ? WARN : OK;
     g.beginPath();
-    g.arc(cx + 160 * Math.cos(a), cy - 150 + 160 * Math.sin(a), 6, 0, Math.PI * 2);
+    g.arc(cx + 96 * Math.cos(a), cy - 86 + 96 * Math.sin(a), 6, 0, Math.PI * 2);
     g.fill();
     g.fillStyle = DIM;
     g.font = '600 14px monospace';
     g.fillText(`${tr`STAMP`} ${m.pitch >= 0 ? '+' : ''}${shown(dec(m.pitch, 1))}°`, 14, h - 20);
     g.fillText(`${tr`KRÄNG`} ${m.roll >= 0 ? '+' : ''}${shown(dec(m.roll, 1))}°`, 190, h - 20);
-    g.fillText(`${tr`UNDER KÖL`} ${m.underKeel > 999 ? '>999' : m.underKeel.toFixed(0)} m`, 340, h - 20);
+    g.fillText(`${tr`UNDER KÖL`} ${m.underKeel > 999 ? '>999' : m.underKeel.toFixed(0)} m`, 318, h - 20);
   }
 
   private ballast(s: ControlScreensState): void {

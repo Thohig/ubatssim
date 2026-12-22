@@ -712,7 +712,7 @@ export class TrimAssist {
     }
 
     // Keel warning.
-    const underKeel = sim.ground(sim.y[0]!, sim.y[1]!) - (depth + sim.cfg.hull.radius);
+    const underKeel = sim.leastUnderKeel();
     if (this.keelArmed && underKeel < ASSIST.keelWarn) {
       this.keelArmed = false;
       ctrl.addLog(T`Varning: ${Math.max(0, Math.round(underKeel))} m under köl.`, 'error', 'assist');

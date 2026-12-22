@@ -2,7 +2,7 @@ import type { BoatView } from '../control/boatView';
 import { PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../control/crew';
 import { LIMITS } from '../control/parser';
 import type { OrderSource } from '../control/orders';
-import { HOLD_DELAY, repeatDelay } from './button';
+import { HOLD_DELAY, keyPressesButton, repeatDelay } from './button';
 import { cycleView, reportViewBearing, toggleCutaway, togglePeriscope, type ViewState } from './views';
 
 /**
@@ -96,7 +96,7 @@ export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): 
   window.addEventListener('keydown', (e) => {
     const ctrl = getCtrl();
     if (!ctrl) return;
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || keyPressesButton(e)) return;
     const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     const arrow = key.startsWith('Arrow');
     if (!e.repeat) {

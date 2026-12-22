@@ -76,7 +76,7 @@ export class ControlRoomFeed {
         rudderCmd: t.rudderCmd * DEG,
         planes: t.sternPlanes * DEG,
         planesCmd: t.sternPlanesCmd * DEG,
-        underKeel: t.depthUnderKeel,
+        underKeel: t.leastUnderKeel,
       },
       ballast: {
         tanks: t.tanks.map((k) => ({ name: k.name, kind: k.kind, fill: k.fill, vent: k.ventOpen, blow: k.blowOpen })),

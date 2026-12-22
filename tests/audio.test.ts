@@ -68,8 +68,8 @@ describe('sound levels', () => {
     expect(at(0)).toBe(0); // 270 m of water
     const sim = new Simulation({ east: 2560 });
     const t = sim.telemetry();
-    const l = soundLevels(input(sim, { t: { ...t, depthUnderKeel: 2 } }));
-    const l2 = soundLevels(input(sim, { t: { ...t, depthUnderKeel: 8 } }));
+    const l = soundLevels(input(sim, { t: { ...t, leastUnderKeel: 2 } }));
+    const l2 = soundLevels(input(sim, { t: { ...t, leastUnderKeel: 8 } }));
     expect(l.pingRate).toBeGreaterThan(l2.pingRate);
   });
 

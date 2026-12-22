@@ -128,7 +128,7 @@ export function soundLevels(a: AudioInput): SoundLevels {
   const creakRate = t.submergedFraction > 0.99 ? clamp01(Math.abs(t.depthRate) / 1.5) * (0.1 + depth / 150) + (depth > CRUSH_WARNING_DEPTH ? 1 : 0) : 0;
 
   // Echo sounder: pings get faster as the water under the keel runs out.
-  const pingRate = t.depthUnderKeel < 10 ? 1 / (0.25 + Math.max(0, t.depthUnderKeel) / 8) : 0;
+  const pingRate = t.leastUnderKeel < 10 ? 1 / (0.25 + Math.max(0, t.leastUnderKeel) / 8) : 0;
 
   const above = !a.cameraUnderwater;
   const onDeck = above && a.view !== 'periscope';
