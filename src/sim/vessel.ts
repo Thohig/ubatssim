@@ -5,7 +5,8 @@
  *
  * A blow from the submarine (`push`) gives the ship speed, sway and a rate of turn on top of the route
  * following, in three degrees of freedom with the mass and damping in vesselHull.ts. After a collision it backs
- * until it lies still, lies still for a while and then goes on when no boat lies in its way (`collided`, `blocked`). From the Swift port (milestone 10).
+ * until it lies still, lies still for a while and then goes on when no boat lies in its way (`collided`, `blocked`),
+ * or after a longer wait round the boat (`detour`). From the Swift port (milestone 10).
  */
 import { COLLISION } from './config/collision';
 import { ENVIRONMENT } from './config/environment';
@@ -63,8 +64,11 @@ export interface VesselState {
   yawRate: number;
 }
 
-/** The ship's crew after a collision: backing until it lies still, then waiting this many seconds. */
-export type CollisionStop = { kind: 'stopping' } | { kind: 'waiting'; left: number };
+/**
+ * The ship's crew after a collision: backing until it lies still, then waiting this many seconds, and, when a boat
+ * has lain in the way for too long, backing away this many metres before going round it.
+ */
+export type CollisionStop = { kind: 'stopping' } | { kind: 'waiting'; left: number } | { kind: 'backing'; left: number };
 
 /** Acceleration [m/s²] when a vessel changes speed. */
 const ACCEL = 0.15;
@@ -104,6 +108,13 @@ export class Vessel {
    * where it is when the wait is over, instead of running the boat down again.
    */
   blocked = false;
+  /** How long it has lain still with a boat in the way after the wait was over [s]. */
+  blockedFor = 0;
+  /**
+   * A point to pass before it takes up the route again [north, east]: abeam of a boat that would not move out of
+   * the way (set by the world while the ship backs away from it).
+   */
+  detour: [number, number] | null = null;
   /**
    * The mouth of the trawl [north, east], for a vessel that tows one: `distance` astern at the start, and then
    * pulled after the vessel on a line of that length. It follows the vessel's track and cuts the corners on the
@@ -149,6 +160,8 @@ export class Vessel {
   collided(): void {
     if (this.state.sinking) return;
     this.stop = { kind: 'stopping' };
+    this.blockedFor = 0;
+    this.detour = null;
   }
 
   /** The sway and rate of turn after a blow: the position, heading and damping during a step. */
@@ -205,23 +218,38 @@ export class Vessel {
     if (st) {
       // After a collision: astern until it lies still, then still; no steering meanwhile.
       const a = COLLISION.crashStop * dt;
-      s.speed += Math.max(-a, Math.min(a, -s.speed));
+      const want = st.kind === 'backing' ? -COLLISION.backSpeed : 0;
+      s.speed += Math.max(-a, Math.min(a, want - s.speed));
       if (st.kind === 'stopping') {
         if (Math.abs(s.speed) < 0.05) this.stop = { kind: 'waiting', left: COLLISION.standStill };
-      } else {
+      } else if (st.kind === 'waiting') {
         if (st.left - dt > 0) this.stop = { kind: 'waiting', left: st.left - dt };
-        else this.stop = this.blocked ? { kind: 'waiting', left: 0 } : null;
+        else if (!this.blocked) {
+          this.stop = null;
+          this.blockedFor = 0;
+        } else {
+          // A boat still lies in the way: it waits on, but not for ever. Then it backs away to go round the boat.
+          this.blockedFor += dt;
+          this.stop = this.blockedFor >= COLLISION.blockedWait ? { kind: 'backing', left: COLLISION.backAway } : { kind: 'waiting', left: 0 };
+        }
+      } else {
+        const left = st.left - Math.abs(s.speed) * dt;
+        this.stop = left > 0 ? { kind: 'backing', left } : null;
+        if (left <= 0) this.blockedFor = 0;
       }
       s.north += s.speed * Math.cos(s.heading) * dt;
       s.east += s.speed * Math.sin(s.heading) * dt;
       this.drift(dt);
       return;
     }
-    const want = this.goalSpeed ?? this.def.speed;
+    // Round a boat in the way: slowly, until the point abeam of it is reached.
+    if (this.detour && Math.hypot(this.detour[0] - s.north, this.detour[1] - s.east) < COLLISION.detourArrival) this.detour = null;
+    const steerFor = this.detour ?? this.goal;
+    const want = this.detour ? Math.min(this.goalSpeed ?? this.def.speed, COLLISION.detourSpeed) : (this.goalSpeed ?? this.def.speed);
     s.speed += Math.max(-ACCEL * dt, Math.min(ACCEL * dt, want - s.speed));
     const route = this.def.route;
-    if (this.goal) {
-      const turnTo = Math.atan2(this.goal[1] - s.east, this.goal[0] - s.north);
+    if (steerFor) {
+      const turnTo = Math.atan2(steerFor[1] - s.east, steerFor[0] - s.north);
       const turn = Math.max(-this.def.turnRate * dt, Math.min(this.def.turnRate * dt, wrap(turnTo - s.heading)));
       s.heading = (s.heading + turn + 2 * Math.PI) % (2 * Math.PI);
     } else if (route.length > 1) {

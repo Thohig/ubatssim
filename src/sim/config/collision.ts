@@ -76,11 +76,24 @@ export const COLLISION = {
   /** Still for this long [s] before it goes on along its route. APPROX. */
   standStill: 120,
   /**
-   * It does not go on while a submarine it could strike lies ahead within this distance of the bow [m], or within
-   * `clearAbeam` of its sides. APPROX.
+   * It does not go on while a submarine its hull would strike lies in its way: within this distance ahead of the bow
+   * [m], within `clearAbeam` [m] of the lane its beam sweeps (the boat's own width across the lane counted), and
+   * with its sail's top less than `clearBelow` [m] under the keel. APPROX.
    */
-  clearAhead: 300,
-  clearAbeam: 15,
+  clearAhead: 150,
+  clearAbeam: 3,
+  clearBelow: 1,
+  /**
+   * With a boat still in the way this long [s] after the wait, the ship backs away `backAway` m at `backSpeed` m/s and
+   * goes round the boat at no more than `detourSpeed` m/s: for a point abeam of it, `detourClear` m clear of the boat
+   * on the side away from its middle, which it has reached within `detourArrival` m. APPROX.
+   */
+  blockedWait: 300,
+  backAway: 100,
+  backSpeed: 1.5,
+  detourSpeed: 3,
+  detourClear: 40,
+  detourArrival: 30,
   /** A ship making more than this [m/s] ahead is under way. APPROX. */
   underWay: 0.3,
 } as const;

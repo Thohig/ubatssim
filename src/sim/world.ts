@@ -247,8 +247,13 @@ export class World {
     const touched = slots.map((s) => this.applyContact(s));
     for (const s of slots) this.applySubContact(s);
     for (const v of this.vessels) {
-      // A ship waiting after a collision does not go on into a boat that still lies in its way.
-      if (v.stop !== null || v.blocked) v.blocked = v.stop?.kind === 'waiting' && slots.some((s) => this.inTheWay(v, s.sim));
+      // A ship waiting after a collision does not go on into a boat that still lies in its way; when it has waited
+      // long enough it backs away and goes round the boat.
+      if (v.stop !== null || v.blocked) {
+        const boat = v.stop !== null && v.stop.kind !== 'stopping' ? slots.find((s) => this.inTheWay(v, s.sim)) : undefined;
+        v.blocked = v.stop?.kind === 'waiting' && boat !== undefined;
+        if (v.stop?.kind === 'backing') v.detour = boat ? this.wayRound(v, boat.sim) : null;
+      }
       v.step(dt);
     }
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
@@ -423,21 +428,47 @@ export class World {
     return touched;
   }
 
-  /**
-   * True if a boat lies where a ship would strike it going on ahead: shallow enough for the ship's hull, and inside
-   * the lane from the ship's stern to `clearAhead` beyond its bow, `clearAbeam` wider than the ship on each side.
-   */
-  private inTheWay(v: Vessel, sub: Simulation): boolean {
-    const sail = sub.cfg.hull.sail;
-    if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearAbeam) return false;
+  /** A boat's middle in a ship's axes (ahead, to starboard) and its half extents along and across the ship's heading [m]. */
+  private footprint(v: Vessel, sub: Simulation): { along: number; across: number; halfAlong: number; halfAcross: number } {
     const half = sub.cfg.hull.length / 2;
+    const r = sub.cfg.hull.radius;
     const dn = sub.y[0]! - v.state.north;
     const de = sub.y[1]! - v.state.east;
     const ch = Math.cos(v.state.heading);
     const sh = Math.sin(v.state.heading);
-    const along = dn * ch + de * sh;
-    const across = -dn * sh + de * ch;
-    return along > -v.def.length / 2 - half && along < v.def.length / 2 + half + COLLISION.clearAhead && Math.abs(across) < v.def.beam / 2 + half + COLLISION.clearAbeam;
+    const d = sub.kinematics().heading - v.state.heading;
+    const c = Math.abs(Math.cos(d));
+    const sn = Math.abs(Math.sin(d));
+    return { along: dn * ch + de * sh, across: -dn * sh + de * ch, halfAlong: c * half + sn * r, halfAcross: sn * half + c * r };
+  }
+
+  /**
+   * True if a boat lies where a ship's hull would strike it going on ahead: its sail's top no deeper than the keel
+   * (`clearBelow`), and its hull, as it lies, inside the lane the ship's beam sweeps from the stern to `clearAhead`
+   * beyond the bow. From the bow's shoulders and ahead the lane is `clearAbeam` wider on each side; a boat lying
+   * alongside the ship is not in the way.
+   */
+  private inTheWay(v: Vessel, sub: Simulation): boolean {
+    const sail = sub.cfg.hull.sail;
+    if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearBelow) return false;
+    const f = this.footprint(v, sub);
+    const half = v.def.length / 2;
+    if (f.along + f.halfAlong < -half || f.along - f.halfAlong > half + COLLISION.clearAhead) return false;
+    const ahead = f.along + f.halfAlong > half - v.hull.bowLength;
+    return Math.abs(f.across) < v.def.beam / 2 + f.halfAcross + (ahead ? COLLISION.clearAbeam : 0);
+  }
+
+  /**
+   * The point a ship steers for to go round a boat in its way [north, east]: abeam of the boat, `detourClear` clear
+   * of it on the side away from the boat's middle.
+   */
+  private wayRound(v: Vessel, sub: Simulation): [number, number] {
+    const f = this.footprint(v, sub);
+    const side = f.across >= 0 ? -1 : 1;
+    const across = f.across + side * (f.halfAcross + v.def.beam / 2 + COLLISION.detourClear);
+    const ch = Math.cos(v.state.heading);
+    const sh = Math.sin(v.state.heading);
+    return [v.state.north + f.along * ch - across * sh, v.state.east + f.along * sh + across * ch];
   }
 
   /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */
