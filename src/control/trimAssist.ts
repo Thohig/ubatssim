@@ -527,7 +527,8 @@ export class TrimAssist {
 
   /**
    * Land within `reach` [m] ahead for a boat going `u` [m/s]: submerged and faster than the shoal speed,
-   * ground no depth passes (`wall`); and at any speed submerged, ground it cannot climb over even at the
+   * ground no depth passes (`wall`), and slower when it is within the stopping distance itself; and at any
+   * speed submerged, ground it cannot climb over even at the
    * shoal speed (`climbRate`): at the end of a canyon the bottom rose 150 m, and slowed to 4 knots the
    * boat ran into it.
    */
