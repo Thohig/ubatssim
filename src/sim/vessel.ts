@@ -167,6 +167,8 @@ export class Vessel {
    * waits for as long as the lookout has the boat in the way, and not only for one right ahead.
    */
   gaveWay = false;
+  /** The boat its lookout last had in the way while it waits after `giveWay`, by its id in the world; null with none. */
+  inSight: string | null = null;
 
   constructor(
     readonly def: VesselDef,
@@ -219,6 +221,7 @@ export class Vessel {
     if (this.stop !== null) return;
     this.collided();
     this.gaveWay = !this.state.sinking;
+    this.inSight = null;
   }
 
   /** The point it steers for when no boat is in the way [north, east]: the goal or the next waypoint; null for a ship at anchor. */

@@ -105,6 +105,8 @@ export const COLLISION = {
    * for as long as the lookout has the boat in the way, and then backs away to go round as after a collision. APPROX.
    */
   remember: 7200,
+  /** The lookout looks once in this many time steps [–] (0.1 s): the ship moves less than a metre meanwhile. */
+  lookEvery: 10,
   lookAhead: 300,
   lookAbeam: 10,
   detourRoom: 120,

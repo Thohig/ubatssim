@@ -139,6 +139,8 @@ export class World {
   private readonly slots: SubSlot[] = [];
   private sunkReported = new Set<string>();
   private nextSub = 1;
+  /** The steps taken, for the ships' lookouts (`COLLISION.lookEvery`). */
+  private looks = 0;
 
   /**
    * A world with its first submarine, at that boat's time and in its area. Without one (a shared world before
@@ -249,6 +251,8 @@ export class World {
     this.t += dt;
     const touched = slots.map((s) => this.applyContact(s));
     for (const s of slots) this.applySubContact(s);
+    // The lookouts look every `lookEvery` steps: a ship's track is some tens of points to work out.
+    const look = this.looks++ % COLLISION.lookEvery === 0;
     for (const v of this.vessels) {
       // A ship waiting after a collision does not go on into a boat that still lies in its way; when it has waited
       // long enough it backs away and goes round the boat.
@@ -258,7 +262,10 @@ export class World {
         const halted = v.stop !== null && v.stop.kind !== 'stopping';
         let boat = halted ? slots.find((s) => this.inTheWay(v, s.sim, ahead)) : undefined;
         // Stopped for a boat the lookout saw: it waits for as long as the lookout has a boat in the way.
-        if (!boat && halted && v.gaveWay) boat = this.sighted(v)?.slot;
+        if (!boat && halted && v.gaveWay) {
+          if (look) v.inSight = this.sighted(v)?.slot.id ?? null;
+          boat = v.inSight === null ? undefined : slots.find((s) => s.id === v.inSight);
+        }
         v.blocked = v.stop?.kind === 'waiting' && boat !== undefined;
         // When the longer wait is over it backs away only if there is water to go round the boat from there.
         if (v.blocked && boat && v.blockedFor + dt >= COLLISION.blockedWait) {
@@ -270,7 +277,9 @@ export class World {
           v.detour = boat ? this.wayRound(v, boat, v.state) : null;
           v.detourFor = boat && v.detour ? [boat.sim.y[0]!, boat.sim.y[1]!] : null;
         }
-      } else if (slots.length > 0 && v.def.lookout !== false && !v.state.sinking && (v.goalSpeed ?? v.def.speed) > 0 && v.waypoint !== null) this.lookout(v);
+      } else if (slots.length > 0 && v.def.lookout !== false && !v.state.sinking && (v.goalSpeed ?? v.def.speed) > 0 && v.waypoint !== null) {
+        if (look) this.lookout(v);
+      }
       v.step(dt);
     }
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
