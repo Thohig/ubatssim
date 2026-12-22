@@ -537,10 +537,13 @@ export class Conn {
       this.asternCourse = sp.heading;
       return;
     }
+    // Only in a calm. In a sea the turn is the slow one astern (`asternTurn`): the waves never let the boat lie as
+    // still on the course as the turn ahead ends with, and at this speed ahead it does not come round across them
+    // either, so the crew went ahead for good, 100° off the course.
+    if (c.sim.waves.length > 0) return;
     const ordered = this.asternCourse !== sp.heading;
-    // A sea that turned the boat off its course is not an order to turn: going ahead would not hold it either.
     // In a calm the boat has wandered (around 3 knots the rudder does not hold it): brought back the same way.
-    if (!ordered && (c.sim.waves.length > 0 || off <= CONN.asternKickAgain)) return;
+    if (!ordered && off <= CONN.asternKickAgain) return;
     if (tel.u > CONN.asternKick * KNOT + CONN.asternKickMargin || this.kickRefused === sp.heading) return;
     // Not while the safety net works the boat clear of ground (it looks the way the boat goes, here astern).
     if (c.sim.t < this.kickCheckAt) return;

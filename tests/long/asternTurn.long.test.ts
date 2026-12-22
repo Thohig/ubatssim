@@ -60,6 +60,20 @@ describe('an ordered course change while backing on the surface in a calm', () =
     }
   });
 
+  it('in a sea the crew does not go ahead for the turn: it would never lie still enough on the course to back again', () => {
+    // It went ahead for good, 100° off the course: 3 knots ahead does not bring the boat round across a moderate sea.
+    const c = boat({ sea: 'moderate' });
+    c.submit({ kind: 'setHeading', heading: 70 }, 'keyboard');
+    c.submit({ kind: 'setSpeed', knots: -2 }, 'keyboard');
+    let ahead = 0;
+    run(c, 120, () => {
+      if (c.conn.crewSpeed()?.reason === 'fram för giren') ahead++;
+    });
+    expect(ahead).toBe(0);
+    expect(kicks(c)).toBe(0);
+    expect(c.sim.kinematics().u).toBeLessThan(-0.5);
+  });
+
   it('land ahead of the bow ends the turn ahead: the crew backs again, says so once and does not try again', () => {
     // Backing south from a shore 150 m north of the boat.
     const c = boat({ ground: (n: number) => (n > 150 ? 1 : 300) });
