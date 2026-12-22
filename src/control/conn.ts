@@ -131,6 +131,25 @@ export const CONN = {
   /** Backing on the surface with the rudder hard over this long [s], this far off the course [°]: the crew says that the sea turns the boat. */
   asternYawTime: 15,
   asternYawOff: 15,
+  /**
+   * Going ahead on the surface in a sea with the rudder hard over for `steerTime` s, more than `steerOff` [°] off the
+   * course and coming less than `steerRate` [°/s] nearer: the boat has no steerage way. The waves' mean yaw moment
+   * and the leeway they give the boat do not grow with its speed, the rudder's moment goes with the speed squared
+   * (measured: in a rough sea, Hs 3 m, 3 knots lie 27° off a course across the sea with the rudder hard over and
+   * 6 knots hold it within 4°; in a moderate sea 2 knots do not come round 70° in five minutes). The crew, with the
+   * speed, runs `steerSpeed` knots until the boat has been within `steerDone` [°] of the course for `steerSettle` s;
+   * if the rudder then lies hard over again on the same course and speed it keeps `steerSpeed` until one of them is
+   * changed (a new course then is turned to at that speed, and ends it as usual). Not for a speed order of
+   * `steerLeast` knots or less (lying stopped), and not with land within the stopping distance for `steerSpeed`.
+   * The player with the speed gets a line in the log instead, at most every `stallHintEvery` s.
+   */
+  steerTime: 30,
+  steerOff: 15,
+  steerRate: 0.1,
+  steerSpeed: 6,
+  steerDone: 3,
+  steerSettle: 20,
+  steerLeast: 1,
   /** About what the boat makes on the surface at full power [knots] (its own waves, `hydro.waves`): only said, no limit. */
   surfacedTop: 11,
   /**
@@ -320,6 +339,21 @@ export class Conn {
   /** How far off the course the boat was when `asternYaw` began to count [°]. */
   private asternYawFrom = 0;
   private asternYawSaidAt = -Infinity;
+  /** Seconds the rudder has lain hard over going ahead on the surface in a sea, off the course (`CONN.steerTime`). */
+  private steerStall = 0;
+  /** How far off the course the boat was when `steerStall` began to count [°]. */
+  private steerStallFrom = 0;
+  /** The crew runs `CONN.steerSpeed` for steerage way. */
+  private steerBoost = false;
+  /** The ordered speed [knots] `steerBoost` started at: a new speed order ends it. */
+  private steerOrdered = 0;
+  /** Seconds within `CONN.steerDone` of the course during `steerBoost`. */
+  private steerSettled = 0;
+  /** The course [°] and ordered speed [knots] a `steerBoost` last ended at: a second stall there keeps it. */
+  private steerEnded: [number, number] | null = null;
+  /** `steerBoost` is kept until the course or the speed is changed. */
+  private steerKept = false;
+  private steerSaidAt = -Infinity;
   private boostEndedAt: { depth: number; speed: number } | null = null;
   /** The boost stays until the depth target or the speed is changed (the planes stalled twice at them). */
   private boostHeld = false;
@@ -435,7 +469,8 @@ export class Conn {
   private uncapped(): number {
     const c = this.ctrl;
     const v = c.ascent.speedGoal(c.setpoints.speed) ?? c.setpoints.speed;
-    return this.depthBoost ? Math.max(v, this.boostKnots) : v;
+    const boosted = this.depthBoost ? Math.max(v, this.boostKnots) : v;
+    return this.steerBoost ? Math.max(boosted, CONN.steerSpeed) : boosted;
   }
 
   /** The crew's speed limit [knots]: ground ahead (`TrimAssist.shoalAhead`), or near periscope depth; or null. */
@@ -483,7 +518,7 @@ export class Conn {
     if (this.landHeld(free) || this.landSlowed(free)) return { knots: v, reason: free > 0 ? T`land förut` : T`land akterut` };
     const phase = c.ascent.phase;
     const reason =
-      phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? (this.asternTurn ? T`gir akterut` : T`back neddykt`) : this.asternBand(this.uncapped()) !== null ? T`för rodret` : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
+      phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.steerBoost ? T`styrfart` : this.asternCapped(this.uncapped()) ? (this.asternTurn ? T`gir akterut` : T`back neddykt`) : this.asternBand(this.uncapped()) !== null ? T`för rodret` : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
     return { knots: v, reason };
   }
 
@@ -556,6 +591,83 @@ export class Conn {
       ? c.autopilot.rudder((c.ascent.headingGoal() ?? c.setpoints.heading) * DEG, input, DT, Math.min(gentle ? CONN.gentleRudder : Infinity, this.rudderLimit(tel)))
       : c.manual.rudder * DEG;
     this.watchAsternCourse(tel);
+    this.watchSteerage(tel);
+  }
+
+  /** See `CONN.steerTime`. */
+  private watchSteerage(tel: Kinematics): void {
+    const c = this.ctrl;
+    const sp = c.setpoints;
+    // Only in a sea, so that nothing here counts in a calm.
+    if (c.sim.waves.length === 0) return;
+    const can = c.ap.heading && tel.depth < CONN.diveTargetDepth && sp.speed > CONN.steerLeast && !this.asternKick && !c.blowCommitted;
+    if (!can) {
+      this.steerStall = 0;
+      this.steerBoost = false;
+      this.steerKept = false;
+      this.steerEnded = null;
+      return;
+    }
+    const off = Math.abs(((sp.heading - tel.heading / DEG + 540) % 360) - 180);
+    if (this.steerBoost) {
+      // A new speed order, the speed taken over, or land in the way of the speed: the boost is over.
+      const land = c.options.crew.safetyNet && (c.assist.wallAhead || c.assist.shoalDanger);
+      if (!c.ap.speed || sp.speed !== this.steerOrdered || sp.speed >= CONN.steerSpeed || land) {
+        this.endSteerBoost(null);
+        return;
+      }
+      if (this.steerKept) {
+        if (this.steerEnded === null || this.steerEnded[0] === sp.heading) return;
+        // A new course: the speed stays for the turn, and ends on the new course like any other.
+        this.steerKept = false;
+        this.steerEnded = null;
+        this.steerSettled = 0;
+      }
+      this.steerSettled = off < CONN.steerDone ? this.steerSettled + DT : 0;
+      if (this.steerSettled >= CONN.steerSettle) this.endSteerBoost([sp.heading, sp.speed]);
+      return;
+    }
+    const stalled = tel.u > 0.5 && off > CONN.steerOff && Math.abs(c.sim.commands.rudder) > 0.95 * c.autopilot.tuning.heading.maxRudder;
+    if (stalled && this.steerStall === 0) this.steerStallFrom = off;
+    this.steerStall = stalled ? this.steerStall + DT : 0;
+    if (this.steerStall < CONN.steerTime) return;
+    // Coming round all the same: counted again from here.
+    if (off < this.steerStallFrom - CONN.steerRate * CONN.steerTime) {
+      this.steerStall = 0;
+      return;
+    }
+    this.steerStall = 0;
+    const safe = !c.options.crew.safetyNet || !(c.assist.wallAhead || c.assist.shoalDanger || c.assist.landAheadAt(CONN.steerSpeed));
+    if (c.ap.speed && sp.speed < CONN.steerSpeed && safe && !this.groundedLately()) {
+      this.steerBoost = true;
+      this.steerOrdered = sp.speed;
+      this.steerSettled = 0;
+      this.steerKept = this.steerEnded !== null && this.steerEnded[0] === sp.heading && this.steerEnded[1] === sp.speed;
+      c.autopilot.speedPid.reset();
+      c.addLog(
+        this.steerKept
+          ? T`Rodret räcker inte i sjön i ${kn(sp.speed)} knop på den här kursen: besättningen håller ${CONN.steerSpeed} knop tills kursen eller farten ändras.`
+          : T`Rodret räcker inte i sjön i ${kn(sp.speed)} knop: besättningen går ${CONN.steerSpeed} knop tills ubåten ligger på kursen.`,
+        'info',
+      );
+      return;
+    }
+    if (c.sim.t - this.steerSaidAt < CONN.stallHintEvery) return;
+    this.steerSaidAt = c.sim.t;
+    c.addLog(
+      tel.u < (CONN.steerSpeed - 0.5) * KNOT
+        ? T`Rodret räcker inte i sjön i den här farten: fören viker av. Öka farten till ${CONN.steerSpeed} knop för giren.`
+        : T`Rodret räcker inte i sjön: fören viker av. Öka farten, eller välj en kurs med sjön för eller akter.`,
+      'info',
+    );
+  }
+
+  private endSteerBoost(ended: [number, number] | null): void {
+    this.steerBoost = false;
+    this.steerKept = false;
+    this.steerEnded = ended;
+    this.steerStall = 0;
+    this.ctrl.autopilot.speedPid.reset();
   }
 
   /** On the surface stern first a beam sea turns the boat whatever the rudder does (`CONN.asternYaw…`): said, once in a while. */
@@ -1092,6 +1204,7 @@ export class Conn {
     if (!cs && c.ap.speed && k.depth < CONN.diveTargetDepth && sp.speed > CONN.surfacedTop) details.push(T`I ytläge når ubåten bara ~${CONN.surfacedTop} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.`);
     if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);
     if (cs?.reason === 'fram för giren') details.push(T`Akterut i ytläge sitter rodret i den ände som går först, och ett utslag ger avdrift i stället för gir. Besättningen går därför fram ${CONN.asternKick} knop, girar till kursen och backar sedan igen.`);
+    if (cs?.reason === 'styrfart') details.push(T`I sjön räcker rodret inte i den beordrade farten: vågornas vridande kraft växer inte med farten, men rodrets gör det. Besättningen går därför ${CONN.steerSpeed} knop tills ubåten ligger på kursen.`);
     if (cs?.reason === 'för rodret') details.push(T`Runt 3 knop back i ytläge håller rodret inte kursen, så besättningen backar i den närmaste fart där det gör det.`);
     if (cs?.reason === 'back neddykt') details.push(T`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
     if (cs?.reason === 'sjögången' && !this.seaBoost) details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);

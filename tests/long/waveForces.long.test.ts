@@ -46,7 +46,9 @@ for (const [from, to] of [[0, 70], [160, 250]] as const) {
     const c = new Controller(new Simulation({ area: 'atlantic', sea: 'moderate', current: { speed: 0, toward: 0, decay: 50 }, ground: () => 1000, heading: from * DEG, speed: 3 * (1852 / 3600) }));
     c.crewTakesAll();
     c.submit({ kind: 'setHeading', heading: from }, 'keyboard');
-    c.submit({ kind: 'setSpeed', knots: 3 }, 'keyboard');
+    // The shaft by hand at the revolutions for 3 knots: the crew steers, but cannot run the engine up for the turn
+    // (`CONN.steerSpeed`), so that this is the boat's own answer.
+    c.submit({ kind: 'setRpm', rpm: Math.round(60 * c.sim.rpsForSpeed(3 * (1852 / 3600), c.sim.y[2]!)) }, 'keyboard');
     const off = (course: number) => Math.abs(((c.sim.kinematics().heading / DEG - course + 540) % 360) - 180);
     let mean = 0;
     let hard = 0;
@@ -67,7 +69,8 @@ for (const [from, to] of [[0, 70], [160, 250]] as const) {
     }
     // Measured 166 s and 149 s (in a calm 123 s; before: never, and 121 s).
     expect(done).toBeGreaterThan(0);
-    // The crew kept the ordered speed.
-    expect(c.conn.crewSpeed()).toBeNull();
+    const u = c.sim.kinematics().u / (1852 / 3600);
+    expect(u).toBeGreaterThan(2);
+    expect(u).toBeLessThan(4);
   });
 }
