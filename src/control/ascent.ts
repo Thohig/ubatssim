@@ -70,6 +70,9 @@ export const STILL_HINT = T`Du sköter farten, och utan fart lyfter djuprodren i
 /** Logged when the ascent is cut short. */
 export const CANCELLED = T`Stigningen avbruten.`;
 
+/** Logged when the motor loses its power during the ascent. */
+export const NO_POWER = T`Ingen ström till motorn: stigningen avbruten. Besättningen svävar upp med kompenseringen.`;
+
 export type AscentPhase ='rise' | 'listen' | 'hold' | 'final';
 
 export class Ascent {
@@ -143,6 +146,11 @@ export class Ascent {
     if (c.blowCommitted) return;
     // Full ahead is an order to go now (it cuts an ascent short too): straight up, without the steps.
     if (c.setpoints.speed >= FULL_AHEAD) return;
+    // A standing astern order: the ascent runs ahead, and a speed order astern cuts it short (`onSpeedOrder`).
+    // Starting it anyway drove the boat 900 m ahead against the telegraph. (Stopp still starts it.)
+    if (c.setpoints.speed < 0) return;
+    // Nothing to drive the boat with (an empty battery): the crew hovers up instead (hover.ts).
+    if (this.noDrive()) return;
     const depth = c.sim.kinematics().depth;
     if (depth <= ASCENT.startBelow) return;
     this.target = target;
@@ -185,6 +193,13 @@ export class Ascent {
       this.end(false);
       return;
     }
+    // The battery has run flat on the way: the rise never reached the levelling depth, and the ascent kept
+    // the crew from hovering up (hover.ts), so the boat hung where the way went off.
+    if (this.noDrive()) {
+      this.end(false, true);
+      c.addLog(NO_POWER, 'error');
+      return;
+    }
     // Every depth order keeps the target (Ytläge, the player's Blås, the arrow keys): with a stale one the
     // final part never ended, and the crew held 6 knots on the new depth.
     this.target = c.setpoints.depth;
@@ -224,6 +239,11 @@ export class Ascent {
       this.settled = there ? this.settled + DT : 0;
       if (this.settled >= (surface ? 5 : ASCENT.settle)) this.end(true);
     }
+  }
+
+  /** The motor has (almost) no power: an empty battery and no diesels, or the motor room flooded. */
+  private noDrive(): boolean {
+    return this.ctrl.sim.systems.electrics.powerLimit < HOVER.noDrivePower;
   }
 
   /** The ships and other boats heard close by (not whales or fish). */
