@@ -34,3 +34,22 @@ describe('the depth autopilot under the reversal speed of the planes', () => {
     }
   });
 });
+
+describe('a new course after an earlier turn', () => {
+  it('turns the short way round, whatever side the last turn overshot to', async () => {
+    const { Autopilot } = await import('../src/control/autopilot');
+    const DEG = Math.PI / 180;
+    const at = (heading: number) => ({ depth: 100, depthRate: 0, pitch: 0, pitchRate: 0, heading: heading * DEG, yawRate: 0, speed: 4 });
+    for (const side of [1, -1]) {
+      const ap = new Autopilot();
+      // The end of a turn to 090 (270): 1.5° past the course, so the error points back.
+      const first = side === 1 ? 90 : 270;
+      expect(Math.sign(ap.rudder(first * DEG, at(first + side * 1.5), 0.01))).toBe(-side);
+      // A new course 175° to the same side as the earlier turn: the short way is that side.
+      const next = first + side * 175;
+      expect(Math.sign(ap.rudder(next * DEG, at(first), 0.01))).toBe(side);
+      // …and the turn keeps its direction when the wrapped error flips past the far side.
+      expect(Math.sign(ap.rudder(next * DEG, at(first - side * 8), 0.01))).toBe(side);
+    }
+  });
+});

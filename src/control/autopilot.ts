@@ -243,6 +243,12 @@ export class Autopilot {
     this.headingPid.outMin = -most;
     this.headingPid.outMax = most;
     let err = wrapAngle(targetHeading - s.heading);
+    // A new course starts a new turn, the short way round: the sign of the last turn's overshoot (or of a wave's
+    // yaw) sent a following near-reversal up to 190° the long way.
+    if (targetHeading !== this.turnTarget) {
+      this.turnTarget = targetHeading;
+      this.turnSign = 0;
+    }
     // Near a reversal (±180°) the wrapped error flips sign each time the heading crosses the far side,
     // and the boat stood still on its old course: keep turning the way it started.
     if (Math.abs(err) > REVERSAL && this.turnSign !== 0) err = this.turnSign * Math.abs(err);
@@ -260,6 +266,8 @@ export class Autopilot {
 
   /** The way the heading autopilot is turning (+1 starboard, −1 port), kept through a reversal. */
   private turnSign = 0;
+  /** The course `turnSign` belongs to [rad]. */
+  private turnTarget = NaN;
 
   /**
    * Shaft speed command [rev/s] around a feed-forward value, within the
