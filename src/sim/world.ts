@@ -71,6 +71,8 @@ interface SubSlot {
   collision: Vessel | null;
   /** Whose trawl held it after the last step. */
   heldBy: string | null;
+  /** Where it lay relative to the trawl's mouth when it was caught [m, north and east], while held. */
+  caughtAt: [number, number] | null;
   /** Until when a vessel's trawl cannot catch it again [s], by vessel id. */
   trawlClear: Record<string, number>;
   /** When it last touched each ship or other boat [s], by vessel or boat id. */
@@ -133,7 +135,7 @@ export class World {
     if (this.slots.some((x) => x.sim === sim)) return;
     if (sim.acousticGround !== this.acousticGround) throw new Error('World.addSub: a submarine from another area');
     sim.t = this.t;
-    this.slots.push({ sim, id: `sub-${this.nextSub++}`, name, events: [], collision: null, heldBy: null, trawlClear: {}, lastTouch: new Map(), touchingSub: null });
+    this.slots.push({ sim, id: `sub-${this.nextSub++}`, name, events: [], collision: null, heldBy: null, caughtAt: null, trawlClear: {}, lastTouch: new Map(), touchingSub: null });
   }
 
   /** A submarine's id in the world ("sub-1" …). */
@@ -193,12 +195,23 @@ export class World {
       const frozen = slots.map((s) => this.frozenSub(s));
       slots.forEach((s, i) => (s.sim.systems.subContact.obstacles = frozen.filter((_, j) => j !== i)));
     } else if (slots.length === 1 && slots[0]!.sim.systems.subContact.obstacles.length) slots[0]!.sim.systems.subContact.obstacles = [];
+    // A held boat feels the net against its speed relative to the trawler, frozen for the step.
+    for (const s of slots) {
+      if (s.heldBy === null) continue;
+      const v = this.vessels.find((x) => x.def.id === s.heldBy);
+      const st = v?.state;
+      s.sim.systems.snag.towVelocity = st ? [st.speed * Math.cos(st.heading) - st.sway * Math.sin(st.heading), st.speed * Math.sin(st.heading) + st.sway * Math.cos(st.heading)] : [0, 0];
+    }
     for (const s of slots) s.sim.step(dt);
     // As `Simulation.step` counts it, so that the world's time stays the boats' time to the last bit.
     this.t += dt;
     const touched = slots.map((s) => this.applyContact(s));
     for (const s of slots) this.applySubContact(s);
-    for (const v of this.vessels) v.step(dt);
+    for (const v of this.vessels) {
+      // A ship waiting after a collision does not go on into a boat that still lies in its way.
+      if (v.stop !== null || v.blocked) v.blocked = v.stop?.kind === 'waiting' && slots.some((s) => this.inTheWay(v, s.sim));
+      v.step(dt);
+    }
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
     for (const s of slots) this.checkTrawls(s);
     for (const v of this.vessels) {
@@ -229,8 +242,13 @@ export class World {
     }
     if (held !== null) {
       const v = this.vessels.find((x) => x.def.id === held);
-      if (!v || v.state.sinking) {
-        // The trawler is gone or sinking: the net lets go, and the boat is told so as when it backs out.
+      // Where the boat lies relative to the mouth, and how far that is from where it was caught.
+      const at: [number, number] | null = v?.mouth ? [sub.y[0]! - v.mouth[0], sub.y[1]! - v.mouth[1]] : null;
+      if (before === null || s.caughtAt === null) s.caughtAt = at;
+      const slipped = at !== null && s.caughtAt !== null && Math.hypot(at[0] - s.caughtAt[0], at[1] - s.caughtAt[1]) > SNAG.slip;
+      if (!v || v.state.sinking || slipped) {
+        // The trawler is gone or sinking, or the boat has drifted out of the net: it lets go, and the boat is told
+        // so as when it backs out.
         snag.release();
         if (v) v.goalSpeed = null;
         s.trawlClear[held] = this.t + SNAG.clearTime;
@@ -249,16 +267,17 @@ export class World {
       }
     }
     s.heldBy = snag.holder;
+    if (s.heldBy === null) s.caughtAt = null;
   }
 
   /** True if a point of the boat's hull is inside the mouth of a vessel's trawl. */
   private inTrawl(v: Vessel, sub: Simulation): boolean {
     const tr = v.def.trawl!;
-    const ch = Math.cos(v.state.heading);
-    const sh = Math.sin(v.state.heading);
-    // Mouth centre, `distance` astern of the vessel.
-    const mn = v.state.north - tr.distance * ch;
-    const me = v.state.east - tr.distance * sh;
+    // The mouth follows the trawler's track on the tow line (`Vessel.mouth`), and opens along the line.
+    const [mn, me] = v.mouth!;
+    const tow = v.towBearing;
+    const ch = Math.cos(tow);
+    const sh = Math.sin(tow);
     const half = sub.cfg.hull.length / 2;
     const r = sub.cfg.hull.radius;
     if (Math.hypot(sub.y[0]! - mn, sub.y[1]! - me) > half + SNAG.mouthLength + tr.width) return false;
@@ -325,7 +344,7 @@ export class World {
       const reach = v.def.length / 2 + half + COLLISION.reach;
       if (Math.abs(v.state.north - sub.y[0]!) > reach || Math.abs(v.state.east - sub.y[1]!) > reach) return;
       const mv = v.physics.surge;
-      out.push({ index: i, hull: v.hull, north: v.state.north, east: v.state.east, heading: v.state.heading, surge: v.state.speed, sway: v.state.sway, yawRate: v.state.yawRate, scale: mv / (ms + mv) });
+      out.push({ index: i, hull: v.hull, points: v.contactPoints, north: v.state.north, east: v.state.east, heading: v.state.heading, surge: v.state.speed, sway: v.state.sway, yawRate: v.state.yawRate, scale: mv / (ms + mv) });
     });
     return out;
   }
@@ -344,8 +363,27 @@ export class World {
       const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
       s.lastTouch.set(v.def.id, s.sim.t);
       if (fresh) this.impact(s, v, r);
+      // Under way again while still touching the boat (the wait ran out during the contact): the crew stops again.
+      else if (v.stop === null && v.state.speed > COLLISION.underWay) v.collided();
     });
     return touched;
+  }
+
+  /**
+   * True if a boat lies where a ship would strike it going on ahead: shallow enough for the ship's hull, and inside
+   * the lane from the ship's stern to `clearAhead` beyond its bow, `clearAbeam` wider than the ship on each side.
+   */
+  private inTheWay(v: Vessel, sub: Simulation): boolean {
+    const sail = sub.cfg.hull.sail;
+    if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearAbeam) return false;
+    const half = sub.cfg.hull.length / 2;
+    const dn = sub.y[0]! - v.state.north;
+    const de = sub.y[1]! - v.state.east;
+    const ch = Math.cos(v.state.heading);
+    const sh = Math.sin(v.state.heading);
+    const along = dn * ch + de * sh;
+    const across = -dn * sh + de * ch;
+    return along > -v.def.length / 2 - half && along < v.def.length / 2 + half + COLLISION.clearAhead && Math.abs(across) < v.def.beam / 2 + half + COLLISION.clearAbeam;
   }
 
   /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */

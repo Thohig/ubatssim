@@ -326,7 +326,8 @@ export const AREA_INFO: Record<AreaId, AreaInfo> = {
       { name: T`Sørskjær fyr`, position: [-3000, 10000], color: 'red', period: 6, lit: 2 },
     ],
     traffic: [
-      ferry('nordstjerna', T`kustfärjan Nordstjerna`, [[-14000, 7200], [14000, 7200]], 120, 15, 1),
+      // East 6200: the U-turn at each end (radius 440 m) brings it back up to 900 m to the side, and it is shallow from east 7600.
+      ferry('nordstjerna', T`kustfärjan Nordstjerna`, [[-14000, 6200], [14000, 6200]], 120, 15, 1),
       freighter('eggafjell', 'M/S Eggafjell', [[14000, -3000], [-14000, -3000]], 150),
       // A bottom trawl along the shelf (the bottom is ~150 m).
       trawler('havbris', T`trålaren Havbris`, [[-5000, 4500], [5000, 4500], [5000, 5200], [-5000, 5200]], 125, 152),

@@ -255,7 +255,7 @@ TL = 20·log₁₀ r + α·r + 20 dB per skikt mellan källa och mottagare      
 
 ## Trålar
 
-- **Trålen** (`systems/snag.ts`, `config/hazards.ts`): en trålare drar sin trål `distance` m akter om sig, `width` bred, mellan `top` och `bottom` m djup. Är en punkt på ubåtens axel (var 4:e meter, plus skrovradien) inne i trålens 40 m långa öppning fastnar ubåten. Då verkar F = 4·10⁵·u² + 1,5·10⁵·u N mot fart framåt (u > 0 genom vattnet), och trålaren stannar. Back fortare än 0,2 m/s i 12 s får trålen att släppa, och samma trål kan inte fånga ubåten igen på 600 s. Kraften är med i telemetrins cache (`snag`).
+- **Trålen** (`systems/snag.ts`, `config/hazards.ts`): en trålare drar sin trål `distance` m akter om sig, `width` bred, mellan `top` och `bottom` m djup. Trålens öppning dras efter trålaren i en lina med den längden (`Vessel.mouth`): den följer trålarens spår, genar på insidan av en gir och går aldrig fortare än trålaren. Förut satt den på en stel arm längs kursen och svepte runt girens utsida i 12 m/s. (Den ritade trålen ligger fortfarande rakt akterut.) Är en punkt på ubåtens axel (var 4:e meter, plus skrovradien) inne i trålens 40 m långa öppning fastnar ubåten. Då verkar F = 4·10⁵·u² + 1,5·10⁵·u N mot fart framåt (u > 0 över grund, relativt trålaren: nätet sitter i trålaren och inte i vattnet, så en ström för inte i väg en fasthållen ubåt förut), och trålaren stannar. Har ubåten flyttat sig mer än 150 m från där den låg i nätet när den fastnade (`SNAG.slip`; driven tvärs eller akteröver av strömmen, eller sliten igenom) släpper trålen också. Back fortare än 0,2 m/s i 12 s får trålen att släppa, och samma trål kan inte fånga ubåten igen på 600 s. Kraften är med i telemetrins cache (`snag`).
 
 ## Aktiv sonar och radar (src/control/sonar.ts, src/control/radar.ts, `config/sensors.ts`)
 
@@ -276,10 +276,10 @@ TL = 20·log₁₀ r + α·r + 20 dB per skikt mellan källa och mottagare      
 - **Kontaktkraft:** en punkt under markytan får en kraft längs markens normal, beräknad ur höjdfältets gradient, plus Coulombfriktion:
 
   ```
-  F_n = max(0, k·inträngning − c·v_n),   k = 2·10⁷ N/m,   c = 2·10⁶ Ns/m,   μ = 0,4
+  F_n = max(0, k·inträngning − c·v_n),   k = 2·10⁷ N/m,   c = 10⁷ Ns/m,   μ = 0,4
   ```
 
-  Friktionen är utjämnad med tanh vid låg glidhastighet.
+  Friktionen är utjämnad med tanh vid låg glidhastighet. Dämpningen är nära kritisk för en punkt mot ubåtens massa (2·√(k·m) ≈ 1,1·10⁷), som i kollisionen med fartyg: med det tidigare värdet 2·10⁶ studsade en ubåt som gick rakt in i en brant bergvägg (brantare än 2:1) tillbaka med 55 % av farten, nu med ~15 %. Inträngningen i vila beror bara på k.
 - **Ekolodet** visar bottendjup minus kölens djup.
 
 ## Kollision med fartyg (`src/sim/vesselHull.ts`, `systems/shipContact.ts`, `config/collision.ts`)
@@ -287,10 +287,11 @@ TL = 20·log₁₀ r + α·r + 20 dB per skikt mellan källa och mottagare      
 Förut körde ett fartyg rakt igenom ubåten och slog ett fast hål på 15 cm² i manöverrummet. Nu är det en kontakt mellan skroven, från Swift-porten (milstolpe 10).
 
 - **Fartygets skrov** är ett prisma: en låda L × B från fribordet (0,8·T, minst 1,5 m) ned till djupgåendet, med en kilformad för (de främre 15 % av längden) där bredden går från B till 0. Formen är konvex, så en punkts inträngning är det minsta avståndet till ett av planen, och normalen är det planets.
-- **Kontaktkraften** är grundstötningens: ubåtens kontaktpunkter, fjäder och dämpare längs fartygsskrovets normal och utjämnad Coulombfriktion mot den relativa glidhastigheten, där fartygets hastighet i punkten räknas med. Dämpningen är nära kritisk (10⁷ N s/m per punkt, plastisk stöt). Styvhet och dämpning skalas per fartyg med m_v/(m_s + m_v): mot ett stort fartyg som mot botten, mot en segelbåt mjukare, så att fartygets explicita steg är stabilt med 1/100 s. Fartygens lägen och hastigheter fryses under ett tidssteg, som massegenskaperna (`World.obstacles`).
+- **Kontaktkraften** är grundstötningens: ubåtens kontaktpunkter, fjäder och dämpare längs fartygsskrovets normal och utjämnad Coulombfriktion mot den relativa glidhastigheten, där fartygets hastighet i punkten räknas med. Dämpningen är nära kritisk (10⁷ N s/m per punkt, plastisk stöt), som grundstötningens. Styvhet och dämpning skalas per fartyg med m_v/(m_s + m_v): mot ett stort fartyg som mot botten, mot en segelbåt mjukare, så att fartygets explicita steg är stabilt med 1/100 s. Fartygens lägen och hastigheter fryses under ett tidssteg, som massegenskaperna (`World.obstacles`).
+- **Åt båda håll:** ubåten känner också, med omvänt tecken, fartygets egna punkter inne i sitt skrov och torn (`vesselContactPoints`: stäven, bogarna, låringarna och akterspegeln, högst 1,5 m isär från vattenlinjen till kölen; `subPenetration` som mellan två ubåtar). Ubåtens punktringar ligger 4,75 m isär, och en segelbåt på 3,6 m gick förut rakt igenom skrovet mellan dem i vart fjärde möte. En stäv som träffar tvärs räknas därmed med hela sin fart längs normalen, inte med bogkilens sneda normal (en femtedel av energin). Ett sjunkande fartyg bromsar mot stillastående från båda håll och hålls inte på plats mot stöten.
 - **Motkraften:** kraften på varje fartyg summeras med RK4:s vikter (1, 2, 2, 1)/6 över stegets fyra kraftberäkningar, alltså impulsen som ändrade ubåtens rörelsemängd, och läggs med motsatt tecken på fartyget (`Vessel.push`). Fartyget har massa och medsvängande massa i fart, sidled och gir: ∇ = L·B·T·C_B (C_B per fartygstyp [Barrass 2004]), −X_u̇ = 2,7·ρ·∇^(5/3)/L² [Söding 1982], Y_v̇, N_ṙ, Y_v och N_r ur Clarkes formler [Clarke 1983], I_z = m·(0,25·L)². Sidfarten och girhastigheten dör ut med dämpningen, och fartyget följer sedan sin rutt igen. Rörelsemängden (ubåten plus fartyget) bevaras under stöten inom 5 %.
 - **Skadan:** en ny stöt (ingen kontakt de senaste 2 s) har energin E = ½·m_red·v_n² längs normalen. Under 60 kJ håller skrovet ("Skrovet höll. Ingen läcka."), därefter blir hålet 15 cm² per MJ, högst 500 cm², i avdelningen där stöten tar (fören i förrummet, tornet i manöverrummet, aktern i elmotorrummet). Ett fartyg lättare än 500 t sjunker när energin per kilo av dess massa är över 3 J/kg: fiskebåten sjunker när ubåten rammar den i ~3 m/s, segelbåten redan i ~2 m/s.
-- **Fartygets besättning** backar med 0,3 m/s² tills fartyget ligger still, ligger still i 2 minuter och går sedan vidare (`Vessel.collided`).
+- **Fartygets besättning** backar med 0,3 m/s² tills fartyget ligger still, ligger still i 2 minuter och går sedan vidare (`Vessel.collided`), men inte så länge en ubåt som det kan nå ligger i vägen: från aktern till 300 m för om stäven och 15 m vid sidan av fartyget (`Vessel.blocked`, `COLLISION.clearAhead`). Förut körde det på samma ubåt igen varannan minut. Kommer det i gång medan skroven ännu ligger mot varandra stannar det igen.
 - **Manöverrummet** skakar efter energin, √(E / 5 MJ), från 0,08 för en lätt beröring till 1 (`collisionShake`).
 - Ett fartyg som kör över ubåten på periskopdjup trycker den nedåt och drar den med sig, och en lätt ubåt under ett fartyg som ligger still trycks in några centimeter och ligger an utan att studsa.
 

@@ -34,10 +34,12 @@ export const COLLISION = {
   /**
    * The damping per contact point [N s/m], before the scaling by m_v/(m_s + m_v). A collision between hulls is
    * plastic (the plating buckles): near critical damping for a point against the submarine's mass,
-   * 2·√(k·m) ≈ 2·√(2·10⁷ · 1.5·10⁶) ≈ 1.1·10⁷, instead of the grounding's 2·10⁶. Stiffness and friction are the
+   * 2·√(k·m) ≈ 2·√(2·10⁷ · 1.5·10⁶) ≈ 1.1·10⁷, as the grounding's. Stiffness and friction are the
    * grounding's. APPROX.
    */
   damping: 1.0e7,
+  /** The largest distance in depth between a ship's own contact points along its stem and corners [m] (`vesselContactPoints`). APPROX. */
+  pointSpacing: 1.5,
   /** The submarine's contact points are tested only against ships within the half lengths plus this [m]. */
   reach: 10,
   /**
@@ -64,4 +66,12 @@ export const COLLISION = {
   crashStop: 0.3,
   /** Still for this long [s] before it goes on along its route. APPROX. */
   standStill: 120,
+  /**
+   * It does not go on while a submarine it could strike lies ahead within this distance of the bow [m], or within
+   * `clearAbeam` of its sides. APPROX.
+   */
+  clearAhead: 300,
+  clearAbeam: 15,
+  /** A ship making more than this [m/s] ahead is under way. APPROX. */
+  underWay: 0.3,
 } as const;

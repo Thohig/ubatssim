@@ -27,6 +27,7 @@
   "tests/forecast.test.ts": 3.0,
   "tests/freeSurface.test.ts": 2.4,
   "tests/game.test.ts": 4.7,
+  "tests/grounding.test.ts": 3,
   "tests/helm.test.ts": 1,
   "tests/hullModel.test.ts": 0,
   "tests/i18n.test.ts": 1,
@@ -99,5 +100,5 @@
   "tests/waveResistance.test.ts": 9.0,
   "tests/waveShader.test.ts": 0,
   "tests/waves.test.ts": 18,
-  "tests/world.test.ts": 10.6
+  "tests/world.test.ts": 22
 }
