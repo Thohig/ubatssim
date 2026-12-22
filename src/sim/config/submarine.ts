@@ -80,6 +80,14 @@ export interface FinDef {
 const L = 60;
 const R = 3.1;
 
+/**
+ * The fins' deflection across the flow (src/sim/controlSurfaces.ts): up to a flow angle of `fullAngle` [rad] on the
+ * fin a deflection counts in full, and from there to 90° (no way ahead or astern, the water straight across the
+ * fin) it fades to nothing. A fin lying broadside to the flow is a plate, and turning it a few degrees does not
+ * change the force across it. APPROX: the angle is chosen above the flow angles of any turn (the manoeuvre tables).
+ */
+export const FIN_FLOW = { fullAngle: (45 * Math.PI) / 180 };
+
 /** The free liquid surface (src/sim/freeSurface.ts). */
 export const FREE_SURFACE = {
   /**

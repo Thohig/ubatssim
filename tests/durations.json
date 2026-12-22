@@ -16,6 +16,7 @@
   "tests/conn.test.ts": 20.7,
   "tests/connFixes.test.ts": 1,
   "tests/controlRoom.test.ts": 0.9,
+  "tests/controlSurfaces.test.ts": 0.1,
   "tests/courses.test.ts": 2,
   "tests/crew.test.ts": 10.6,
   "tests/cutaway.test.ts": 0.2,
