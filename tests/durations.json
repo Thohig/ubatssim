@@ -54,6 +54,8 @@
   "tests/long/manoeuvres.long.test.ts": 17,
   "tests/long/newScenarios.long.test.ts": 121.4,
   "tests/long/power.long.test.ts": 64.8,
+  "tests/long/safetyFixes.long.test.ts": 25,
+  "tests/long/safetyLand.long.test.ts": 25,
   "tests/long/scenarios.long.test.ts": 25.4,
   "tests/long/seawayA.long.test.ts": 41.7,
   "tests/long/seawayB.long.test.ts": 40.8,
