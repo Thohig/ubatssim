@@ -21,6 +21,29 @@ describe('vessels', () => {
     expect(Math.abs(v.state.east)).toBeLessThan(600); // turning radius 5 m/s ÷ 0.02 rad/s = 250 m
   });
 
+  it('a trawl follows the trawler\'s track round a corner instead of swinging round the outside of the turn', () => {
+    // North along east 0, then a turn to starboard and east along north 2000.
+    const v = new Vessel(ship({ kind: 'fishing', length: 24, beam: 7, draft: 3.5, speed: 1.8, turnRate: (2 * Math.PI) / 180, route: [[0, 0], [2000, 0], [2000, 3000]], repeat: 'loop', trawl: { distance: 350, width: 35, top: 18, bottom: 45 } }));
+    expect(v.mouth).toEqual([-350, 0]);
+    let fastest = 0;
+    let outside = 0;
+    for (let i = 0; i < 1800 * 10; i++) {
+      const [n0, e0] = v.mouth!;
+      v.step(0.1);
+      const [n, e] = v.mouth!;
+      fastest = Math.max(fastest, Math.hypot(n - n0, e - e0) / 0.1);
+      // Outside the corner: west of the first leg or north of the second (the rigid arm swept 250 m out there, at 12 m/s).
+      outside = Math.max(outside, -e, n - 2000);
+      expect(Math.hypot(v.state.north - n, v.state.east - e)).toBeLessThan(350.001);
+    }
+    expect(v.state.east).toBeGreaterThan(1000); // well past the corner
+    expect(fastest).toBeLessThan(1.81);
+    expect(outside).toBeLessThan(25);
+    // Towed straight again, the mouth comes in astern (the offset dies out over the line's length).
+    expect(v.mouth![0]).toBeGreaterThan(1960);
+    expect(v.state.east - v.mouth![1]).toBeGreaterThan(345);
+  });
+
   it('every area\'s traffic keeps to water deep enough for its draft', () => {
     for (const area of AREA_ORDER) {
       const h = heightFunction(AREAS[area].terrain);

@@ -258,11 +258,11 @@ export class World {
   /** True if a point of the boat's hull is inside the mouth of a vessel's trawl. */
   private inTrawl(v: Vessel, sub: Simulation): boolean {
     const tr = v.def.trawl!;
-    const ch = Math.cos(v.state.heading);
-    const sh = Math.sin(v.state.heading);
-    // Mouth centre, `distance` astern of the vessel.
-    const mn = v.state.north - tr.distance * ch;
-    const me = v.state.east - tr.distance * sh;
+    // The mouth follows the trawler's track on the tow line (`Vessel.mouth`), and opens along the line.
+    const [mn, me] = v.mouth!;
+    const tow = v.towBearing;
+    const ch = Math.cos(tow);
+    const sh = Math.sin(tow);
     const half = sub.cfg.hull.length / 2;
     const r = sub.cfg.hull.radius;
     if (Math.hypot(sub.y[0]! - mn, sub.y[1]! - me) > half + SNAG.mouthLength + tr.width) return false;

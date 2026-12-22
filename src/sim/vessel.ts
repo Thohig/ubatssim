@@ -104,6 +104,12 @@ export class Vessel {
    * where it is when the wait is over, instead of running the boat down again.
    */
   blocked = false;
+  /**
+   * The mouth of the trawl [north, east], for a vessel that tows one: `distance` astern at the start, and then
+   * pulled after the vessel on a line of that length. It follows the vessel's track and cuts the corners on the
+   * inside, no faster than the vessel goes; it does not swing round on a rigid arm when the vessel turns.
+   */
+  readonly mouth: [number, number] | null;
 
   constructor(
     readonly def: VesselDef,
@@ -115,6 +121,8 @@ export class Vessel {
     const [n0, e0] = def.route[0]!;
     const [n1, e1] = def.route[1] ?? def.route[0]!;
     this.state = { north: n0, east: e0, heading: (Math.atan2(e1 - e0, n1 - n0) + 2 * Math.PI) % (2 * Math.PI), speed: def.speed, sinking: false, sunk: 0, sway: 0, yawRate: 0 };
+    const d = def.trawl?.distance;
+    this.mouth = d === undefined ? null : [n0 - d * Math.cos(this.state.heading), e0 - d * Math.sin(this.state.heading)];
   }
 
   /** The vessel stops and goes down over `SINK_TIME`. */
@@ -157,7 +165,32 @@ export class Vessel {
     if (Math.abs(s.yawRate) < 1e-6) s.yawRate = 0;
   }
 
+  /** The direction of the tow, from the trawl's mouth to the vessel [rad]: the heading with the line slack. */
+  get towBearing(): number {
+    const m = this.mouth;
+    if (!m) return this.state.heading;
+    const dn = this.state.north - m[0];
+    const de = this.state.east - m[1];
+    return Math.hypot(dn, de) > 1 ? Math.atan2(de, dn) : this.state.heading;
+  }
+
   step(dt: number): void {
+    this.move(dt);
+    // The trawl follows on its line: pulled towards the vessel when the line is taut, lying where it is when slack.
+    const m = this.mouth;
+    if (m) {
+      const dn = this.state.north - m[0];
+      const de = this.state.east - m[1];
+      const d = Math.hypot(dn, de);
+      const len = this.def.trawl!.distance;
+      if (d > len) {
+        m[0] = this.state.north - (dn * len) / d;
+        m[1] = this.state.east - (de * len) / d;
+      }
+    }
+  }
+
+  private move(dt: number): void {
     const s = this.state;
     if (s.sinking) {
       // Towards rest from either side: a blow that stops the ship pushes it back too (it is not held in place).

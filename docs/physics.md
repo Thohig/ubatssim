@@ -255,7 +255,7 @@ TL = 20·log₁₀ r + α·r + 20 dB per layer between source and receiver      
 
 ## Trawls
 
-- **The trawl** (`systems/snag.ts`, `config/hazards.ts`): a trawler tows its trawl `distance` m astern of itself, `width` wide, between `top` and `bottom` m depth. If a point on the submarine's axis (every 4 metres, plus the hull radius) is inside the trawl's 40 m long opening, the submarine is caught. Then F = 4·10⁵·u² + 1.5·10⁵·u N acts against speed ahead (u > 0 through the water), and the trawler stops. Going astern faster than 0.2 m/s for 12 s makes the trawl let go, and the same trawl cannot catch the submarine again for 600 s. The force is included in the telemetry cache (`snag`).
+- **The trawl** (`systems/snag.ts`, `config/hazards.ts`): a trawler tows its trawl `distance` m astern of itself, `width` wide, between `top` and `bottom` m depth. The mouth of the trawl is pulled after the trawler on a line of that length (`Vessel.mouth`): it follows the trawler's track, cuts the inside of a turn and never moves faster than the trawler. Before, it sat on a rigid arm along the heading and swept round the outside of the turn at 12 m/s. (The trawl as drawn still lies straight astern.) If a point on the submarine's axis (every 4 metres, plus the hull radius) is inside the trawl's 40 m long opening, the submarine is caught. Then F = 4·10⁵·u² + 1.5·10⁵·u N acts against speed ahead (u > 0 through the water), and the trawler stops. Going astern faster than 0.2 m/s for 12 s makes the trawl let go, and the same trawl cannot catch the submarine again for 600 s. The force is included in the telemetry cache (`snag`).
 
 ## Active sonar and radar (src/control/sonar.ts, src/control/radar.ts, `config/sensors.ts`)
 
