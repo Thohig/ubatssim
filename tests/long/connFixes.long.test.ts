@@ -120,14 +120,19 @@ describe('land comes inside the stopping distance while a boost runs', () => {
 });
 
 describe('backing on the surface in a calm', () => {
-  it('an ordered turn with the rudder hard over is not the sea turning the boat', () => {
+  it('an ordered turn is not the sea turning the boat', () => {
     const c = boat({});
     c.submit({ kind: 'setHeading', heading: 0 }, 'keyboard');
     c.submit({ kind: 'setSpeed', knots: -4 }, 'keyboard');
     run(c, 60);
     c.submit({ kind: 'setHeading', heading: 90 }, 'keyboard');
-    run(c, 200);
-    expect(Math.abs(c.sim.commands.rudder)).toBeGreaterThan(20 * DEG);
+    let hardOver = 0;
+    for (let s = 0; s < 200; s++) {
+      run(c, 1);
+      if (Math.abs(c.sim.commands.rudder) > 20 * DEG) hardOver++;
+    }
+    // The rudder lies hard over for the turn (which the crew now makes going ahead), far off the course.
+    expect(hardOver).toBeGreaterThan(30);
     expect(said(c, 'Rodret räcker inte när ubåten backar')).toBe(false);
   });
 });

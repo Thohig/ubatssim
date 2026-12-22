@@ -78,6 +78,11 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'I ytläge når ubåten bara ~{} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.': 'On the surface the submarine makes only ~{} knots: the waves it raises take the rest of the power, and the battery drains. Submerged it goes faster.',
   'I ytläge girar besättningen i högst {} knop back: fortare svänger ubåten runt.': 'On the surface the crew turns at {} knots astern at most: faster than that the submarine swings round.',
   'gir akterut': 'turning astern',
+  'fram för giren': 'ahead for the turn',
+  'Akterut i ytläge vänder rodret inte ubåten: går fram {} knop för giren och backar sedan igen.': 'Stern first on the surface the rudder does not turn the submarine: going ahead {} knots for the turn, then astern again.',
+  'Land förut: besättningen backar igen utan att ha girat klart.': 'Land ahead: the crew backs again without having finished the turn.',
+  'I ytläge: fram för giren, sedan back {} knop.': 'Surfaced: ahead for the turn, then {} knots astern.',
+  'Akterut i ytläge sitter rodret i den ände som går först, och ett utslag ger avdrift i stället för gir. Besättningen går därför fram {} knop, girar till kursen och backar sedan igen.': 'Stern first on the surface the rudder sits at the end that goes first, and a deflection gives a slide instead of a turn. The crew therefore goes ahead {} knots, turns to the course and then backs again.',
   sjögången: 'the seaway',
   periskopdjup: 'periscope depth',
   // conn.ts: the log

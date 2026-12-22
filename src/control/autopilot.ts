@@ -95,9 +95,13 @@ export const AUTOPILOT_TUNING = {
    * the depth rate it gives with u³): dive planes lift the stern, and the boat rises bow down. With the sign
    * for speed the loop fed its own error: from a neutral, level boat at 2 knots the planes wound to 24° dive
    * while the boat rose 2.3 m, and the crew ended at 4 knots for good (`Conn.watchDepthStall`). Measured: the
-   * usual sign holds the depth at 3 knots (1.54 m/s) and diverges at 2.5 (1.29 m/s). // APPROX
+   * usual sign holds the depth at 3 knots (1.54 m/s) and diverges at 2.5 (1.29 m/s); with 10° of planes a neutral
+   * boat neither rises nor sinks at 1.47 m/s at 100 m and 1.44 m/s at 30 m, and makes under 1 cm/s from 1.3 to
+   * 1.55 m/s. The band lies around that speed and is narrow: with 1.3–1.5 the reference was next to nothing over
+   * all of 2.6–2.9 knots, and at 2.75 knots the boat hung 0.3–1 m off its depth for minutes (the planes idle, so
+   * no stall was seen and no speed borrowed either). // APPROX
    */
-  slowPlanes: { below: 1.3, above: 1.5 },
+  slowPlanes: { below: 1.42, above: 1.48 },
   /** Largest pitch reference astern [rad]: depth changes stern first are kept gentle. */
   maxPitchAstern: 5 * DEG,
   /**
@@ -107,12 +111,26 @@ export const AUTOPILOT_TUNING = {
    */
   headingAsternGain: 2,
   /**
-   * Stern first on the surface (`asternRudder`), from a linear model of the boat (docs/fysikmodell.md, "Back"): the
-   * way the hull slides `arm` m forward of midships [m/s], smoothed over `filter` s, and `slide` [rad per m/s] of
-   * rudder against it at 1.5 m/s, less with the speed; `heading` [rad/rad] for the course, within `near` of it.
-   * A larger turn is the heading loop's, under `turnSpeed` [m/s].
+   * Stern first on the surface (`asternRudder`): rudder = slide gain · (v + arm·r, smoothed over `filter` s) +
+   * heading gain · course error, the state feedback of a linear model of v, r and the course at each speed
+   * (docs/fysikmodell.md, "Back"; the slow mode placed at time constants of 100–200 s, since the rudder barely
+   * reaches it). The rudder's hold on the slow mode changes sign at ~1.65 m/s (`split`), where the hull's side force
+   * takes the boat at the rudder itself, so there are two sets:
+   * `low` (below `split`): slide gain `slide` [rad per m/s], heading gain `heading`·(`headingAt` − |u|) within
+   * `headingMin`…`headingMax` [rad/rad];
+   * `high`: slide gain `slide`/(|u| − `from`), at most `slideMax` [rad per m/s], heading gain `heading` times it.
+   * The course error counts up to `near`; beyond it a turn is the heading loop's under `turnSpeed` [m/s] (in a sea:
+   * in a calm the crew goes ahead for the turn, `CONN.asternKick`).
    */
-  asternSurface: { below: 6, arm: 10.7, filter: 4, slide: 16, heading: 2, near: 4 * DEG, turnSpeed: 1.8 },
+  asternSurface: {
+    below: 6,
+    filter: 4,
+    near: 6 * DEG,
+    turnSpeed: 1.8,
+    split: 1.65,
+    low: { slide: -45, arm: 8.2, heading: 14, headingAt: 1.4, headingMin: 1, headingMax: 8 },
+    high: { slide: 13.5, from: 1.63, slideMax: 50, arm: 9, heading: 0.0085 },
+  },
   /** Speed through the water [m/s] beyond which the loops switch to astern (−) or ahead (+). */
   directionHysteresis: 0.2,
   /** Reference speed for gain scheduling [m/s] and maximum gain multiplier. */
@@ -224,15 +242,21 @@ export class Autopilot {
   private slide = 0;
 
   /**
-   * The rudder stern first on the surface. With the sail dry nothing holds the boat on its course: the rudder that
-   * turns the bow back pushes the stern the way it already slides, so with the heading alone held the slide grew
-   * until the rudder lay hard over and the boat went round in a circle. The helmsman steers by the bow's slide first.
+   * The rudder stern first on the surface. With the sail dry nothing holds the boat on its course, and the rudder
+   * sits at the end that goes first, about where the boat pivots: it moves the slow swing of the boat only a little,
+   * and a helmsman who steers hard by the course alone (the gain was 2 rad/rad, ten times what the boat can follow)
+   * drives the slide up until the rudder lies hard over and the boat goes round in a circle. He steers by the bow's
+   * slide first and by the course gently (`asternSurface`).
    */
   private asternRudder(err: number, s: AutopilotInput, dt: number, most: number): number {
     const t = this.tuning.asternSurface;
-    this.slide += ((s.sway ?? 0) + t.arm * s.yawRate - this.slide) * Math.min(1, dt / t.filter);
-    const gain = t.slide * Math.pow(1.5 / Math.max(Math.abs(s.speed), 1), 0.75);
-    return clamp(gain * this.slide + t.heading * err, -most, most);
+    const u = Math.abs(s.speed);
+    const low = u < t.split;
+    const arm = low ? t.low.arm : t.high.arm;
+    this.slide += ((s.sway ?? 0) + arm * s.yawRate - this.slide) * Math.min(1, dt / t.filter);
+    const gain = low ? t.low.slide : Math.min(t.high.slideMax, t.high.slide / (u - t.high.from));
+    const heading = low ? clamp(t.low.heading * (t.low.headingAt - u), t.low.headingMin, t.low.headingMax) : t.high.heading * gain;
+    return clamp(gain * this.slide + heading * clamp(err, -t.near, t.near), -most, most);
   }
 
   /** Rudder command [rad], positive = starboard. */
@@ -243,6 +267,12 @@ export class Autopilot {
     this.headingPid.outMin = -most;
     this.headingPid.outMax = most;
     let err = wrapAngle(targetHeading - s.heading);
+    // A new course starts a new turn, the short way round: the sign of the last turn's overshoot (or of a wave's
+    // yaw) sent a following near-reversal up to 190° the long way.
+    if (targetHeading !== this.turnTarget) {
+      this.turnTarget = targetHeading;
+      this.turnSign = 0;
+    }
     // Near a reversal (±180°) the wrapped error flips sign each time the heading crosses the far side,
     // and the boat stood still on its old course: keep turning the way it started.
     if (Math.abs(err) > REVERSAL && this.turnSign !== 0) err = this.turnSign * Math.abs(err);
@@ -250,16 +280,17 @@ export class Autopilot {
     // Near the course stern first on the surface: held by the bow's slide. A turn there is the PID's.
     if (dir === -1 && s.depth < this.tuning.asternSurface.below) {
       const t = this.tuning.asternSurface;
-      const near = Math.abs(err) < t.near;
-      const held = this.asternRudder(near ? err : 0, s, dt, most);
-      // Too fast for a turn: straight on until the crew has slowed down (conn.ts, `asternTurn`).
-      if (near || Math.abs(s.speed) > t.turnSpeed) return held;
+      const held = this.asternRudder(err, s, dt, most);
+      // Too fast for a turn: gently towards the course until the crew has slowed down (conn.ts, `asternTurn`).
+      if (Math.abs(err) < t.near || Math.abs(s.speed) > t.turnSpeed) return held;
     }
     return dir * this.headingPid.update(err, s.yawRate, dt, 0, this.gainScale(s.speed) * (dir === 1 ? 1 : this.tuning.headingAsternGain));
   }
 
   /** The way the heading autopilot is turning (+1 starboard, −1 port), kept through a reversal. */
   private turnSign = 0;
+  /** The course `turnSign` belongs to [rad]. */
+  private turnTarget = NaN;
 
   /**
    * Shaft speed command [rev/s] around a feed-forward value, within the

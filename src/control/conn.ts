@@ -140,6 +140,21 @@ export const CONN = {
   asternTurnFrom: 5,
   asternTurnDone: 3,
   asternTurnRate: 0.05,
+  /**
+   * An ordered course more than `asternTurnFrom` off while the crew backs on the surface: the crew goes ahead at
+   * `asternKick` knots for the turn and backs again on the new course (`Conn.asternKick`). Stern first with the
+   * sail dry the rudder sits at the leading end, aft of where the water's side force takes the hull: held over it
+   * gives a slide, not a turn (docs/fysikmodell.md, "Back"). Not while the boat still goes ahead more than
+   * `asternKickMargin` [m/s] faster than that (the order to back brakes it first). The turn is done within
+   * `asternTurnDone` of the course, turning slower than `asternKickRate` [°/s] and sliding sideways less than
+   * `asternKickSlide` [m/s]: what the boat carries through the stop is what the rudder then has to catch stern
+   * first. A boat that has wandered `asternKickAgain` [°] off its course in a calm is brought back the same way.
+   */
+  asternKick: 3,
+  asternKickMargin: 0.5,
+  asternKickRate: 0.02,
+  asternKickSlide: 0.02,
+  asternKickAgain: 10,
   /** Off the depth target by more than this [m], hard-over planes count as stalled (1 m matters at periscope depth). */
   stallMinError: 1,
   /** The boost ends when the depth has been within this of the target [m] for `depthSettle` seconds. */
@@ -271,6 +286,14 @@ export class Conn {
   /** Depth target and speed a boost last ended at; a second stall there keeps the boost (`boostHeld`). */
   /** The boat turns stern first on the surface: at `CONN.asternSubmerged` knots. */
   private asternTurn = false;
+  /** The crew goes ahead for a turn ordered while it backs on the surface (`CONN.asternKick`). */
+  private asternKick = false;
+  /** The ordered course the boat backing on the surface last lay on, or was turned to [°]; null when it does not back. */
+  private asternCourse: number | null = null;
+  /** Simulation time of the next look for land ahead of the bow during `asternKick`. */
+  private kickCheckAt = -Infinity;
+  /** The ordered course [°] that land ahead ended an `asternKick` for: no new one until the course is changed. */
+  private kickRefused: number | null = null;
   private asternYaw = 0;
   /** How far off the course the boat was when `asternYaw` began to count [°]. */
   private asternYawFrom = 0;
@@ -315,6 +338,7 @@ export class Conn {
 
   /** The speed the speed autopilot runs at [knots]: the ordered one, or the crew's own for a while. */
   runSpeed(): number {
+    if (this.asternKick) return CONN.asternKick;
     const v = this.freeSpeed();
     // Land dead ahead (or astern) within the stopping distance: the crew does not go that way (trimAssist.ts).
     if (this.landHeld(v)) return 0;
@@ -419,6 +443,7 @@ export class Conn {
     if (!c.ap.speed) return null;
     const v = this.runSpeed();
     if (v === c.setpoints.speed) return null;
+    if (this.asternKick) return { knots: v, reason: T`fram för giren` };
     const free = this.freeSpeed();
     if (this.landHeld(free) || this.landSlowed(free)) return { knots: v, reason: free > 0 ? T`land förut` : T`land akterut` };
     const phase = c.ascent.phase;
@@ -504,7 +529,9 @@ export class Conn {
     const off = Math.abs(((c.setpoints.heading - tel.heading / DEG + 540) % 360) - 180);
     // A turn stern first on the surface: slowly, or the boat swings round past the course (`asternTurn`).
     const turning = off > CONN.asternTurnFrom || (this.asternTurn && (off > CONN.asternTurnDone || Math.abs(tel.r) > CONN.asternTurnRate * DEG));
-    this.asternTurn = c.ap.heading && tel.u < -0.2 && tel.depth < CONN.diveTargetDepth && turning;
+    // Only in a sea: in a calm the crew goes ahead for a turn (`asternKick`), and slower the rudder holds no better.
+    this.asternTurn = c.ap.heading && c.sim.waves.length > 0 && tel.u < -0.2 && tel.depth < CONN.diveTargetDepth && turning;
+    this.watchAsternKick(tel, off);
     // Only in a sea: in a calm the same hard-over rudder is the crew's own slow turn astern, and nothing to turn the stern to.
     const lost =
       c.ap.heading && c.sim.waves.length > 0 && tel.u < -0.5 && this.surfaceHold && off > CONN.asternYawOff &&
@@ -520,6 +547,57 @@ export class Conn {
     if (c.sim.t - this.asternYawSaidAt < CONN.stallHintEvery) return;
     this.asternYawSaidAt = c.sim.t;
     c.addLog(T`Rodret räcker inte när ubåten backar i sjön: fören viker av. Gå framåt, eller vänd aktern mot sjön.`, 'info');
+  }
+
+  /** See `CONN.asternKick`. */
+  private watchAsternKick(tel: Kinematics, off: number): void {
+    const c = this.ctrl;
+    const sp = c.setpoints;
+    const backing = c.ap.heading && c.ap.speed && sp.speed < 0 && tel.depth < CONN.diveTargetDepth && !c.blowCommitted;
+    if (!backing) {
+      this.asternKick = false;
+      this.asternCourse = null;
+      this.kickRefused = null;
+      return;
+    }
+    if (this.asternKick) {
+      if (off < CONN.asternTurnDone && Math.abs(tel.r) < CONN.asternKickRate * DEG && Math.abs(tel.v) < CONN.asternKickSlide) {
+        this.asternKick = false;
+        this.asternCourse = sp.heading;
+        c.autopilot.speedPid.reset();
+        return;
+      }
+      // Land ahead of the bow (the safety net looks the way the boat goes, so only once it goes ahead): back again.
+      if (tel.u < 0.2 || c.sim.t < this.kickCheckAt) return;
+      this.kickCheckAt = c.sim.t + 1;
+      if (!c.options.crew.safetyNet || !c.assist.landAheadAt(CONN.asternKick)) return;
+      this.asternKick = false;
+      this.asternCourse = sp.heading;
+      c.autopilot.speedPid.reset();
+      this.kickRefused = sp.heading;
+      c.addLog(T`Land förut: besättningen backar igen utan att ha girat klart.`, 'info');
+      return;
+    }
+    if (off <= CONN.asternTurnFrom) {
+      this.asternCourse = sp.heading;
+      return;
+    }
+    // Only in a calm. In a sea the turn is the slow one astern (`asternTurn`): the waves never let the boat lie as
+    // still on the course as the turn ahead ends with, and at this speed ahead it does not come round across them
+    // either, so the crew went ahead for good, 100° off the course.
+    if (c.sim.waves.length > 0) return;
+    const ordered = this.asternCourse !== sp.heading;
+    // In a calm the boat has wandered (around 3 knots the rudder does not hold it): brought back the same way.
+    if (!ordered && off <= CONN.asternKickAgain) return;
+    if (tel.u > CONN.asternKick * KNOT + CONN.asternKickMargin || this.kickRefused === sp.heading) return;
+    // Not while the safety net works the boat clear of ground (it looks the way the boat goes, here astern).
+    if (c.sim.t < this.kickCheckAt) return;
+    this.kickCheckAt = c.sim.t + 1;
+    if (c.options.crew.safetyNet && (c.assist.wallAhead || c.assist.shoalDanger || c.assist.landAheadAt(CONN.asternKick))) return;
+    this.asternKick = true;
+    this.kickCheckAt = -Infinity;
+    c.autopilot.speedPid.reset();
+    if (ordered) c.addLog(T`Akterut i ytläge vänder rodret inte ubåten: går fram ${CONN.asternKick} knop för giren och backar sedan igen.`, 'info');
   }
 
   /** The largest rudder for the heading autopilot at this speed [rad] (see `CONN.fullRudderSpeed`); surfaced no limit. */
@@ -880,7 +958,7 @@ export class Conn {
       text = T`Dyker: fyller huvudballasten, mot ${target}.`;
     } else if (this.surfaceHold) {
       mode = 'surfaced';
-      text = c.ap.speed && sp.speed !== 0 ? (sp.speed < 0 ? T`I ytläge, back ${kn(Math.abs(sp.speed))} knop.` : T`I ytläge, ${kn(Math.abs(sp.speed))} knop.`) : T`I ytläge.`;
+      text = this.asternKick ? T`I ytläge: fram för giren, sedan back ${kn(Math.abs(sp.speed))} knop.` : c.ap.speed && sp.speed !== 0 ? (sp.speed < 0 ? T`I ytläge, back ${kn(Math.abs(sp.speed))} knop.` : T`I ytläge, ${kn(Math.abs(sp.speed))} knop.`) : T`I ytläge.`;
     } else if (this.hovering) {
       mode = 'hovering';
       const left = Math.abs(Math.max(goal, HOVER.minDepth) - k.depth);
@@ -956,6 +1034,7 @@ export class Conn {
     if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
     if (!cs && c.ap.speed && k.depth < CONN.diveTargetDepth && sp.speed > CONN.surfacedTop) details.push(T`I ytläge når ubåten bara ~${CONN.surfacedTop} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.`);
     if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);
+    if (cs?.reason === 'fram för giren') details.push(T`Akterut i ytläge sitter rodret i den ände som går först, och ett utslag ger avdrift i stället för gir. Besättningen går därför fram ${CONN.asternKick} knop, girar till kursen och backar sedan igen.`);
     if (cs?.reason === 'back neddykt') details.push(T`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
     if (cs?.reason === 'sjögången' && !this.seaBoost) details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);
     if (cs?.reason === 'periskopdjup') details.push(T`Nära periskopdjup hålls farten under ${CONN.periscopeSpeed} knop: en snabb ubåt skjuter över, och periskopet syns.`);

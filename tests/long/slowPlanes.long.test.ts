@@ -33,6 +33,21 @@ describe('slow ahead under the reversal speed of the planes (1.5–2.5 knots)', 
     });
   }
 
+  // Just under the reversal speed (1.44–1.47 m/s). With the reference fading out from 1.3 m/s the planes lay
+  // idle here, and the boat hung up to 1 m shallow for minutes.
+  it('2.75 knots at 100 m holds the depth, and the ordered speed', () => {
+    const c = slowBoat(2.75, 100);
+    let most = 0;
+    for (let i = 0; i < 120000; i++) {
+      c.step();
+      if (i % 10 === 0) most = Math.max(most, Math.abs(c.sim.y[2]! - 100));
+    }
+    expect(most).toBeLessThan(0.5);
+    expect(stalls(c)).toBe(0);
+    expect(c.conn.crewSpeed()).toBeNull();
+    expect(c.sim.kinematics().u / KN).toBeCloseTo(2.75, 1);
+  });
+
   it('a depth change at 2 knots ends at 2 knots on the depth (the crew borrows 4 knots once at most)', () => {
     const c = slowBoat(2, 60, 75);
     for (let i = 0; i < 60000; i++) c.step();
