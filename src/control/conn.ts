@@ -577,7 +577,13 @@ export class Conn {
         (fl.water < 0.05 && fl.compartments.every((x) => x.holeArea === 0) && Math.abs(sim.telemetry().netBuoyancy) < CONN.sinkNeutral * 9.81);
       const reached = !this.boostHeld && this.boostSettled >= CONN.depthSettle && dry;
       // A new speed order is the player's: the boost was for the old one. Should the planes stall again, it comes back.
-      const newSpeed = sp.speed !== this.boostSpeed;
+      let newSpeed = sp.speed !== this.boostSpeed;
+      // …but the 8 knots for a large depth change go on for another speed they are run at (`boostForChange`):
+      // ended and started again, every +1 knop said "Djupbyte på … m" once more.
+      if (newSpeed && this.changeBoost && c.ap.depth && c.ap.speed && sp.speed > HOVER.maxOrderedSpeed && sp.speed < CONN.changeSpeed) {
+        this.boostSpeed = sp.speed;
+        newSpeed = false;
+      }
       // Land ahead: the crew stops (trimAssist.ts, `watchWall`), the boost would drive on into it. Also land that
       // comes inside the stopping distance while the boost runs (as when it starts; looked for once a second):
       // near periscope depth under 5 knots a shore is no `wallAhead`, and the 4 knots for the planes ran a boat

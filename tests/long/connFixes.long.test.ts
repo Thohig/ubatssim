@@ -76,6 +76,7 @@ describe('a new speed during a boost with the depth target far away', () => {
     run(c, 2);
     expect(c.setpoints.speed).toBe(5);
     expect(c.crewSpeed()).toEqual({ knots: 8, reason: 'djupbyte' });
+    expect(c.log.filter((e) => e.text.startsWith('Djupbyte på ')).length).toBe(1);
     // Stopp is still a stop.
     c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
     run(c, 2);
