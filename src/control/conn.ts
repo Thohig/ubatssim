@@ -542,6 +542,10 @@ export class Conn {
     // In a calm the boat has wandered (around 3 knots the rudder does not hold it): brought back the same way.
     if (!ordered && (c.sim.waves.length > 0 || off <= CONN.asternKickAgain)) return;
     if (tel.u > CONN.asternKick * KNOT + CONN.asternKickMargin || this.kickRefused === sp.heading) return;
+    // Not while the safety net works the boat clear of ground (it looks the way the boat goes, here astern).
+    if (c.sim.t < this.kickCheckAt) return;
+    this.kickCheckAt = c.sim.t + 1;
+    if (c.options.crew.safetyNet && (c.assist.wallAhead || c.assist.shoalDanger || c.assist.landAheadAt(CONN.asternKick))) return;
     this.asternKick = true;
     this.kickCheckAt = -Infinity;
     c.autopilot.speedPid.reset();
