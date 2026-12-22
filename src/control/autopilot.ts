@@ -88,6 +88,16 @@ export const AUTOPILOT_TUNING = {
    * limited to the shaft's limits (see `rps`), and the integral stops there.
    */
   speed: { kp: 1.0, ki: 0.03, integralZone: 0.5 },
+  /**
+   * Going ahead slower than `below` [m/s] the depth loop's pitch reference has the other sign, and between
+   * `below` and `above` it goes through zero. Under the planes' reversal speed their lift moves the whole boat
+   * more than the pitch they give it does (the pitch they can hold against the righting moment goes with u²,
+   * the depth rate it gives with u³): dive planes lift the stern, and the boat rises bow down. With the sign
+   * for speed the loop fed its own error: from a neutral, level boat at 2 knots the planes wound to 24° dive
+   * while the boat rose 2.3 m, and the crew ended at 4 knots for good (`Conn.watchDepthStall`). Measured: the
+   * usual sign holds the depth at 3 knots (1.54 m/s) and diverges at 2.5 (1.29 m/s). // APPROX
+   */
+  slowPlanes: { below: 1.3, above: 1.5 },
   /** Largest pitch reference astern [rad]: depth changes stern first are kept gentle. */
   maxPitchAstern: 5 * DEG,
   /**
@@ -193,11 +203,21 @@ export class Autopilot {
     const zone = this.tuning.depth.integralZone;
     const integrate = !this.planesHardOver && (Math.abs(err) < zone || Math.abs(s.depthRate) < DEPTH_STEADY_RATE);
     const maxDive = dir === 1 && diveLimit !== undefined ? Math.min(maxPitch, diveLimit) : maxPitch;
-    const pitchRef = clamp(-dir * this.depthPid.update(err, s.depthRate, dt, 0, 1, integrate), -maxDive, maxPitch);
+    const pitchRef = this.slowPlanes(s.speed, dir) * clamp(-dir * this.depthPid.update(err, s.depthRate, dt, 0, 1, integrate), -maxDive, maxPitch);
     // Pitch above reference → bow down: planes dive (positive) ahead, rise astern.
     const planes = dir * this.pitchPid.update(s.pitch - pitchRef, -s.pitchRate, dt, 0, this.gainScale(s.speed) * this.pitchBoost(s.speed));
     this.planesHardOver = Math.abs(planes) >= 0.9 * this.tuning.pitch.maxPlanes;
     return planes;
+  }
+
+  /**
+   * The sign and size of the pitch reference with the speed ahead (see `slowPlanes` in the tuning): 1 from `above`,
+   * −1 below `below`, and through level pitch between them. Exactly 1 at the speeds the boat is driven at.
+   */
+  private slowPlanes(speed: number, dir: 1 | -1): number {
+    const t = this.tuning.slowPlanes;
+    if (dir !== 1 || speed >= t.above) return 1;
+    return 2 * clamp((speed - t.below) / (t.above - t.below), 0, 1) - 1;
   }
 
   /** How the hull slides sideways forward of midships, smoothed [m/s] (`asternRudder`). */
