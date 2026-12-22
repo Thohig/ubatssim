@@ -67,7 +67,7 @@ for (const size of [{ width: 375, height: 812 }, { width: 812, height: 375 }]) {
   test.describe(`phone (${size.width}×${size.height})`, () => {
     test.use({ viewport: size, hasTouch: true, isMobile: true });
 
-    test('a warning shows over the open chart and the instrument panel, and in the cutaway', async ({ page }) => {
+    test('a warning shows over the open chart and the instrument panel', async ({ page }) => {
       const errors = watchErrors(page);
       await open(page);
       await toSea(page);
@@ -82,6 +82,17 @@ for (const size of [{ width: 375, height: 812 }, { width: 812, height: 375 }]) {
       await page.keyboard.press('k');
       await expect(body).not.toHaveClass(/nav-open/);
       check(await measure(page), size);
+      errors.check();
+    });
+
+    // A test of its own: together with the one above it ran out of its two minutes on a slow CI machine.
+    test('a warning shows in the cutaway, opened with the instrument panel open', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page);
+      await toSea(page);
+      const body = page.locator('body');
+      await page.locator('#status').dispatchEvent('click');
+      await expect(body).toHaveClass(/inst-open/);
       // The instrument panel left open closes when the cutaway gets the screen: the warning lay behind it.
       await page.keyboard.press('c');
       await expect(body).toHaveClass(/cutaway/);
