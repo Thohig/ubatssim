@@ -70,6 +70,9 @@ export class Flooding implements Subsystem {
   readonly doorFlow: number[];
   private readonly defs: readonly CompartmentDef[];
   private wasGrounded = false;
+  /** Time since the boat last touched the bottom [s], and the largest hole of the grounding that is going on [m²]. */
+  private sinceGround = Infinity;
+  private groundingHole = 0;
   private events: DamageEvent[] = [];
   /**
    * Per compartment: it has had a hole, or held `REPORT_WET` of water, since it was last reported dry. A
@@ -206,12 +209,20 @@ export class Flooding implements Subsystem {
       const u = sim.y[IDX.NU]!;
       const w = sim.y[IDX.NU + 2]!;
       const speed = Math.hypot(u, sim.y[IDX.NU + 1]!, w);
+      // A keel that skips along a shelving bottom touches again within seconds: the same grounding. It is one hole,
+      // sized by the hardest touch (as a ship's hull scraping along the boat is one blow, `COLLISION.episodeGap`).
+      if (this.sinceGround > dmg.groundingEpisode) this.groundingHole = 0;
       if (speed > dmg.groundingSpeed) {
         const where = Math.abs(w) > Math.abs(u) ? 'living' : u > 0 ? 'fore' : 'motor';
-        this.damage(where, dmg.groundingHole * (speed / dmg.groundingSpeed) ** 2, 'grounding');
+        const area = dmg.groundingHole * (speed / dmg.groundingSpeed) ** 2;
+        if (area > this.groundingHole) {
+          this.damage(where, area - this.groundingHole, 'grounding');
+          this.groundingHole = area;
+        }
       }
     }
     this.wasGrounded = grounded;
+    this.sinceGround = grounded ? 0 : this.sinceGround + dt;
 
     // Below crush depth the hull leaks in the engine room (most penetrations), more the deeper.
     if (depth > dmg.crushDepth && !this.collapsed) this.damage('engine', dmg.crushLeakGrowth * (depth - dmg.crushDepth) * dt, 'depth');

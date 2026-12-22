@@ -214,6 +214,11 @@ export const SUBMARINE = {
     groundingSpeed: 1.0,
     /** Hole area of a grounding at `groundingSpeed`; it grows with the speed squared [m^2]. APPROX. */
     groundingHole: 4e-4,
+    /**
+     * Touches of the bottom less than this apart [s] are one grounding with one hole, sized by the hardest of them:
+     * running onto a shelving bottom the keel lifts and comes down again after 1–4 s. APPROX.
+     */
+    groundingEpisode: 5,
     /** Crush depth [m]; below it the hull leaks, more the deeper. */
     crushDepth: 300,
     /** Hole growth below crush depth [m^2 per s per m]. APPROX. */

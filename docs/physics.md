@@ -225,7 +225,7 @@ bilge pump = 20 l/s · max(0, 1 − depth/250 m)    the wettest compartment firs
 - **The volume** that can be flooded is 75 % of π·R²·L for the compartment (machinery and decks take the rest, APPROX).
 - **The mass:** the water is a point mass in the middle of the compartment, at the height R·(1 − f), where f is the fill fraction. It is added to the mass properties (`computeMassProperties`, `extra`). The buoyancy does not change, since the volume of the hull is the same. Free surface is neglected.
 - **Holes:**
-  - Hard grounding, over 1 m/s: A = 4 cm² · (v / 1 m/s)². In the bow if the submarine was going ahead, in the stern if it was going astern, under the accommodation if it was sinking more steeply than it was moving ahead.
+  - Hard grounding, over 1 m/s: A = 4 cm² · (v / 1 m/s)². In the bow if the submarine was going ahead, in the stern if it was going astern, under the accommodation if it was sinking more steeply than it was moving ahead. Touches of the bottom less than 5 s apart are one and the same grounding and give one hole, sized by the hardest of them (`damage.groundingEpisode`): a keel that runs up a shelving bottom at 3–5 m/s lifts and strikes again after 1–4 s, and every touch above 1 m/s used to open a hole of its own (with the old damping five touches in 20 s, 155 cm² against 36 cm² for one; with the damping near critical two touches and twice the hole).
   - Collision with a ship: according to the energy of the impact, in the compartment where the impact lands (see Collision with ships).
   - Below the crush depth of 300 m a hole in the engine room grows by 10⁻⁵ m² per second and metre below crush depth.
   - At 360 m the hull collapses: all compartments get large holes, and the game ends.

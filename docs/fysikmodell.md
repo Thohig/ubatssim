@@ -225,7 +225,7 @@ länspump = 20 l/s · max(0, 1 − djup/250 m)    den blötaste avdelningen för
 - **Volymen** som kan fyllas är 75 % av π·R²·L för avdelningen (maskiner och däck tar resten, APPROX).
 - **Massan:** vattnet är en punktmassa mitt i avdelningen, på höjden R·(1 − f), där f är fyllnadsgraden. Det läggs till massegenskaperna (`computeMassProperties`, `extra`). Flytkraften ändras inte, eftersom skrovets volym är densamma. Fri vätskeyta försummas.
 - **Hål:**
-  - Hård grundstötning, över 1 m/s: A = 4 cm² · (v / 1 m/s)². I fören om ubåten gick framåt, i aktern om den backade, under bostäderna om den sjönk rakare än den gick.
+  - Hård grundstötning, över 1 m/s: A = 4 cm² · (v / 1 m/s)². I fören om ubåten gick framåt, i aktern om den backade, under bostäderna om den sjönk rakare än den gick. Beröringar av botten med mindre än 5 s emellan är en och samma grundstötning och ger ett hål, efter den hårdaste av dem (`damage.groundingEpisode`): en köl som går upp på en långgrund botten i 3–5 m/s lyfter och slår i igen efter 1–4 s, och varje beröring över 1 m/s slog förut upp sitt eget hål (med den gamla dämpningen fem beröringar på 20 s, 155 cm² mot 36 cm² för en; med dämpningen nära kritisk två beröringar och dubbla hålet).
   - Kollision med ett fartyg: efter stötens energi, i avdelningen där stöten tar (se Kollision med fartyg).
   - Under krossdjupet 300 m växer ett hål i maskinrummet med 10⁻⁵ m² per sekund och meter under krossdjupet.
   - På 360 m kollapsar skrovet: alla avdelningar får stora hål, och spelet slutar.
