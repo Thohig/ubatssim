@@ -177,7 +177,7 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | `welcome` | spelarens slumpade namn och återanslutningens nyckel |
 | `world` | spelarna (namnen), miljön och det som inte ändras (område, fyrar, fartygens och djurens definitioner); också efter ett byte av miljö |
 | `joined` | spelarens index och ubåtens startläge |
-| `snap` | ögonblicksbilden, 10 gånger i sekunden |
+| `snap` | ögonblicksbilden, 10 gånger i sekunden (en trålares tillstånd har trålens öppning, `VesselState.mouth`, så att nätet ritas där det fångar) |
 | `log` | nya loggrader för den här spelaren, med kvittona (`seq`) |
 | `vote` | förslaget, vem som föreslog, ja och nej hittills, tiden kvar; eller att det avgjordes |
 | `lost` | ubåten gick förlorad, och varför |
