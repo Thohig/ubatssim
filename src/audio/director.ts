@@ -13,6 +13,8 @@ export interface AudioSettings extends AudioOptions {
 /** Cue for a log line, or null. */
 export function cueFor(text: string): Cue | null {
   if (/^Grundstötning/.test(text)) return 'grounding';
+  // The first touch of a collision, in the step the hulls meet (the line with the blow's energy has no sound of its own).
+  if (/^Smäll mot skrovet/.test(text)) return 'collision';
   if (/^Vatten över bryggan/.test(text)) return 'splash';
   if (/nödblåsning/.test(text)) return 'alarm';
   if (/^Huvudballasten är full/.test(text)) return 'clonk';

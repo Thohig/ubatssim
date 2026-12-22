@@ -257,6 +257,19 @@ export function collisionShake(energy: number): number {
   return Math.max(0.08, Math.min(1, Math.sqrt(energy / 5e6)));
 }
 
+/**
+ * The first touch of a blow ("Smäll mot skrovet!", in the step the hulls meet) shakes the room by this share of what
+ * the energy in the closing motion would give: the blow's own line, 0.3–1 s later, brings the shake up to the energy
+ * that was counted, so that the room shakes once and not twice at full strength.
+ */
+export const FIRST_TOUCH_SHAKE = 0.5;
+const FIRST_TOUCH = /^Smäll mot skrovet/;
+
+/** How hard a log line with a blow's energy [J] shakes the room: the first touch's line by a share of it. */
+export function blowShake(text: string, energy: number): number {
+  return FIRST_TOUCH.test(text) ? FIRST_TOUCH_SHAKE * collisionShake(energy) : collisionShake(energy);
+}
+
 /** Whether a log line turns the alarm lamp on (for `ALARM_TIME`): the lines that sound the alarm. */
 export function alarmFor(text: string): boolean {
   return /^Läckage i|^Skrovet kollapsade|nödblåsning|^Grundstötning|^Vatten över bryggan/.test(text);

@@ -20,6 +20,7 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   '{} har sjunkit.': '{} has sunk.',
   'Vi har fastnat i trålen efter {}! Back i 12 s för att komma loss.': 'We are caught in the trawl behind {}! Go astern for 12 s to get free.',
   'Maskin back för att komma loss.': 'Engine astern to get free.',
+  'Smäll mot skrovet!': 'A bang against the hull!',
   'Kollision med {}!': 'Collision with {}!',
   'Skrovet höll. Ingen läcka.': 'The hull held. No leak.',
   '{} tar in vatten och sjunker.': '{} is taking in water and sinking.',

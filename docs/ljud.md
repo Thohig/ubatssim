@@ -49,6 +49,7 @@ Ljud utifrån går genom ett lågpassfilter (700 Hz) när kameran är under vatt
 | Händelse | Ljud |
 |---|---|
 | Grundstötning | En skrapande smäll, en dov duns och en larmsignal |
+| Kollision med ett fartyg eller en annan ubåt | En dov smäll och en klang i plåten vid första beröringen (loggraden "Smäll mot skrovet!", `collision`); larmsignalen kommer med läckan |
 | Under 10 m under kölen | Ekolodets pip, tätare ju grundare det är |
 | Djupare än 250 m | En larmsignal när gränsen passeras |
 | Vatten över bryggan | Ett plask och en larmsignal |
