@@ -109,6 +109,19 @@ const wrap = (a: number) => {
 /** Accept a waypoint as reached within this distance [m]. */
 const ARRIVAL = 60;
 
+/** A point of the track a ship would follow (`Vessel.track`): its middle [north, east], heading [rad] and the distance run to it [m]. */
+export interface TrackPoint {
+  north: number;
+  east: number;
+  heading: number;
+  run: number;
+}
+
+/** The track's points lie no further apart than this [m], and no more than `TRACK_TIME` s [s]; at most `TRACK_POINTS` of them. */
+export const TRACK_STEP = 10;
+const TRACK_TIME = 2;
+const TRACK_POINTS = 400;
+
 export class Vessel {
   readonly state: VesselState;
   private target = 1;
@@ -149,6 +162,11 @@ export class Vessel {
   hemmed = false;
   /** The submarines it has struck, by their id in the world, and until when it keeps a lookout for them [s, world time]. */
   readonly wary = new Map<string, number>();
+  /**
+   * It has stopped for a boat its lookout saw, not after a blow (`giveWay`; only read while `stop` is set): it then
+   * waits for as long as the lookout has the boat in the way, and not only for one right ahead.
+   */
+  gaveWay = false;
 
   constructor(
     readonly def: VesselDef,
@@ -190,6 +208,7 @@ export class Vessel {
     this.stop = { kind: 'stopping' };
     this.blockedFor = 0;
     this.detour = null;
+    this.gaveWay = false;
   }
 
   /**
@@ -197,12 +216,73 @@ export class Vessel {
    * collision, and looks again when the wait is over.
    */
   giveWay(): void {
-    if (this.stop === null) this.collided();
+    if (this.stop !== null) return;
+    this.collided();
+    this.gaveWay = !this.state.sinking;
   }
 
   /** The point it steers for when no boat is in the way [north, east]: the goal or the next waypoint; null for a ship at anchor. */
   get waypoint(): [number, number] | null {
     return this.goal ?? (this.def.route.length > 1 ? this.def.route[this.target]! : null);
+  }
+
+  /**
+   * The track it would follow from here, or from `from` lying still, if nothing stopped it: steering as `move` does,
+   * for `detour` first and then its goal or route, in steps of at most `TRACK_STEP` m. Without `onward` the track is
+   * `length` m long. With it, the detour's point must be reached within `length` m (`reached`), and the track goes
+   * `onward` m further from there. For the lookout and the way round a boat; the ship is not changed.
+   */
+  track(
+    length: number,
+    detour: readonly [number, number] | null = this.detour,
+    onward?: number,
+    from?: { north: number; east: number; heading: number },
+  ): { points: TrackPoint[]; reached: boolean } {
+    const s = from ?? this.state;
+    let north = s.north;
+    let east = s.east;
+    let heading = s.heading;
+    let speed = from ? 0 : Math.max(0, this.state.speed);
+    let target = this.target;
+    let direction = this.direction;
+    let via = detour;
+    let reached = via === null;
+    let run = 0;
+    let limit = length;
+    const route = this.def.route;
+    const base = this.goalSpeed ?? this.def.speed;
+    const points: TrackPoint[] = [{ north, east, heading, run }];
+    for (let i = 0; i < TRACK_POINTS && run < limit; i++) {
+      const dt = Math.min(TRACK_STEP / Math.max(speed, 0.5), TRACK_TIME);
+      if (via && Math.hypot(via[0] - north, via[1] - east) < COLLISION.detourArrival) {
+        via = null;
+        reached = true;
+        if (onward !== undefined) limit = run + onward;
+        const wp = this.goal === null && route.length > 1 ? route[target]! : null;
+        if (wp && Math.hypot(wp[0] - north, wp[1] - east) < COLLISION.detourSkip) [target, direction] = this.after(target, direction);
+      }
+      const steerFor = via ?? this.goal;
+      const want = via ? Math.min(base, COLLISION.detourSpeed) : base;
+      speed += Math.max(-ACCEL * dt, Math.min(ACCEL * dt, want - speed));
+      let to: readonly [number, number] | null = steerFor;
+      if (steerFor) {
+        // At its goal the track ends: what it does there is the control layer's.
+        if (!via && Math.hypot(steerFor[0] - north, steerFor[1] - east) < ARRIVAL) break;
+      } else if (route.length > 1) {
+        const [tn, te] = route[target]!;
+        if (Math.hypot(tn - north, te - east) < ARRIVAL) [target, direction] = this.after(target, direction);
+        to = route[target]!;
+      }
+      if (to) {
+        const turn = Math.max(-this.def.turnRate * dt, Math.min(this.def.turnRate * dt, wrap(Math.atan2(to[1] - east, to[0] - north) - heading)));
+        heading = (heading + turn + 2 * Math.PI) % (2 * Math.PI);
+      }
+      north += speed * Math.cos(heading) * dt;
+      east += speed * Math.sin(heading) * dt;
+      run += speed * dt;
+      points.push({ north, east, heading, run });
+    }
+    return { points, reached: reached && (onward === undefined || via === null) };
   }
 
   /** The sway and rate of turn after a blow: the position, heading and damping during a step. */
@@ -318,12 +398,14 @@ export class Vessel {
   }
 
   private nextWaypoint(): void {
+    [this.target, this.direction] = this.after(this.target, this.direction);
+  }
+
+  /** The waypoint after `target`, going in `direction` along the route. */
+  private after(target: number, direction: 1 | -1): [number, 1 | -1] {
     const n = this.def.route.length;
-    if (this.def.repeat === 'loop') {
-      this.target = (this.target + 1) % n;
-      return;
-    }
-    if (this.target + this.direction >= n || this.target + this.direction < 0) this.direction = this.direction === 1 ? -1 : 1;
-    this.target += this.direction;
+    if (this.def.repeat === 'loop') return [(target + 1) % n, direction];
+    const d = target + direction >= n || target + direction < 0 ? (direction === 1 ? -1 : 1) : direction;
+    return [target + d, d];
   }
 }

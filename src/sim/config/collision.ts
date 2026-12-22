@@ -98,10 +98,11 @@ export const COLLISION = {
   underWay: 0.3,
   /**
    * The lookout: a ship under way sees a submarine with its sail above the water, and knows of one it has struck for
-   * `remember` s [s] (then also at periscope depth, while its hull could strike it), when the boat lies in its lane
-   * within `lookAhead` m of the bow [m] plus the distance it stops in, the lane `lookAbeam` m wider on each side [m].
-   * With `detourRoom` m [m] or more to the boat it goes round it as after a collision; nearer, or with no water on
-   * either side, it stops and waits (`Vessel.giveWay`). APPROX.
+   * `remember` s [s] (then also at periscope depth, while its hull could strike it), when the boat lies along the
+   * track it will follow (`Vessel.track`, through the turns of its route) within `lookAhead` m of the bow [m] plus
+   * the distance it stops in, the lane `lookAbeam` m wider on each side [m]. With `detourRoom` m [m] or more to the
+   * boat it goes round it as after a collision; nearer, or with no way round, it stops and waits (`Vessel.giveWay`)
+   * for as long as the lookout has the boat in the way, and then backs away to go round as after a collision. APPROX.
    */
   remember: 7200,
   lookAhead: 300,
@@ -109,13 +110,12 @@ export const COLLISION = {
   detourRoom: 120,
   /**
    * The way round a boat must have water: the sea bed deeper than the draft + `detourKeel` m [m] (as the lanes'
-   * test asks of the routes) under the ship's line and `detourBank` m [m] outside each side of it, sampled every
-   * `detourSample` m [m], from the ship to the point abeam of the boat and `detourOnward` m [m] on towards the next
-   * waypoint. APPROX.
+   * test asks of the routes) under the ship's middle and `detourBank` m [m] outside each side of it, at every point
+   * of the track it would follow (`Vessel.track`: turning as it can to the point abeam of the boat, and
+   * `detourOnward` m [m] on along its route). The track must also stay clear of every other boat it sees. APPROX.
    */
   detourKeel: 3,
   detourBank: 10,
-  detourSample: 10,
   detourOnward: 300,
   /** A detour laid for a boat is laid again when the boat has moved this far [m]. APPROX. */
   detourMoved: 20,
