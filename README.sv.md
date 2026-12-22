@@ -197,7 +197,7 @@ Mus och finger styr kameran: dra för att vrida och nyp eller scrolla för att z
 
 Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På Hand går det med negativt varvtal i panelen Fart. Instrumentpanelen visar då **BACK** framför farten, och maskintelegrafens klocka slår vid varje ny fartorder.
 
-- **Stopp** gör som en besättning: maskinen backar för fullt tills farten är under ungefär 1 knop och går sedan till noll, utan att ubåten börjar gå bakåt. Från 8 knop står den still efter ~58 s och 156 m (från 19 knop ~90 s och 475 m).
+- **Stopp** gör som en besättning: maskinen backar för fullt tills farten är under ungefär 1 knop och minskar sedan backvarvet med farten som är kvar, så att ubåten ligger still där den stannade och inte börjar gå bakåt. Från 8 knop står den still efter ~58 s och 147 m (från 19 knop ~90 s och 461 m), och ett Stopp i 1 knop tar ~9 m.
 - **Inbromsning:** medan ubåten fortfarande går framåt får drivningen backa med upp till 180 rpm, begränsad av motorns moment och effekt. Gränsen på 108 rpm gäller när ubåten går med aktern först.
 - **Propellern** ger ungefär 60 % av dragkraften bakåt, och motorn tillåter högst 108 rpm back. Toppfarten bakåt blir ~6,5 knop (Full back) i ytläge, och det tar några minuter att komma upp i fart.
 - **Neddykt högst 3 knop back.** Akterut är ubåten instabil: vattnets moment på skrovet (Munk-momentet) vrider fören bort från strömmen i stället för mot den, och det växer med farten i kvadrat. Sköter besättningen farten går den högst 3 knop back neddykt, vad telegrafen än står på, och instrumentpanelen säger "back neddykt". Kursstyraren styr dubbelt så hårt akterut.

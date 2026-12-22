@@ -46,6 +46,24 @@ describe('the depth autopilot under the reversal speed of the planes', () => {
     // 2.9 knots (1.49 m/s): the usual way, in full.
     expect(new Autopilot().planes(100, shallow(2.9), 0.01)).toBe(new Autopilot(usual).planes(100, shallow(2.9), 0.01));
   });
+
+  // In a seaway the speed through the water swings with each wave. At 2.7 knots ± 0.3 that took it across the band
+  // and back every 6 s, and the planes went from rise to dive and back each time.
+  it('a wave that takes the speed across the band and back does not turn the planes over', async () => {
+    const { Autopilot } = await import('../src/control/autopilot');
+    const ap = new Autopilot();
+    let turns = 0;
+    let last = 0;
+    for (let i = 0; i < 6000; i++) {
+      const speed = 1.4 + 0.15 * Math.sin((2 * Math.PI * i * 0.01) / 6);
+      const sign = Math.sign(ap.planes(100, { ...shallow(0), speed }, 0.01));
+      if (last !== 0 && sign !== 0 && sign !== last) turns++;
+      if (sign !== 0) last = sign;
+    }
+    expect(turns).toBe(0);
+    // Under the reversal speed on average: the other way, as at 2 knots.
+    expect(last).toBe(-1);
+  });
 });
 
 describe('a new course after an earlier turn', () => {

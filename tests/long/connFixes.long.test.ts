@@ -95,25 +95,45 @@ describe('a new speed during a boost with the depth target far away', () => {
 });
 
 describe('land comes inside the stopping distance while a boost runs', () => {
-  it('the 4 knots for the planes end: a boat ordered to stop in the sound is not driven ashore', () => {
-    // Västerhavet, the periscope start moved into the sound, heading north towards the shore. Only Stopp and 13 m.
+  /** Västerhavet, the periscope start moved into the sound, heading north towards the shore, with a speed and 13 m ordered. */
+  const inTheSound = (north: number, knots: number) => {
     const spec = freePlaySpec('westCoast', 'periscope', 'day', 'calm', '')!;
-    spec.initial = { ...spec.initial, north: 150, east: 2560 };
+    spec.initial = { ...spec.initial, north, east: 2560 };
     const s = new GameSession(spec);
     const c = s.ctrl;
     for (let i = 0; i < 300; i++) s.step();
-    c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
+    c.submit({ kind: 'setSpeed', knots }, 'keyboard');
     c.submit({ kind: 'setDepth', depth: 13 }, 'keyboard');
     let boosted = false;
     for (let i = 0; i < 470 * 100; i++) {
       s.step();
       boosted ||= c.depthBoost;
     }
-    expect(boosted).toBe(true);
+    return { c, boosted };
+  };
+
+  it('a boat ordered to stop in the sound is not driven ashore', () => {
+    // Only Stopp and 13 m. The stop used to leave the boat with a little way on (the speed autopilot working
+    // off the sternway of its own stop), the stern planes stalled as the depth limit rose, and the crew ran 4 knots
+    // at the shore. Now the boat lies still after Stopp, no boost starts with the land that close, and the crew
+    // blows for the surface instead (`watchStoppedBelow`): the boost that this test used to require was that way.
+    const { c } = inTheSound(150, 0);
     expect(c.depthBoost).toBe(false);
     expect(said(c, 'Grundstötning!')).toBe(false);
     // Not going ahead: stopped, or backing 2 knots off the shore it drifts towards (`watchDrift`, which now also
     // looks from the bow and sees the shore a minute earlier).
+    expect(c.sim.kinematics().u).toBeLessThan(1 * KN);
+    expect(c.setpoints.speed).toBeLessThanOrEqual(0);
+  });
+
+  it('the 4 knots for the planes end: a boat creeping at 2 knots towards the shore is stopped, not driven ashore', () => {
+    // From 100 m further out at 2 knots: the planes stall as the depth limit rises and the crew borrows 4 knots,
+    // with the shore coming inside the stopping distance while it does.
+    const { c, boosted } = inTheSound(50, 2);
+    expect(boosted).toBe(true);
+    expect(said(c, 'Varning: land rätt förut!')).toBe(true);
+    expect(c.depthBoost).toBe(false);
+    expect(said(c, 'Grundstötning!')).toBe(false);
     expect(c.sim.kinematics().u).toBeLessThan(1 * KN);
     expect(c.setpoints.speed).toBeLessThanOrEqual(0);
   });
