@@ -154,4 +154,29 @@ describe('world', () => {
       expect(Math.abs(sim.y[8]!), `x = ${x}`).toBeLessThan(0.08);
     }
   });
+
+  it('a boat held by a trawl is held over the ground, not in the water, and drifts out of the net only sideways', () => {
+    const held = (toward: number) => {
+      // Engine stopped, heading north, in a current of 1 m/s; the trawler lies stopped.
+      const sim = new Simulation({ area: 'atlantic', depth: 40, speed: 0, neutral: true, heading: 0, current: { speed: 1, toward, decay: 1e6 } });
+      const world = new World(sim);
+      world.add([ship({ id: 'net', kind: 'fishing', speed: 0, route: [[350, 0]], trawl: { distance: 350, width: 35, top: 25, bottom: 55 } })]);
+      sim.systems.snag.catch('net');
+      const events: string[] = [];
+      for (let i = 0; i < 240 * 100; i++) {
+        world.step();
+        for (const e of world.drainEvents()) events.push(e.kind);
+      }
+      return { sim, events };
+    };
+    // The current from astern: before, the net only held against the speed through the water, and the boat went off
+    // with the current (240 m here) while still "held".
+    const astern = held(0);
+    expect(astern.sim.systems.snag.holder).toBe('net');
+    expect(Math.hypot(astern.sim.y[0]!, astern.sim.y[1]!)).toBeLessThan(30);
+    // The current on the beam carries it sideways out of the net, which lets go after `SNAG.slip` metres.
+    const abeam = held(Math.PI / 2);
+    expect(abeam.sim.systems.snag.holder).toBeNull();
+    expect(abeam.events).toContain('freed');
+  });
 });
