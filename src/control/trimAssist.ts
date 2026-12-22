@@ -177,8 +177,8 @@ export const ASSIST = {
   turnRay: 30,
   /**
    * At the shoal speed or slower (piloting on the surface, backing, from rest): land dead ahead within the short
-   * stopping distance (`wallTime`·(u − `stopOffset`) + `bowAhead`, for `shoalSpeed` at least: 113 m) along the
-   * track, which is the way the boat goes, bent by its turn as it is now (no tighter than `aheadRadius` m), on
+   * stopping distance (`wallTime`·(u − `stopOffset`) + `bowAhead`, for `aheadCreep` knots at least: 87 m; 113 m
+   * at 4 knots) along the track, which is the way the boat goes, bent by its turn as it is now (no tighter than `aheadRadius` m), on
    * the centre line and `aheadSide` and twice `aheadSide` m to each side of it, every `aheadStep` m. The crew stops, and does not go
    * that way from rest (`watchLandClose`, `landHolds`). Land to the sides is not land ahead: a sound is still
    * piloted at 4 knots. Before, the crew only warned ("grunt förut") and ran aground at 4 knots, where from
@@ -187,6 +187,14 @@ export const ASSIST = {
   aheadSide: 7,
   aheadStep: 10,
   aheadRadius: 100,
+  /**
+   * Land farther off than the stopping distance for `aheadCreep` knots (87 m) but within the one for the shoal
+   * speed (113 m): the crew goes that way at `aheadSlow` knots at most, and stops at the nearer distance. Refused
+   * within the whole 113 m from rest, a boat lying across a sound 200 m wide (65 m of water off the bow and off
+   * the stern) could go neither ahead nor astern, and without the expert mode the player could not move it at all.
+   */
+  aheadCreep: 3,
+  aheadSlow: 2,
   /** Seconds without danger before the shoal warning re-arms (and the crew's speed limit for it ends). */
   shoalRearm: 30,
   /** On the surface: ground ahead with less than this under the keel [m] is dangerous. */
@@ -264,7 +272,7 @@ export class TrimAssist {
   private driftRetried = false;
   private wallSince = -Infinity;
   /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
-  private landClose = { ahead: false, astern: false };
+  private landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
   private landArmed = true;
   private landSince = -Infinity;
   /** The course the crew turned to for land ahead (`watchWall`), until it is reached or changed. */
@@ -365,7 +373,7 @@ export class TrimAssist {
 
     if (!ctrl.options.crew.safetyNet) {
       this.shoal = this.wall = false;
-      this.landClose = { ahead: false, astern: false };
+      this.landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
     }
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
@@ -596,14 +604,32 @@ export class TrimAssist {
     return knots > 0 ? this.landClose.ahead : this.landClose.astern;
   }
 
-  /** See `ASSIST.aheadSide`: land along the track ahead (`sign` 1) or astern (−1), slowly or from rest. */
-  private landAlong(sign: 1 | -1): boolean {
+  /**
+   * True when the crew goes ahead (`knots` > 0) or astern (< 0) at `ASSIST.aheadSlow` knots at most: land dead
+   * that way, beyond where `landHolds` but within the stopping distance for the shoal speed.
+   */
+  landSlows(knots: number): boolean {
+    if (knots === 0 || !this.ctrl.options.crew.safetyNet || this.driftOrder) return false;
+    return knots > 0 ? this.landClose.aheadFar : this.landClose.asternFar;
+  }
+
+  /** The stopping distance of `ASSIST.aheadSide` [m] for the way on, `least` knots at least. */
+  private landReach(least: number): number {
+    const u = Math.abs(this.ctrl.sim.kinematics().u);
+    return ASSIST.wallTime * Math.max(0, Math.max(u, least * KNOT) - ASSIST.stopOffset) + ASSIST.bowAhead;
+  }
+
+  /**
+   * See `ASSIST.aheadSide`: how far off [m] the land is along the track ahead (`sign` 1) or astern (−1), slowly
+   * or from rest, within the stopping distance for the shoal speed; `Infinity` without land there.
+   */
+  private landAlong(sign: 1 | -1): number {
     const sim = this.ctrl.sim;
     const k = sim.kinematics();
     const u = Math.abs(k.u);
     // Faster, and under water with way on, the crew stops with full astern and a turn (`watchWall`).
-    if (u > (ASSIST.shoalSpeed + 1) * KNOT || (u > 1 && k.depth >= ASSIST.minDepth)) return false;
-    const close = ASSIST.wallTime * Math.max(0, Math.max(u, ASSIST.shoalSpeed * KNOT) - ASSIST.stopOffset) + ASSIST.bowAhead;
+    if (u > (ASSIST.shoalSpeed + 1) * KNOT || (u > 1 && k.depth >= ASSIST.minDepth)) return Infinity;
+    const close = this.landReach(ASSIST.shoalSpeed);
     // Going that way the track bends with the turn; from rest (or going the other way) it is straight.
     const bend = k.u * sign > 0.5 ? Math.max(-1 / ASSIST.aheadRadius, Math.min(1 / ASSIST.aheadRadius, k.r / u)) : 0;
     // The crew's own turn ends at the ordered course, and the track is straight from there: followed round for
@@ -623,10 +649,10 @@ export class TrimAssist {
       n += ASSIST.aheadStep * Math.cos(a);
       e += ASSIST.aheadStep * Math.sin(a);
       for (const off of [0, -ASSIST.aheadSide, ASSIST.aheadSide, -2 * ASSIST.aheadSide, 2 * ASSIST.aheadSide]) {
-        if (sim.ground(n - off * Math.sin(a), e + off * Math.cos(a)) < land) return true;
+        if (sim.ground(n - off * Math.sin(a), e + off * Math.cos(a)) < land) return d;
       }
     }
-    return false;
+    return Infinity;
   }
 
   /**
@@ -637,7 +663,22 @@ export class TrimAssist {
   private watchLandClose(): void {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
-    this.landClose = { ahead: this.landAlong(1), astern: this.landAlong(-1) };
+    const ahead = this.landAlong(1);
+    const astern = this.landAlong(-1);
+    const near = this.landReach(ASSIST.aheadCreep);
+    // Land close both ways (a pocket between rocks): the crew holds only the way with less room, where the other
+    // has room for the bow and a glide (`bowAhead`). Aground, or just off the ground, it holds neither: refused
+    // both ways, a boat set onto a rock by the current lay there for good, and without the expert mode the
+    // player had no way to move it.
+    const both = ahead <= near && astern <= near;
+    const touched = sim.t - ctrl.lastGroundedAt < ASSIST.driftTime;
+    const free = (way: number, other: number): boolean => both && (touched || (way > ASSIST.bowAhead && way >= other - ASSIST.aheadStep));
+    this.landClose = {
+      ahead: ahead <= near && !free(ahead, astern),
+      astern: astern <= near && !free(astern, ahead),
+      aheadFar: ahead < Infinity,
+      asternFar: astern < Infinity,
+    };
     const u = sim.kinematics().u;
     const ordered = ctrl.ap.speed ? Math.sign(ctrl.setpoints.speed) : 0;
     // The way it goes; from rest the way it is ordered to go.

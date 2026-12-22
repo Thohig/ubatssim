@@ -57,7 +57,8 @@ describe('land dead ahead at the shoal speed or slower', () => {
   // After the crew's stop for land the same speed ordered again on the same course ran the boat aground: only
   // land met above 1 m/s counted.
   it('from rest with land close ahead a speed ahead is refused; astern is free', () => {
-    const c = boat({ ground: shore(20) });
+    // The 8 m line 67 m ahead: inside the 87 m from rest.
+    const c = boat({ ground: shore(-20) });
     run(c, 3);
     const north = c.sim.y[0]!;
     c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
@@ -74,6 +75,61 @@ describe('land dead ahead at the shoal speed or slower', () => {
     expect(c.setpoints.speed).toBe(-3);
     expect(c.sim.y[0]!).toBeLessThan(north - 20);
     expect(c.sim.groundContacts).toBe(0);
+  });
+
+  // Refused within the whole 113 m from rest, a boat lying across a sound 200 m wide could go neither ahead nor
+  // astern, and without the expert mode the player could not move it at all.
+  it('across a sound 200 m wide the boat is not caught: the crew creeps both ways and stops short of the land', () => {
+    const c = boat({ ground: (n: number) => (Math.abs(n) < 100 ? 40 : 2) });
+    let grounded = false;
+    const go = (seconds: number) => run(c, seconds, () => (grounded ||= c.sim.groundContacts > 0));
+    go(3);
+    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
+    go(10);
+    // Land 100 m off the middle: between the two distances the crew goes ahead at 2 knots.
+    expect(c.setpoints.speed).toBe(4);
+    expect(c.crewSpeed()).toEqual({ knots: 2, reason: 'land förut' });
+    let s = 0;
+    while (c.setpoints.speed !== 0 && s++ < 120) go(1);
+    expect(said(c, /Varning: land rätt förut! Besättningen stoppar\./)).toBe(true);
+    go(40);
+    const ahead = c.sim.y[0]!;
+    expect(ahead).toBeGreaterThan(10);
+    // The bow (35 m ahead of the middle) well short of the land at 100 m.
+    expect(ahead).toBeLessThan(50);
+    c.submit({ kind: 'setSpeed', knots: -3 }, 'touch');
+    go(60);
+    expect(c.sim.y[0]!).toBeLessThan(ahead - 15);
+    go(120);
+    expect(c.sim.y[0]!).toBeGreaterThan(-50);
+    expect(grounded).toBe(false);
+  });
+
+  // Set onto a rock by the current in a pocket, the boat was refused both ahead and astern, and lay there for good.
+  it('land close both ways: refused while there is no room, but not a boat that is aground', () => {
+    let rock = false;
+    const c = boat({ ground: (n: number) => (rock ? 3 : Math.abs(n) < 55 ? 40 : 2) });
+    run(c, 3);
+    // 20 m of water off the bow and off the stern: no room to go either way.
+    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
+    run(c, 2);
+    expect(c.setpoints.speed).toBe(0);
+    c.submit({ kind: 'setSpeed', knots: -3 }, 'touch');
+    run(c, 2);
+    expect(c.setpoints.speed).toBe(0);
+    expect(c.log.filter((e) => /besättningen (går inte fram|backar inte)/.test(e.text))).toHaveLength(2);
+    rock = true;
+    let s = 0;
+    while (c.sim.groundContacts === 0 && s++ < 50) run(c, 0.1);
+    rock = false;
+    expect(c.sim.groundContacts).toBeGreaterThan(0);
+    run(c, 1);
+    // Aground: the crew goes the way it is ordered, creeping.
+    c.submit({ kind: 'setSpeed', knots: -3 }, 'touch');
+    run(c, 3);
+    expect(c.setpoints.speed).toBe(-3);
+    expect(c.conn.runSpeed()).toBe(-2);
+    expect(c.crewSpeed()).toEqual({ knots: -2, reason: 'land akterut' });
   });
 
   it('backing on the surface with land astern: the crew stops', () => {

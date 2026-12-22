@@ -87,6 +87,47 @@ describe('sinking with a leak where land stops the engine', () => {
   });
 });
 
+describe('sinking past the target with land ahead', () => {
+  /** Water 300 m deep up to `from` m north, shoaling by `slope` m per metre from there. */
+  const wall = (from: number, slope: number) => (n: number) => (n < from ? 300 : Math.max(2, 300 - (n - from) * slope));
+
+  // The safety net lifts the depth target for the land while a sound boat is still on its way down: it is below
+  // the target and sinking for a while, with land ahead. The crew blew, the shaft stopped for the fast rise, and
+  // the boat ran on into the land at 4 knots.
+  it('a sound boat diving towards land is not blown: the crew stops it and it hovers', () => {
+    const c = boat({ depth: 30, neutral: true, speed: 5.5 * KN, ground: wall(300, 1) });
+    c.submit({ kind: 'setSpeed', knots: 5.5 }, 'touch');
+    c.submit({ kind: 'setDepth', depth: 120 }, 'touch');
+    let grounded = false;
+    run(c, 240, () => (grounded ||= c.sim.groundContacts > 0));
+    expect(said(c, /land förut! Besättningen slår full back/)).toBe(true);
+    expect(said(c, /blåser huvudballasten/)).toBe(false);
+    expect(c.blowCommitted).toBe(false);
+    expect(grounded).toBe(false);
+    expect(Math.abs(c.sim.kinematics().u)).toBeLessThan(1 * KN);
+  });
+
+  // A leaking boat is blown, and the crew goes on braking for the land during the rise: with the shaft stopped
+  // for the blow it came up making 7 knots, 60 m nearer the shore.
+  it('a leaking boat making way towards land is blown, and still braked for the land', () => {
+    const c = boat({ depth: 100, neutral: true, speed: 4 * KN, ground: wall(500, 1), leaks: { fore: 2e-3 } });
+    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
+    c.submit({ kind: 'setDepth', depth: 100 }, 'touch');
+    let grounded = false;
+    let deepest = 0;
+    run(c, 420, () => {
+      grounded ||= c.sim.groundContacts > 0;
+      deepest = Math.max(deepest, c.sim.y[2]!);
+    });
+    expect(said(c, /med land förut kan maskinen inte bära den: besättningen blåser huvudballasten/)).toBe(true);
+    expect(grounded).toBe(false);
+    expect(deepest).toBeLessThan(140);
+    expect(c.sim.y[2]!).toBeLessThan(3);
+    // The land (the 8 m line) is at 792 m north.
+    expect(c.sim.y[0]!).toBeLessThan(720);
+  });
+});
+
 describe('an emergency blow with the bow far down', () => {
   // The player's rudder hard over at 19 knots at 240 m: the boat sinks in the turn, the safety net blows, and
   // the turn takes the bow 30° down. The shaft ran 200 rpm into the depth for a minute, until the rise passed 1 m/s.

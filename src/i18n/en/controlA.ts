@@ -72,6 +72,8 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'land akterut': 'land astern',
   'Land rätt i ubåtens väg inom stoppsträckan: besättningen går inte dit. Gå åt andra hållet, och gir sedan undan.':
     "Land right in the boat's way within the stopping distance: the crew does not go there. Go the other way, and then turn clear.",
+  'Land rätt i ubåtens väg: besättningen går högst {} knop dit, och stoppar inom stoppsträckan.':
+    "Land right in the boat's way: the crew goes at most {} knots there, and stops within the stopping distance.",
   'back neddykt': 'astern submerged',
   'I ytläge når ubåten bara ~{} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.': 'On the surface the submarine makes only ~{} knots: the waves it raises take the rest of the power, and the battery drains. Submerged it goes faster.',
   'I ytläge girar besättningen i högst {} knop back: fortare svänger ubåten runt.': 'On the surface the crew turns at {} knots astern at most: faster than that the submarine swings round.',
