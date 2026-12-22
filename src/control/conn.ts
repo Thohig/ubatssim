@@ -255,6 +255,8 @@ export class Conn {
   /** The boat turns stern first on the surface: at `CONN.asternSubmerged` knots. */
   private asternTurn = false;
   private asternYaw = 0;
+  /** How far off the course the boat was when `asternYaw` began to count [°]. */
+  private asternYawFrom = 0;
   private asternYawSaidAt = -Infinity;
   private boostEndedAt: { depth: number; speed: number } | null = null;
   /** The boost stays until the depth target or the speed is changed (the planes stalled twice at them). */
@@ -458,9 +460,19 @@ export class Conn {
     // A turn stern first on the surface: slowly, or the boat swings round past the course (`asternTurn`).
     const turning = off > CONN.asternTurnFrom || (this.asternTurn && (off > CONN.asternTurnDone || Math.abs(tel.r) > CONN.asternTurnRate * DEG));
     this.asternTurn = c.ap.heading && tel.u < -0.2 && tel.depth < CONN.diveTargetDepth && turning;
-    const lost = c.ap.heading && tel.u < -0.5 && this.surfaceHold && off > CONN.asternYawOff && Math.abs(c.sim.commands.rudder) > 0.95 * c.autopilot.tuning.heading.maxRudder;
+    // Only in a sea: in a calm the same hard-over rudder is the crew's own slow turn astern, and nothing to turn the stern to.
+    const lost =
+      c.ap.heading && c.sim.waves.length > 0 && tel.u < -0.5 && this.surfaceHold && off > CONN.asternYawOff &&
+      Math.abs(c.sim.commands.rudder) > 0.95 * c.autopilot.tuning.heading.maxRudder;
+    if (lost && this.asternYaw === 0) this.asternYawFrom = off;
     this.asternYaw = lost ? this.asternYaw + DT : 0;
-    if (this.asternYaw < CONN.asternYawTime || c.sim.t - this.asternYawSaidAt < CONN.stallHintEvery) return;
+    if (this.asternYaw < CONN.asternYawTime) return;
+    // Closing on the course all the same (an ordered turn astern takes minutes): the rudder does hold. Counts again from here.
+    if (off < this.asternYawFrom - CONN.asternTurnRate * CONN.asternYawTime) {
+      this.asternYaw = 0;
+      return;
+    }
+    if (c.sim.t - this.asternYawSaidAt < CONN.stallHintEvery) return;
     this.asternYawSaidAt = c.sim.t;
     c.addLog(T`Rodret räcker inte när ubåten backar i sjön: fören viker av. Gå framåt, eller vänd aktern mot sjön.`, 'info');
   }

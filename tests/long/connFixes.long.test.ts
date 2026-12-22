@@ -4,6 +4,7 @@ import { GameSession, freePlaySpec } from '../../src/game/session';
 import { Simulation, type InitialConditions } from '../../src/sim/simulation';
 
 const KN = 1852 / 3600;
+const DEG = Math.PI / 180;
 const boat = (init: InitialConditions): Controller => {
   const c = new Controller(new Simulation({ area: 'atlantic', current: { speed: 0, toward: 0, decay: 50 }, ground: () => 1000, ...init }));
   c.crewTakesAll();
@@ -111,5 +112,18 @@ describe('land comes inside the stopping distance while a boost runs', () => {
     expect(c.depthBoost).toBe(false);
     expect(said(c, 'Grundstötning!')).toBe(false);
     expect(Math.abs(c.sim.kinematics().u)).toBeLessThan(1 * KN);
+  });
+});
+
+describe('backing on the surface in a calm', () => {
+  it('an ordered turn with the rudder hard over is not the sea turning the boat', () => {
+    const c = boat({});
+    c.submit({ kind: 'setHeading', heading: 0 }, 'keyboard');
+    c.submit({ kind: 'setSpeed', knots: -4 }, 'keyboard');
+    run(c, 60);
+    c.submit({ kind: 'setHeading', heading: 90 }, 'keyboard');
+    run(c, 200);
+    expect(Math.abs(c.sim.commands.rudder)).toBeGreaterThan(20 * DEG);
+    expect(said(c, 'Rodret räcker inte när ubåten backar')).toBe(false);
   });
 });
