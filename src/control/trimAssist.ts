@@ -259,6 +259,9 @@ export class TrimAssist {
   private driftRetryAt = 0;
   /** The speed the drift watch ordered and when, to stop again after `ASSIST.driftAway` s. */
   private driftOrder: { knots: number; at: number; lastCheck: number } | null = null;
+  /** The boat touched the ground while the crew worked it off, and the crew has tried once more (`watchDrift`). */
+  private driftTouched = false;
+  private driftRetried = false;
   private wallSince = -Infinity;
   /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
   private landClose = { ahead: false, astern: false };
@@ -781,7 +784,9 @@ export class TrimAssist {
       this.driftOrder = null; // a new speed order
       // The crew's own stop when the boat touched the ground on the way off: it tries again shortly, the way that
       // is clear then. Left stopped it lay on the ground it drifted onto, with the watch spent.
-      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry) {
+      // Once: where it touches again there is no room to work the boat off, and every touch can hole it.
+      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry && !this.driftTouched) {
+        this.driftTouched = true;
         this.driftBlocked = true;
         this.driftRetryAt = sim.t + ASSIST.driftRetry;
       }
@@ -812,6 +817,7 @@ export class TrimAssist {
     if (Math.abs(k.u) > ASSIST.wallTurnSpeed && !o) return;
     const t = sim.telemetry();
     const sog = t.speedOverGround;
+    const touchedLately = sim.t - ctrl.lastGroundedAt < ASSIST.driftTime;
     let danger = false;
     if (sog > 0.05 && !t.grounded) {
       const range = Math.max(ASSIST.driftLook, sog * ASSIST.driftTime);
@@ -833,12 +839,16 @@ export class TrimAssist {
       if (sim.t - this.driftSince > ASSIST.shoalRearm) {
         this.driftArmed = true;
         this.driftBlocked = false;
+        if (!touchedLately) this.driftTouched = false;
       }
       return;
     }
     this.driftSince = sim.t;
     if (depth >= ASSIST.minDepth) this.driftClears = { limit: Math.min(this.driftLimit(), this.overDrift(t.courseOverGround)), at: sim.t };
     if (!this.driftArmed && !(this.driftBlocked && !o && sim.t >= this.driftRetryAt)) return;
+    if (this.driftTouched && touchedLately && sim.t < this.driftRetryAt) return;
+    if (this.driftTouched && touchedLately && this.driftRetried) return;
+    this.driftRetried = this.driftTouched;
     this.driftArmed = false;
     const drift = String(Math.round(t.courseOverGround / (Math.PI / 180)) % 360).padStart(3, '0');
     const stopped = ctrl.ap.speed && ctrl.setpoints.speed >= 0 && ctrl.setpoints.speed <= HOVER.maxOrderedSpeed;
