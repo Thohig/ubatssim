@@ -60,7 +60,7 @@
   "tests/long/seawayA.long.test.ts": 41.7,
   "tests/long/seawayB.long.test.ts": 40.8,
   "tests/long/seawayStop.long.test.ts": 51.6,
-  "tests/long/slowPlanes.long.test.ts": 20.0,
+  "tests/long/slowPlanes.long.test.ts": 28,
   "tests/long/terrain.long.test.ts": 98.1,
   "tests/long/trimAssistFixes.long.test.ts": 19.7,
   "tests/long/vertical.long.test.ts": 43.6,

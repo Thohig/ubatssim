@@ -33,6 +33,19 @@ describe('the depth autopilot under the reversal speed of the planes', () => {
       expect(new Autopilot().planes(100, shallow(knots), 0.01)).toBe(new Autopilot(usual).planes(100, shallow(knots), 0.01));
     }
   });
+
+  it('works the planes in full on either side of a narrow band at the reversal speed (1.42–1.48 m/s)', async () => {
+    const { Autopilot, AUTOPILOT_TUNING } = await import('../src/control/autopilot');
+    const usual = { ...AUTOPILOT_TUNING, slowPlanes: { below: -2, above: -1 } } as unknown as typeof AUTOPILOT_TUNING;
+    const reversed = { ...AUTOPILOT_TUNING, slowPlanes: { below: 8, above: 9 } } as unknown as typeof AUTOPILOT_TUNING;
+    // 2.6 and 2.75 knots (1.34 and 1.41 m/s): the other way, in full. With the band from 1.3 m/s the reference
+    // was 0.6 and 0.15 of that, and the planes lay idle while the boat hung off its depth.
+    for (const knots of [2.6, 2.75]) {
+      expect(new Autopilot().planes(100, shallow(knots), 0.01)).toBe(new Autopilot(reversed).planes(100, shallow(knots), 0.01));
+    }
+    // 2.9 knots (1.49 m/s): the usual way, in full.
+    expect(new Autopilot().planes(100, shallow(2.9), 0.01)).toBe(new Autopilot(usual).planes(100, shallow(2.9), 0.01));
+  });
 });
 
 describe('a new course after an earlier turn', () => {

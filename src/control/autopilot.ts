@@ -95,9 +95,13 @@ export const AUTOPILOT_TUNING = {
    * the depth rate it gives with u³): dive planes lift the stern, and the boat rises bow down. With the sign
    * for speed the loop fed its own error: from a neutral, level boat at 2 knots the planes wound to 24° dive
    * while the boat rose 2.3 m, and the crew ended at 4 knots for good (`Conn.watchDepthStall`). Measured: the
-   * usual sign holds the depth at 3 knots (1.54 m/s) and diverges at 2.5 (1.29 m/s). // APPROX
+   * usual sign holds the depth at 3 knots (1.54 m/s) and diverges at 2.5 (1.29 m/s); with 10° of planes a neutral
+   * boat neither rises nor sinks at 1.47 m/s at 100 m and 1.44 m/s at 30 m, and makes under 1 cm/s from 1.3 to
+   * 1.55 m/s. The band lies around that speed and is narrow: with 1.3–1.5 the reference was next to nothing over
+   * all of 2.6–2.9 knots, and at 2.75 knots the boat hung 0.3–1 m off its depth for minutes (the planes idle, so
+   * no stall was seen and no speed borrowed either). // APPROX
    */
-  slowPlanes: { below: 1.3, above: 1.5 },
+  slowPlanes: { below: 1.42, above: 1.48 },
   /** Largest pitch reference astern [rad]: depth changes stern first are kept gentle. */
   maxPitchAstern: 5 * DEG,
   /**
