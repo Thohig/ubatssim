@@ -318,6 +318,11 @@ export class Conn {
     return this.ctrl.ap.speed && this.ctrl.assist.landHolds(v);
   }
 
+  /** True for `CONN.groundedQuiet` s after the boat touched the ground: none of the crew's own speeds start. */
+  private groundedLately(): boolean {
+    return this.ctrl.sim.t - this.ctrl.lastGroundedAt < CONN.groundedQuiet;
+  }
+
   /** The speed the crew would run but for land close ahead [knots]. */
   private freeSpeed(): number {
     const v = this.uncapped();
@@ -336,6 +341,8 @@ export class Conn {
   get seawayHeld(): boolean {
     const c = this.ctrl;
     if (!c.ap.speed || !c.ap.depth || !c.options.crew.trim || c.surfaceHold || c.ascent.active) return false;
+    // Aground a moment ago: the engine stays stopped (the 4 knots drove the boat on over the ground, hole after hole).
+    if (this.groundedLately()) return false;
     const v = c.setpoints.speed;
     if (v < 0 || v >= CONN.seawaySpeed) return false;
     const sim = c.sim;
@@ -768,6 +775,7 @@ export class Conn {
     if (c.ap.speed) {
       const v = c.setpoints.speed;
       if (this.depthBoost || v < 0 || v >= CONN.seaLiftSpeed || sim.t - this.seaBoostEnded < CONN.seaQuiet) return;
+      if (this.groundedLately()) return;
       if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.seaLiftSpeed)) return;
       this.depthBoost = true;
       this.seaBoost = true;

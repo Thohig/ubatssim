@@ -777,7 +777,15 @@ export class TrimAssist {
     const sim = ctrl.sim;
     const k = sim.kinematics();
     const o = this.driftOrder;
-    if (o && (!ctrl.ap.speed || ctrl.setpoints.speed !== o.knots)) this.driftOrder = null; // a new speed order
+    if (o && (!ctrl.ap.speed || ctrl.setpoints.speed !== o.knots)) {
+      this.driftOrder = null; // a new speed order
+      // The crew's own stop when the boat touched the ground on the way off: it tries again shortly, the way that
+      // is clear then. Left stopped it lay on the ground it drifted onto, with the watch spent.
+      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry) {
+        this.driftBlocked = true;
+        this.driftRetryAt = sim.t + ASSIST.driftRetry;
+      }
+    }
     else if (o && sim.t - o.at >= ASSIST.driftAway) {
       this.driftOrder = null;
       this.driftArmed = true;

@@ -400,6 +400,7 @@ export class Controller {
     if (this.options.crew.trim || this.options.crew.safetyNet) this.assist.step();
 
     const grounded = sim.groundContacts > 0;
+    const seawayHeld = this.conn.seawayHeld;
     if (grounded) this.lastGroundedAt = sim.t;
     // A boat scraping along the bottom touches again and again: one line, then quiet for a while.
     if (grounded && !this.grounded && sim.t - this.lastGroundingLog >= GROUNDING_LOG_QUIET) {
@@ -408,7 +409,8 @@ export class Controller {
       // The crew stops the engine instead of driving on into the land.
       // Whatever drives the shaft: an ordered speed ahead or astern, or the crew's own over an ordered Stopp
       // (a boost for the planes, the ascent's rise), which dragged the boat 900 m along the bottom at 6 knots.
-      if (this.ap.speed && (this.setpoints.speed !== 0 || this.conn.depthBoost || this.ascent.active)) {
+      // … or the 4 knots it keeps in a seaway (`Conn.seawayHeld`, which ends with `lastGroundedAt`).
+      if (this.ap.speed && (this.setpoints.speed !== 0 || this.conn.depthBoost || this.ascent.active || seawayHeld)) {
         this.conn.onGrounding();
         this.addLog(T`Stopp i maskin efter grundstötningen.`, 'info');
         this.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
@@ -419,7 +421,8 @@ export class Controller {
 
   private grounded = false;
   private lastGroundingLog = -Infinity;
-  private lastGroundedAt = -Infinity;
+  /** @internal When the boat last touched the ground [s]. */
+  lastGroundedAt = -Infinity;
 
   /** The speed target when the boat caught a trawl, to go back to once free (the crew backing out). */
   private speedBeforeSnag: number | null = null;

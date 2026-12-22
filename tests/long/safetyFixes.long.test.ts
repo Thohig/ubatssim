@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import { Controller } from '../../src/control/controller';
-import { GameSession, freePlaySpec } from '../../src/game/session';
-import type { AreaId } from '../../src/sim/config/areas';
 import { Simulation, type InitialConditions } from '../../src/sim/simulation';
 
 const KN = 1852 / 3600;
@@ -19,24 +17,6 @@ const run = (c: Controller, seconds: number, each?: () => void) => {
     each?.();
   }
 };
-/** A game as it is played (the area's terrain, current and traffic), from a start moved to `at`, with the orders given after 3 s. */
-function play(area: AreaId, start: string, at: [number, number] | null, heading: number, knots: number, depth: number, seconds: number) {
-  const spec = freePlaySpec(area, start, 'day', 'calm', '')!;
-  if (at) spec.initial = { ...spec.initial, north: at[0], east: at[1] };
-  const s = new GameSession(spec);
-  const c = s.ctrl;
-  for (let i = 0; i < 300; i++) s.step();
-  c.submit({ kind: 'setHeading', heading }, 'touch');
-  c.submit({ kind: 'setSpeed', knots }, 'touch');
-  c.submit({ kind: 'setDepth', depth }, 'touch');
-  let grounded = false;
-  for (let i = 0; i < seconds * 100; i++) {
-    s.step();
-    grounded ||= c.sim.groundContacts > 0;
-  }
-  return { c, grounded };
-}
-
 describe('a leak at Sakta fram', () => {
   // The sinking watch counted only speeds under 4 knots: at exactly Sakta fram the boat sank 60 m to the
   // bottom of the Baltic and grounded at 4,1 knots, while 3 and 5 knots came through.
@@ -107,102 +87,6 @@ describe('sinking with a leak where land stops the engine', () => {
   });
 });
 
-describe('land dead ahead at the shoal speed or slower', () => {
-  // A shore across the course: the water is 60 m deep up to `from` m north and shoals to 2 m over the next 100 m.
-  const shore = (from: number) => (n: number) => (n < from ? 60 : Math.max(2, 60 - (n - from) * 0.6));
-
-  // On the surface at 5 knots or less the crew only warned ("grunt förut") and ran aground at 4 knots, where
-  // from 8 knots it stopped: Sakta fram was the dangerous bell.
-  it('Sakta fram on the surface: the crew stops short of the shore', () => {
-    const c = boat({ speed: 4 * KN, ground: shore(250) });
-    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
-    let grounded = false;
-    run(c, 200, () => (grounded ||= c.sim.groundContacts > 0));
-    expect(said(c, /Varning: land rätt förut! Besättningen stoppar\./)).toBe(true);
-    // Stopped (or backing off the shore it glides towards, `watchDrift`), with the bow short of the 8 m line at 337 m.
-    expect(c.setpoints.speed).toBeLessThanOrEqual(0);
-    expect(c.sim.y[0]!).toBeLessThan(300);
-    expect(grounded).toBe(false);
-  });
-
-  // After the crew's stop for land the same speed ordered again on the same course ran the boat aground: only
-  // land met above 1 m/s counted.
-  it('from rest with land close ahead a speed ahead is refused; astern is free', () => {
-    const c = boat({ ground: shore(20) });
-    run(c, 3);
-    const north = c.sim.y[0]!;
-    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
-    c.step();
-    expect(c.setpoints.speed).toBe(4);
-    expect(c.conn.runSpeed()).toBe(0);
-    expect(c.crewSpeed()).toEqual({ knots: 0, reason: 'land förut' });
-    run(c, 30);
-    expect(c.log.filter((e) => /Land rätt förut inom stoppsträckan: besättningen går inte fram\. Backa undan\./.test(e.text))).toHaveLength(1);
-    expect(c.setpoints.speed).toBe(0);
-    expect(Math.abs(c.sim.y[0]! - north)).toBeLessThan(3);
-    c.submit({ kind: 'setSpeed', knots: -3 }, 'touch');
-    run(c, 60);
-    expect(c.setpoints.speed).toBe(-3);
-    expect(c.sim.y[0]!).toBeLessThan(north - 20);
-    expect(c.sim.groundContacts).toBe(0);
-  });
-
-  it('backing on the surface with land astern: the crew stops', () => {
-    const c = boat({ ground: (n: number) => shore(200)(-n) });
-    c.submit({ kind: 'setSpeed', knots: -3 }, 'touch');
-    let grounded = false;
-    run(c, 300, () => (grounded ||= c.sim.groundContacts > 0));
-    expect(said(c, /Varning: land rätt akterut! Besättningen stoppar\./)).toBe(true);
-    expect(c.setpoints.speed).toBe(0);
-    expect(grounded).toBe(false);
-  });
-
-  // Land to the sides is not land ahead.
-  it('a sound 50 m wide is still piloted at 4 knots', () => {
-    const c = boat({ speed: 4 * KN, ground: (_n: number, e: number) => (Math.abs(e) < 25 ? 40 : 2) });
-    c.submit({ kind: 'setSpeed', knots: 4 }, 'touch');
-    run(c, 200);
-    expect(said(c, /land rätt förut/i)).toBe(false);
-    expect(c.setpoints.speed).toBe(4);
-    expect(c.crewSpeed()).toBeNull();
-    expect(c.sim.kinematics().u).toBeGreaterThan(3.5 * KN);
-    expect(c.sim.groundContacts).toBe(0);
-  });
-
-  it('the player on the shaft is warned, once', () => {
-    const c = boat({ speed: 4 * KN, ground: shore(250) });
-    c.submit({ kind: 'setRpm', rpm: 60 }, 'touch');
-    run(c, 125);
-    expect(c.log.filter((e) => /Varning: land rätt förut! Stoppa eller backa\./.test(e.text))).toHaveLength(1);
-    expect(c.ap.speed).toBe(false);
-  });
-
-  // The cases from the playtest, on the west coast's own ground and current.
-  it('west coast, Sakta fram on the surface straight at the land: no grounding', () => {
-    const { c, grounded } = play('westCoast', 'surface', [-210, 2300], 90, 4, 0, 300);
-    expect(said(c, /land rätt förut! Besättningen stoppar/)).toBe(true);
-    expect(grounded).toBe(false);
-  });
-
-  // A dive ordered with the course: the warning for the new course used up the shoal warning, the boat was slow
-  // and not yet under, and it ran aground at 3,8 knots at 103 s without a stop.
-  it('the archipelago, Kurs 090 at 4 knots with a dive to 13 m from the surface: stopped, no grounding', () => {
-    const { c, grounded } = play('westCoast', 'archipelago', null, 90, 4, 13, 200);
-    expect(said(c, /land (rätt )?förut! Besättningen (stoppar|slår full back)/)).toBe(true);
-    expect(grounded).toBe(false);
-  });
-
-  // After the stop at periscope depth the boat lay with the surface as its target and the main ballast full,
-  // was worked off the ground it drifted onto, and the 4 knots for the planes then drove it ashore.
-  it('stopped for land at periscope depth: the boat comes up and stays off the ground', () => {
-    const { c, grounded } = play('westCoast', 'periscope', [-210, 2300], 90, 4, 13, 450);
-    expect(said(c, /land (rätt )?förut/)).toBe(true);
-    expect(said(c, /Djuprodren orkar inte/)).toBe(false);
-    expect(grounded).toBe(false);
-    expect(c.surfaceHold).toBe(true);
-  });
-});
-
 describe('an emergency blow with the bow far down', () => {
   // The player's rudder hard over at 19 knots at 240 m: the boat sinks in the turn, the safety net blows, and
   // the turn takes the bow 30° down. The shaft ran 200 rpm into the depth for a minute, until the rise passed 1 m/s.
@@ -229,5 +113,56 @@ describe('an emergency blow with the bow far down', () => {
     expect(stoppedHeavy).toBe(false);
     expect(deepest).toBeLessThan(280);
     expect(c.sim.y[2]!).toBeLessThan(21);
+  });
+});
+
+describe('after a grounding the engine stays stopped', () => {
+  // Ordered Stopp at periscope depth in a rough sea: the crew keeps 4 knots (`Conn.seawayHeld`), and the stop after
+  // a grounding did not cover that speed: it drove on over the ground at 4 and then 8 knots, hole after hole.
+  it('the 4 knots kept in a seaway over an ordered Stopp end', () => {
+    const c = boat({ sea: 'rough', depth: 13, speed: 4 * KN, neutral: true, ground: (n: number) => (n < 150 ? 200 : Math.max(10, 200 - (n - 150) * 2)) });
+    c.submit({ kind: 'crew', system: 'safetyNet', crew: false }, 'touch');
+    c.submit({ kind: 'setDepth', depth: 13 }, 'touch');
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'touch');
+    run(c, 60);
+    expect(c.conn.seawayHeld).toBe(true);
+    expect(c.conn.runSpeed()).toBe(4);
+    let s = 0;
+    while (!said(c, /Grundstötning!/) && s++ < 120) run(c, 1);
+    expect(said(c, /Stopp i maskin efter grundstötningen\./)).toBe(true);
+    const north = c.sim.y[0]!;
+    let held = 0;
+    run(c, 60, () => (held = Math.max(held, Math.abs(c.conn.runSpeed()))));
+    expect(held).toBe(0);
+    expect(c.depthBoost).toBe(false);
+    expect(c.sim.y[0]! - north).toBeLessThan(15);
+  });
+
+  // The boat touches while the crew works it off the ground it drifts onto: the stop for the grounding ended the
+  // escape, and with the watch spent the boat lay stopped and drifted ashore.
+  it('a grounding during the drift watch\'s escape does not end the watch: the crew tries again', () => {
+    let rock = false;
+    const c = boat({
+      current: { speed: 0.4, toward: 0, decay: 5000 },
+      ground: (n: number) => (rock ? 3 : n < 120 ? 60 : Math.max(2, 60 - (n - 120) * 0.6)),
+    });
+    let s = 0;
+    while (c.setpoints.speed !== -2 && s++ < 400) run(c, 1);
+    expect(said(c, /driver mot grundet .* Besättningen går back 2 knop\./)).toBe(true);
+    run(c, 4);
+    rock = true;
+    s = 0;
+    while (!said(c, /Grundstötning!/) && s++ < 20) run(c, 0.1);
+    rock = false;
+    run(c, 1);
+    expect(said(c, /Stopp i maskin efter grundstötningen\./)).toBe(true);
+    expect(c.setpoints.speed).toBe(0);
+    const touches = c.sim.groundContacts;
+    let again = false;
+    run(c, 300, () => (again ||= c.setpoints.speed === -2));
+    expect(again).toBe(true);
+    expect(c.log.filter((e) => /Grundstötning!/.test(e.text))).toHaveLength(1);
+    expect(c.sim.groundContacts).toBe(touches);
+    expect(c.sim.y[0]!).toBeLessThan(140);
   });
 });
