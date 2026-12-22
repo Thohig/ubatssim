@@ -22,7 +22,10 @@ import { Creature, type CreatureDef } from './life';
 import type { GroundDepth } from './contact';
 import type { Simulation } from './simulation';
 import { DT } from './simulation';
-import { Vessel, type VesselDef } from './vessel';
+import { TRACK_STEP, Vessel, type TrackPoint, type VesselDef } from './vessel';
+
+/** A place and a heading [m, rad]: a ship as it lies, or a point of its track. */
+type Pose = { north: number; east: number; heading: number };
 
 export type WorldEvent =
   | { kind: 'sunk'; vesselId: string; vessel: string }
@@ -136,6 +139,8 @@ export class World {
   private readonly slots: SubSlot[] = [];
   private sunkReported = new Set<string>();
   private nextSub = 1;
+  /** The steps taken, for the ships' lookouts (`COLLISION.lookEvery`). */
+  private looks = 0;
 
   /**
    * A world with its first submarine, at that boat's time and in its area. Without one (a shared world before
@@ -246,15 +251,34 @@ export class World {
     this.t += dt;
     const touched = slots.map((s) => this.applyContact(s));
     for (const s of slots) this.applySubContact(s);
+    // The lookouts look every `lookEvery` steps: a ship's track is some tens of points to work out.
+    const look = this.looks++ % COLLISION.lookEvery === 0;
     for (const v of this.vessels) {
       // A ship waiting after a collision does not go on into a boat that still lies in its way; when it has waited
       // long enough it backs away and goes round the boat.
       if (v.stop !== null || v.blocked) {
         // Backing away it looks as much further ahead as it backs: the boat it backs from is still the one to go round.
         const ahead = COLLISION.clearAhead + (v.stop?.kind === 'backing' ? COLLISION.backAway : 0);
-        const boat = v.stop !== null && v.stop.kind !== 'stopping' ? slots.find((s) => this.inTheWay(v, s.sim, ahead)) : undefined;
+        const halted = v.stop !== null && v.stop.kind !== 'stopping';
+        let boat = halted ? slots.find((s) => this.inTheWay(v, s.sim, ahead)) : undefined;
+        // Stopped for a boat the lookout saw: it waits for as long as the lookout has a boat in the way.
+        if (!boat && halted && v.gaveWay) {
+          if (look) v.inSight = this.sighted(v)?.slot.id ?? null;
+          boat = v.inSight === null ? undefined : slots.find((s) => s.id === v.inSight);
+        }
         v.blocked = v.stop?.kind === 'waiting' && boat !== undefined;
-        if (v.stop?.kind === 'backing') v.detour = boat ? this.wayRound(v, boat.sim) : null;
+        // When the longer wait is over it backs away only if there is water to go round the boat from there.
+        if (v.blocked && boat && v.blockedFor + dt >= COLLISION.blockedWait) {
+          const st = v.state;
+          const from = { north: st.north - COLLISION.backAway * Math.cos(st.heading), east: st.east - COLLISION.backAway * Math.sin(st.heading), heading: st.heading };
+          v.hemmed = this.wayRound(v, boat, st, from) === null;
+        }
+        if (v.stop?.kind === 'backing') {
+          v.detour = boat ? this.wayRound(v, boat, v.state) : null;
+          v.detourFor = boat && v.detour ? [boat.sim.y[0]!, boat.sim.y[1]!] : null;
+        }
+      } else if (slots.length > 0 && v.def.lookout !== false && !v.state.sinking && (v.goalSpeed ?? v.def.speed) > 0 && v.waypoint !== null) {
+        if (look) this.lookout(v);
       }
       v.step(dt);
     }
@@ -416,6 +440,8 @@ export class World {
         // A new blow: the ship's crew stops at once; the energy is counted while the hulls close.
         s.blows.set(key, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x, vessel: v });
         v.collided();
+        // It knows the boat is there now, also when it has gone under again.
+        v.wary.set(s.id, this.t + COLLISION.remember);
       }
       // Under way again while still touching the boat (the wait ran out during the contact): the crew stops again.
       else if (v.stop === null && v.state.speed > COLLISION.underWay) v.collided();
@@ -431,17 +457,24 @@ export class World {
   }
 
   /** A boat's middle in a ship's axes (ahead, to starboard) and its half extents along and across the ship's heading [m]. */
-  private footprint(v: Vessel, sub: Simulation): { along: number; across: number; halfAlong: number; halfAcross: number } {
+  private footprint(v: Vessel | Pose, sub: Simulation): { along: number; across: number; halfAlong: number; halfAcross: number } {
+    const at = v instanceof Vessel ? v.state : v;
     const half = sub.cfg.hull.length / 2;
     const r = sub.cfg.hull.radius;
-    const dn = sub.y[0]! - v.state.north;
-    const de = sub.y[1]! - v.state.east;
-    const ch = Math.cos(v.state.heading);
-    const sh = Math.sin(v.state.heading);
-    const d = sub.kinematics().heading - v.state.heading;
+    const dn = sub.y[0]! - at.north;
+    const de = sub.y[1]! - at.east;
+    const ch = Math.cos(at.heading);
+    const sh = Math.sin(at.heading);
+    const d = sub.kinematics().heading - at.heading;
     const c = Math.abs(Math.cos(d));
     const sn = Math.abs(Math.sin(d));
     return { along: dn * ch + de * sh, across: -dn * sh + de * ch, halfAlong: c * half + sn * r, halfAcross: sn * half + c * r };
+  }
+
+  /** True if a boat is too deep for a ship's hull to strike it: its sail's top more than `clearBelow` under the keel. */
+  private under(v: Vessel, sub: Simulation): boolean {
+    const sail = sub.cfg.hull.sail;
+    return sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearBelow;
   }
 
   /**
@@ -451,8 +484,7 @@ export class World {
    * alongside the ship is not in the way.
    */
   private inTheWay(v: Vessel, sub: Simulation, clearAhead: number = COLLISION.clearAhead): boolean {
-    const sail = sub.cfg.hull.sail;
-    if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearBelow) return false;
+    if (this.under(v, sub)) return false;
     const f = this.footprint(v, sub);
     const half = v.def.length / 2;
     if (f.along + f.halfAlong < -half || f.along - f.halfAlong > half + clearAhead) return false;
@@ -461,16 +493,111 @@ export class World {
   }
 
   /**
-   * The point a ship steers for to go round a boat in its way [north, east]: abeam of the boat, `detourClear` clear
-   * of it on the side away from the boat's middle.
+   * True if a ship knows a boat is there: its sail's top is above the still water, or the ship has struck it within
+   * `remember` s (`Vessel.wary`).
    */
-  private wayRound(v: Vessel, sub: Simulation): [number, number] {
-    const f = this.footprint(v, sub);
-    const side = f.across >= 0 ? -1 : 1;
-    const across = f.across + side * (f.halfAcross + v.def.beam / 2 + COLLISION.detourClear);
-    const ch = Math.cos(v.state.heading);
-    const sh = Math.sin(v.state.heading);
-    return [v.state.north + f.along * ch - across * sh, v.state.east + f.along * sh + across * ch];
+  private sees(v: Vessel, s: SubSlot): boolean {
+    const sail = s.sim.cfg.hull.sail;
+    return s.sim.y[2]! + sail.position[2] - sail.height / 2 < 0 || this.t < (v.wary.get(s.id) ?? -Infinity);
+  }
+
+  /**
+   * How far along a track [m] a ship's bow comes to a boat lying where the hull would strike it or pass within
+   * `abeam` m of it, and the track's point there; null if the track is clear of the boat. At each point the bow
+   * (from its shoulders to the next point) is tried against the boat as it lies.
+   */
+  private meets(v: Vessel, track: readonly TrackPoint[], sub: Simulation, abeam: number): { room: number; at: TrackPoint } | null {
+    if (this.under(v, sub)) return null;
+    const half = v.def.length / 2;
+    for (const p of track) {
+      const f = this.footprint(p, sub);
+      if (f.along + f.halfAlong <= half - v.hull.bowLength || f.along - f.halfAlong >= half + TRACK_STEP) continue;
+      if (Math.abs(f.across) < v.def.beam / 2 + f.halfAcross + abeam) return { room: p.run + f.along - f.halfAlong - half, at: p };
+    }
+    return null;
+  }
+
+  /**
+   * What a ship's lookout has in the way: the nearest boat it sees or knows of (`sees`) along the track it will
+   * follow (`Vessel.track`: round a boat it is going round, through the turns of its route) for `lookAhead` m plus
+   * the distance it stops in, the lane `lookAbeam` m wider on each side. Null with none.
+   */
+  private sighted(v: Vessel): { slot: SubSlot; room: number; at: TrackPoint } | null {
+    const st = v.state;
+    const ahead = COLLISION.lookAhead + (st.speed * st.speed) / (2 * COLLISION.crashStop);
+    let track: TrackPoint[] | null = null;
+    let nearest: { slot: SubSlot; room: number; at: TrackPoint } | null = null;
+    for (const s of this.slots) {
+      const sub = s.sim;
+      const reach = v.def.length / 2 + ahead + TRACK_STEP + sub.cfg.hull.length / 2;
+      if (Math.abs(sub.y[0]! - st.north) > reach || Math.abs(sub.y[1]! - st.east) > reach) continue;
+      if (!this.sees(v, s)) continue;
+      track ??= v.track(ahead).points;
+      const m = this.meets(v, track, sub, COLLISION.lookAbeam);
+      if (m && (nearest === null || m.room < nearest.room)) nearest = { slot: s, ...m };
+    }
+    return nearest;
+  }
+
+  /**
+   * The lookout of a ship under way: for the nearest boat in its way (`sighted`) it goes round with room and water
+   * (`wayRound`, `Vessel.detour`), and otherwise stops and waits (`Vessel.giveWay`). A boat under the surface that
+   * it has not struck is not seen, and with no boat in its way the ship is not touched.
+   */
+  private lookout(v: Vessel): void {
+    const seen = this.sighted(v);
+    if (!seen) return;
+    const sub = seen.slot.sim;
+    const at: [number, number] = [sub.y[0]!, sub.y[1]!];
+    // Already on its way round this boat where it lies.
+    if (v.detour && v.detourFor && Math.hypot(at[0] - v.detourFor[0], at[1] - v.detourFor[1]) < COLLISION.detourMoved) return;
+    const way = v.detour || seen.room >= COLLISION.detourRoom ? this.wayRound(v, seen.slot, seen.at) : null;
+    if (way) {
+      v.detour = way;
+      v.detourFor = at;
+    } else v.giveWay();
+  }
+
+  /**
+   * True if a ship has water at a point of its track: the sea bed deeper than its draft + `detourKeel` under its
+   * middle and `detourBank` outside each side of its beam.
+   */
+  private waterAt(v: Vessel, ground: GroundDepth, p: TrackPoint): boolean {
+    const least = v.def.draft + COLLISION.detourKeel;
+    const w = v.def.beam / 2 + COLLISION.detourBank;
+    const wn = -Math.sin(p.heading) * w;
+    const we = Math.cos(p.heading) * w;
+    return ground(p.north, p.east) >= least && ground(p.north + wn, p.east + we) >= least && ground(p.north - wn, p.east - we) >= least;
+  }
+
+  /**
+   * The point a ship steers for to go round a boat in its way [north, east]: abeam of the boat as the ship comes to
+   * it (`frame`: the ship itself, or the point of its track where it meets the boat), `detourClear` clear of it. The
+   * side away from the boat's middle first, then the other; null with neither. A side will do when the track the
+   * ship would follow (`Vessel.track`, from where it is or from `from`: to the point, turning as it can, and
+   * `detourOnward` m on along its route) reaches the point, has water all the way (`waterAt`, with the boat's own
+   * 4 m grid of the area's sea bed), and stays clear of the boat and of every other boat the ship sees.
+   */
+  private wayRound(v: Vessel, boat: SubSlot, frame: Pose, from?: Pose): [number, number] | null {
+    const sub = boat.sim;
+    const f = this.footprint(frame, sub);
+    const first = f.across >= 0 ? -1 : 1;
+    const ch = Math.cos(frame.heading);
+    const sh = Math.sin(frame.heading);
+    const start = from ?? v.state;
+    const others = this.slots.filter((s) => s !== boat && this.sees(v, s));
+    for (const side of [first, -first]) {
+      const across = f.across + side * (f.halfAcross + v.def.beam / 2 + COLLISION.detourClear);
+      const p: [number, number] = [frame.north + f.along * ch - across * sh, frame.east + f.along * sh + across * ch];
+      const reach = 2 * Math.hypot(p[0] - start.north, p[1] - start.east) + COLLISION.detourOnward;
+      const track = v.track(reach, p, COLLISION.detourOnward, from);
+      if (!track.reached) continue;
+      if (!track.points.every((q) => this.waterAt(v, sub.ground, q))) continue;
+      if (this.meets(v, track.points, sub, COLLISION.clearAbeam)) continue;
+      if (others.some((s) => this.meets(v, track.points, s.sim, COLLISION.lookAbeam))) continue;
+      return p;
+    }
+    return null;
   }
 
   /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */

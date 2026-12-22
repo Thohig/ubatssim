@@ -8,9 +8,9 @@ import { World, collisionHole, type WorldEvent } from '../src/sim/world';
 
 const KN = 1852 / 3600;
 const still = { speed: 0, toward: 0, decay: 50 };
-/** A freighter going east along north = 0 from 100 m west of the origin. */
+/** A freighter going east along north = 0 from 100 m west of the origin; it keeps no lookout (these are the tests of the blow itself). */
 const freighter = (knots: number, over: Partial<VesselDef> = {}): VesselDef => ({
-  id: 'f', name: 'fartyget', kind: 'freighter', length: 120, beam: 18, draft: 7, speed: knots * KN, turnRate: 0.02, route: [[0, -100], [0, 6000]], repeat: 'loop', propellerRps: 1, blades: 4, ...over,
+  id: 'f', name: 'fartyget', kind: 'freighter', length: 120, beam: 18, draft: 7, speed: knots * KN, turnRate: 0.02, route: [[0, -100], [0, 6000]], repeat: 'loop', propellerRps: 1, blades: 4, lookout: false, ...over,
 });
 
 type Blow = Extract<WorldEvent, { kind: 'collision' }>;

@@ -13,8 +13,9 @@ import { collisionHole } from '../src/sim/world';
 
 const hull: VesselHull = { length: 100, beam: 20, draft: 8, freeboard: 6.4, bowLength: 15 };
 
+// The ships here keep no lookout (`lookout: false`): these are the tests of the blow itself and of what the ship does after it.
 const ship = (kind: VesselKind, L: number, B: number, T: number, route: [number, number][], speed = 0): VesselDef => ({
-  id: 'f', name: 'fartyget', kind, length: L, beam: B, draft: T, speed, turnRate: 0.02, route, repeat: 'loop', propellerRps: 1, blades: 4,
+  id: 'f', name: 'fartyget', kind, length: L, beam: B, draft: T, speed, turnRate: 0.02, route, repeat: 'loop', propellerRps: 1, blades: 4, lookout: false,
 });
 
 const steps = (s: number) => Math.round(s * 100);
