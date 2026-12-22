@@ -10,7 +10,7 @@
 import { COLLISION } from './config/collision';
 import { ENVIRONMENT } from './config/environment';
 import type { Vec3 } from './math/vec3';
-import { vesselDecay, vesselHull, vesselMass, type VesselHull, type VesselMass } from './vesselHull';
+import { vesselContactPoints, vesselDecay, vesselHull, vesselMass, type VesselHull, type VesselMass } from './vesselHull';
 
 /** 'sail': a sailing yacht, nearly silent. */
 export type VesselKind = 'freighter' | 'ferry' | 'fishing' | 'sail';
@@ -95,6 +95,8 @@ export class Vessel {
   readonly physics: VesselMass;
   /** The hull's form. */
   readonly hull: VesselHull;
+  /** The hull's corners that can strike a submarine [m, the ship's axes] (`vesselContactPoints`). */
+  readonly contactPoints: readonly Vec3[];
   /** After a collision: backing or lying still, or null. */
   stop: CollisionStop | null = null;
   /**
@@ -109,6 +111,7 @@ export class Vessel {
   ) {
     this.physics = vesselMass(def, rho);
     this.hull = vesselHull(def);
+    this.contactPoints = vesselContactPoints(this.hull);
     const [n0, e0] = def.route[0]!;
     const [n1, e1] = def.route[1] ?? def.route[0]!;
     this.state = { north: n0, east: e0, heading: (Math.atan2(e1 - e0, n1 - n0) + 2 * Math.PI) % (2 * Math.PI), speed: def.speed, sinking: false, sunk: 0, sway: 0, yawRate: 0 };
@@ -157,7 +160,8 @@ export class Vessel {
   step(dt: number): void {
     const s = this.state;
     if (s.sinking) {
-      s.speed = Math.max(0, s.speed - 2 * ACCEL * dt);
+      // Towards rest from either side: a blow that stops the ship pushes it back too (it is not held in place).
+      s.speed -= Math.max(-2 * ACCEL * dt, Math.min(2 * ACCEL * dt, s.speed));
       s.sunk = Math.min(1, s.sunk + dt / SINK_TIME);
       s.north += s.speed * Math.cos(s.heading) * dt;
       s.east += s.speed * Math.sin(s.heading) * dt;

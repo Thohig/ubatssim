@@ -38,6 +38,8 @@ export const COLLISION = {
    * grounding's. APPROX.
    */
   damping: 1.0e7,
+  /** The largest distance in depth between a ship's own contact points along its stem and corners [m] (`vesselContactPoints`). APPROX. */
+  pointSpacing: 1.5,
   /** The submarine's contact points are tested only against ships within the half lengths plus this [m]. */
   reach: 10,
   /**

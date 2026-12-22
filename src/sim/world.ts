@@ -329,7 +329,7 @@ export class World {
       const reach = v.def.length / 2 + half + COLLISION.reach;
       if (Math.abs(v.state.north - sub.y[0]!) > reach || Math.abs(v.state.east - sub.y[1]!) > reach) return;
       const mv = v.physics.surge;
-      out.push({ index: i, hull: v.hull, north: v.state.north, east: v.state.east, heading: v.state.heading, surge: v.state.speed, sway: v.state.sway, yawRate: v.state.yawRate, scale: mv / (ms + mv) });
+      out.push({ index: i, hull: v.hull, points: v.contactPoints, north: v.state.north, east: v.state.east, heading: v.state.heading, surge: v.state.speed, sway: v.state.sway, yawRate: v.state.yawRate, scale: mv / (ms + mv) });
     });
     return out;
   }

@@ -111,4 +111,24 @@ describe('world', () => {
     expect(v.stop).toBeNull();
     expect(v.state.speed).toBeGreaterThan(2);
   });
+
+  it('a yacht narrower than the distance between the hull\'s rings of contact points does not sail through the boat', () => {
+    const yacht = AREA_INFO.westCoast.traffic.find((v) => v.kind === 'sail')!;
+    // Crossing the surfaced, stopped boat at right angles: between two rings (4.75 m apart), and through the sail.
+    for (const x of [2.4, 6.9, -21.3]) {
+      const sim = new Simulation({ area: 'atlantic', current: { speed: 0, toward: 0, decay: 50 } });
+      const world = new World(sim);
+      world.add([{ ...yacht, id: 'y', route: [[x, -25], [x, 400]] }]);
+      let blows = 0;
+      for (let i = 0; i < 14 * 100; i++) {
+        world.step();
+        for (const e of world.drainEvents()) if (e.kind === 'collision') blows++;
+      }
+      expect(blows, `x = ${x}`).toBe(1);
+      // Its stem stopped at the hull (the middle of an 11 m yacht more than 5.5 m short of the boat's axis).
+      expect(world.vessels[0]!.state.east, `x = ${x}`).toBeLessThan(-5.5);
+      // The boat got the yacht's momentum and no more: ~35 t at 3 m/s against ~3000 t with the added mass.
+      expect(Math.abs(sim.y[8]!), `x = ${x}`).toBeLessThan(0.08);
+    }
+  });
 });

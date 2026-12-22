@@ -41,6 +41,25 @@ export function halfBeam(h: VesselHull, x: number): number {
   return ((h.beam / 2) * (h.length / 2 - x)) / h.bowLength;
 }
 
+/**
+ * The hull's corners, for the contact the other way round (the ship's points inside the submarine's hull,
+ * systems/shipContact.ts): the stem, the middle of each bow side, the shoulders, the quarters and the middle of the
+ * transom, from the waterline down to the keel. A hull narrower than the distance between the submarine's own rings of
+ * contact points (a sailing yacht) otherwise passes between them.
+ */
+export function vesselContactPoints(h: VesselHull): Vec3[] {
+  const half = h.length / 2;
+  const b = h.beam / 2;
+  const x0 = bowStart(h);
+  const plan: [number, number][] = [[half, 0], [x0 + h.bowLength / 2, b / 2], [x0 + h.bowLength / 2, -b / 2], [x0, b], [x0, -b], [-half, b], [-half, -b], [-half, 0]];
+  const pts: Vec3[] = [];
+  // At most `pointSpacing` apart from the waterline to the keel: a stem is an edge, and points only at its ends
+  // would press a hull lying between them down or up instead of aside.
+  const levels = Math.max(1, Math.ceil(h.draft / COLLISION.pointSpacing));
+  for (let i = 0; i <= levels; i++) for (const [x, y] of plan) pts.push([x, y, (h.draft * i) / levels]);
+  return pts;
+}
+
 /** A point inside a ship's hull: how deep [m] and the hull's outward normal there, in the world (NED). */
 export interface VesselPenetration {
   depth: number;
