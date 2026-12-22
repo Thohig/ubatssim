@@ -299,6 +299,18 @@ export class Conn {
 
   /** The speed the speed autopilot runs at [knots]: the ordered one, or the crew's own for a while. */
   runSpeed(): number {
+    const v = this.freeSpeed();
+    // Land dead ahead (or astern) within the stopping distance: the crew does not go that way (trimAssist.ts).
+    return this.landHeld(v) ? 0 : v;
+  }
+
+  /** True while land close ahead of the way `v` [knots] goes keeps the crew from going there (`TrimAssist.landHolds`). */
+  private landHeld(v: number): boolean {
+    return this.ctrl.ap.speed && this.ctrl.assist.landHolds(v);
+  }
+
+  /** The speed the crew would run but for land close ahead [knots]. */
+  private freeSpeed(): number {
     const v = this.uncapped();
     const cap = this.speedCap(v);
     if (cap !== null && v > cap) return cap;
@@ -377,6 +389,8 @@ export class Conn {
     if (!c.ap.speed) return null;
     const v = this.runSpeed();
     if (v === c.setpoints.speed) return null;
+    const free = this.freeSpeed();
+    if (this.landHeld(free)) return { knots: 0, reason: free > 0 ? T`land förut` : T`land akterut` };
     const phase = c.ascent.phase;
     const reason =
       phase === 'listen' ? T`lyssnar` : phase === 'hold' ? T`håller djupet` : phase ? T`stiger` : this.depthBoost && v >= this.boostKnots ? (this.seaBoost ? T`sjögången` : this.changeBoost ? T`djupbyte` : T`för djuprodren`) : this.shoalCapped(this.uncapped()) ? T`grunt förut` : this.asternCapped(this.uncapped()) ? (this.asternTurn ? T`gir akterut` : T`back neddykt`) : this.seawayHeld && v === CONN.seawaySpeed ? T`sjögången` : T`periskopdjup`;
@@ -506,7 +520,8 @@ export class Conn {
     // Stopp, as a crew does it: full astern until the way is almost off, then the shaft to zero.
     // Not while the engine gives the planes speed (`depthBoost`) or the boat rises: the two fought.
     // From sternway the same the other way: the speed autopilot alone let the boat run 60–100 m on astern.
-    const stopping = c.ap.speed && c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld;
+    // Land close ahead of where the crew would go: stopped the same way, whatever runs the engine.
+    const stopping = c.ap.speed && (this.landHeld(this.freeSpeed()) || (c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld));
     const crashStop = stopping && Math.abs(tel.u) > CONN.crashStopUntil;
     this.sayWhenSeawayHeld();
     // Ground ahead and much faster than the shoal speed: full astern down to it, then the speed autopilot.
@@ -895,6 +910,7 @@ export class Conn {
       text = T`${text.replace(/\.$/, '')}, girar till ${deg3(c.ascent.headingGoal() ?? sp.heading)}°.`;
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
+    if (cs?.reason === 'land förut' || cs?.reason === 'land akterut') details.push(T`Land rätt i ubåtens väg inom stoppsträckan: besättningen går inte dit. Gå åt andra hållet, och gir sedan undan.`);
     if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
     if (!cs && c.ap.speed && k.depth < CONN.diveTargetDepth && sp.speed > CONN.surfacedTop) details.push(T`I ytläge når ubåten bara ~${CONN.surfacedTop} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.`);
     if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);

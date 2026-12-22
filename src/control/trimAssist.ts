@@ -144,6 +144,7 @@ export const ASSIST = {
   slowMaxKg: 450,
   driftTime: 120,
   driftLook: 50,
+  driftStep: 10,
   /** The crew goes ahead or astern away from the drift at this speed [knots] if it handles the speed and has it stopped. */
   driftStem: 2,
   /** …for this long [s], then stops again (re-armed at once: it drifts back, it goes again). */
@@ -174,6 +175,18 @@ export const ASSIST = {
   /** Turning more than `turnFrom` [deg] to an ordered course, the crew looks along it too, and every `turnRay` [deg] on the way (`turnsToLand`). */
   turnFrom: 15,
   turnRay: 30,
+  /**
+   * At the shoal speed or slower (piloting on the surface, backing, from rest): land dead ahead within the short
+   * stopping distance (`wallTime`·(u − `stopOffset`) + `bowAhead`, for `shoalSpeed` at least: 113 m) along the
+   * track, which is the way the boat goes, bent by its turn as it is now (no tighter than `aheadRadius` m), on
+   * the centre line and `aheadSide` and twice `aheadSide` m to each side of it, every `aheadStep` m. The crew stops, and does not go
+   * that way from rest (`watchLandClose`, `landHolds`). Land to the sides is not land ahead: a sound is still
+   * piloted at 4 knots. Before, the crew only warned ("grunt förut") and ran aground at 4 knots, where from
+   * 8 knots it stopped.
+   */
+  aheadSide: 7,
+  aheadStep: 10,
+  aheadRadius: 100,
   /** Seconds without danger before the shoal warning re-arms (and the crew's speed limit for it ends). */
   shoalRearm: 30,
   /** On the surface: ground ahead with less than this under the keel [m] is dangerous. */
@@ -247,6 +260,10 @@ export class TrimAssist {
   /** The speed the drift watch ordered and when, to stop again after `ASSIST.driftAway` s. */
   private driftOrder: { knots: number; at: number; lastCheck: number } | null = null;
   private wallSince = -Infinity;
+  /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
+  private landClose = { ahead: false, astern: false };
+  private landArmed = true;
+  private landSince = -Infinity;
   /** The course the crew turned to for land ahead (`watchWall`), until it is reached or changed. */
   private wallTurnTo: number | null = null;
   private shoalSince = -Infinity;
@@ -343,7 +360,10 @@ export class TrimAssist {
       this.planesSamples = 0;
     }
 
-    if (!ctrl.options.crew.safetyNet) this.shoal = this.wall = false;
+    if (!ctrl.options.crew.safetyNet) {
+      this.shoal = this.wall = false;
+      this.landClose = { ahead: false, astern: false };
+    }
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
     if (ctrl.options.crew.trim) {
@@ -519,7 +539,9 @@ export class TrimAssist {
     const crew = ctrl.ap.speed && ctrl.setpoints.speed !== 0;
     const turn = ctrl.ap.heading ? this.turnAway(reach) : null;
     const turned = turn !== null ? T`Gir ${turn.side} mot djupare vatten, kurs ${String(turn.heading).padStart(3, '0')}°.` : ctrl.ap.heading ? T`Ingen plats att gira: ubåten stannar.` : T`Gir undan.`;
-    ctrl.addLog(T`Varning: land förut! ${crew ? T`Besättningen slår full back. ${turned}` : T`Full back. ${turned}`}`, 'error', 'assist');
+    // Already stopped for the same land at a lower speed (`watchLandClose`), and nowhere to turn: nothing new to say.
+    const said = !crew && turn === null && ctrl.ap.speed && sim.t - this.landSince <= ASSIST.shoalRearm;
+    if (!said) ctrl.addLog(T`Varning: land förut! ${crew ? T`Besättningen slår full back. ${turned}` : T`Full back. ${turned}`}`, 'error', 'assist');
     if (crew) ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
     if (turn) ctrl.submit({ kind: 'setHeading', heading: turn.heading }, 'assist');
     this.wallTurnTo = turn?.heading ?? null;
@@ -558,6 +580,90 @@ export class TrimAssist {
     const u = knots * KNOT;
     const reach = ASSIST.wallTime * u + ASSIST.wallMargin;
     return this.wallWithin(this.limitsAhead(reach), Math.max(u, (ASSIST.shoalSpeed + 1.01) * KNOT), reach);
+  }
+
+  /**
+   * True when the crew does not go ahead (`knots` > 0) or astern (< 0): land dead that way within the short
+   * stopping distance (`ASSIST.aheadSide`). The conn holds the speed at nothing then (`Conn.runSpeed`), the
+   * crew's own speeds too. Not while the crew works the boat off ground it drifts onto (`watchDrift`, which
+   * looks for itself), and only with the safety net.
+   */
+  landHolds(knots: number): boolean {
+    if (knots === 0 || !this.ctrl.options.crew.safetyNet || this.driftOrder) return false;
+    return knots > 0 ? this.landClose.ahead : this.landClose.astern;
+  }
+
+  /** See `ASSIST.aheadSide`: land along the track ahead (`sign` 1) or astern (−1), slowly or from rest. */
+  private landAlong(sign: 1 | -1): boolean {
+    const sim = this.ctrl.sim;
+    const k = sim.kinematics();
+    const u = Math.abs(k.u);
+    // Faster, and under water with way on, the crew stops with full astern and a turn (`watchWall`).
+    if (u > (ASSIST.shoalSpeed + 1) * KNOT || (u > 1 && k.depth >= ASSIST.minDepth)) return false;
+    const close = ASSIST.wallTime * Math.max(0, Math.max(u, ASSIST.shoalSpeed * KNOT) - ASSIST.stopOffset) + ASSIST.bowAhead;
+    // Going that way the track bends with the turn; from rest (or going the other way) it is straight.
+    const bend = k.u * sign > 0.5 ? Math.max(-1 / ASSIST.aheadRadius, Math.min(1 / ASSIST.aheadRadius, k.r / u)) : 0;
+    // The crew's own turn ends at the ordered course, and the track is straight from there: followed round for
+    // good, it missed the land dead ahead on the new course until the turn was done, 60 m from it.
+    const { ap, setpoints } = this.ctrl;
+    const left = ap.heading ? ((((setpoints.heading * DEG - k.heading) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI : Infinity * Math.sign(bend);
+    const most = bend * left > 0 ? Math.abs(left) : 0;
+    // …which it eases into: the rate falls with what is left of the turn (as the heading autopilot steers).
+    const turned = (d: number): number => (most === Infinity ? Math.abs(bend) * d : most === 0 ? 0 : most * (1 - Math.exp((-Math.abs(bend) * d) / most)));
+    // Ground the keel as it lies now does not pass, and shallower than here (a boat lying in a shallow bay may leave it).
+    const land = Math.min(Math.max(k.depth, SURFACED_DEPTH) + sim.cfg.hull.radius + ASSIST.surfaceKeel, sim.ground(sim.y[0]!, sim.y[1]!) - 1);
+    const way = k.heading + (sign < 0 ? Math.PI : 0);
+    let n = sim.y[0]!;
+    let e = sim.y[1]!;
+    for (let d = ASSIST.aheadStep; d <= close + 1e-9; d += ASSIST.aheadStep) {
+      const a = way + Math.sign(bend) * turned(d - ASSIST.aheadStep / 2);
+      n += ASSIST.aheadStep * Math.cos(a);
+      e += ASSIST.aheadStep * Math.sin(a);
+      for (const off of [0, -ASSIST.aheadSide, ASSIST.aheadSide, -2 * ASSIST.aheadSide, 2 * ASSIST.aheadSide]) {
+        if (sim.ground(n - off * Math.sin(a), e + off * Math.cos(a)) < land) return true;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * See `ASSIST.aheadSide`. A speed the crew holds towards land close ahead is refused: Stopp, and a line each
+   * time (a new order on the same course after the crew's stop used to run the boat aground). A player handling
+   * the speed is warned, once per approach.
+   */
+  private watchLandClose(): void {
+    const ctrl = this.ctrl;
+    const sim = ctrl.sim;
+    this.landClose = { ahead: this.landAlong(1), astern: this.landAlong(-1) };
+    const u = sim.kinematics().u;
+    const ordered = ctrl.ap.speed ? Math.sign(ctrl.setpoints.speed) : 0;
+    // The way it goes; from rest the way it is ordered to go.
+    const way = Math.abs(u) > 0.5 ? Math.sign(u) : ordered;
+    const blocked = way !== 0 && !this.wallAhead && this.landHolds(way);
+    if (!blocked) {
+      if (sim.t - this.landSince > ASSIST.shoalRearm) this.landArmed = true;
+      return;
+    }
+    this.landSince = sim.t;
+    const moving = Math.abs(u) > 0.5;
+    if (ordered === way) {
+      ctrl.addLog(
+        way > 0
+          ? moving
+            ? T`Varning: land rätt förut! Besättningen stoppar. Backa undan, eller gir i god tid.`
+            : T`Land rätt förut inom stoppsträckan: besättningen går inte fram. Backa undan.`
+          : moving
+            ? T`Varning: land rätt akterut! Besättningen stoppar. Gå fram, eller gir i god tid.`
+            : T`Land rätt akterut inom stoppsträckan: besättningen backar inte. Gå fram.`,
+        'error',
+        'assist',
+      );
+      ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
+      this.landArmed = false;
+    } else if (!ctrl.ap.speed && moving && this.landArmed) {
+      this.landArmed = false;
+      ctrl.addLog(way > 0 ? T`Varning: land rätt förut! Stoppa eller backa.` : T`Varning: land rätt akterut! Stoppa eller gå fram.`, 'error', 'assist');
+    }
   }
 
   /**
@@ -702,10 +808,17 @@ export class TrimAssist {
     if (sog > 0.05 && !t.grounded) {
       const range = Math.max(ASSIST.driftLook, sog * ASSIST.driftTime);
       const keel = depth + sim.cfg.hull.radius;
-      for (let d = ASSIST.lookAheadStep / 2; d <= range + 1e-9 && !danger; d += ASSIST.lookAheadStep / 2) {
-        const seabed = sim.ground(sim.y[0]! + d * Math.cos(t.courseOverGround), sim.y[1]! + d * Math.sin(t.courseOverGround));
-        // Under water: less than the keel margin under the keel there; on the surface: the shore.
-        danger = depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < this.shoreDepth();
+      // From the middle, the bow and the stern, every `driftStep` m: the boat mostly drifts sideways, and along
+      // one line from the middle every 25 m a rock 20 m off was not seen (aground at 0,2 knots without a word).
+      const half = sim.cfg.hull.length / 2;
+      for (const along of [0, half, -half]) {
+        const n0 = sim.y[0]! + along * Math.cos(k.heading);
+        const e0 = sim.y[1]! + along * Math.sin(k.heading);
+        for (let d = ASSIST.driftStep; d <= range + 1e-9 && !danger; d += ASSIST.driftStep) {
+          const seabed = sim.ground(n0 + d * Math.cos(t.courseOverGround), e0 + d * Math.sin(t.courseOverGround));
+          // Under water: less than the keel margin under the keel there; on the surface: the shore.
+          danger = depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < this.shoreDepth();
+        }
       }
     }
     if (!danger) {
@@ -771,6 +884,7 @@ export class TrimAssist {
     // Shallow water: keep the depth setpoint off the bottom, and warn of ground rising ahead.
     const all = this.limitsAhead();
     this.watchWall(all);
+    this.watchLandClose();
     this.watchShoal(all, depth);
     this.watchDrift(depth);
     const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
