@@ -284,6 +284,11 @@ export class TrimAssist {
   /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
   private landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
   private landArmed = true;
+  /**
+   * Land ahead for the way the crew keeps in a seaway (`Conn.seawayHeld`, the shoal speed): within the stopping
+   * distance for it at the last look, or the crew stopped for it or works the boat off it. Only with the safety net.
+   */
+  seawayLand = false;
   /** The land of that look was ground the current sets a stopped boat onto (`setsOnto`), ahead and astern. */
   private landBySet: [boolean, boolean] = [false, false];
   private landSince = -Infinity;
@@ -386,6 +391,7 @@ export class TrimAssist {
     if (!ctrl.options.crew.safetyNet) {
       this.shoal = this.wall = false;
       this.landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
+      this.seawayLand = false;
     }
     if (this.tick++ % STEPS_PER_EVAL !== 0) return;
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
@@ -443,12 +449,13 @@ export class TrimAssist {
   }
 
   /** The depth limit (see `depthLimit`) at each distance [m] ahead, from here to the look-ahead. */
-  private limitsAhead(atLeast = 0, off = 0): { distance: number; limit: number; seabed: number; wall: boolean }[] {
+  private limitsAhead(atLeast = 0, off = 0, way = 0): { distance: number; limit: number; seabed: number; wall: boolean }[] {
     const sim = this.ctrl.sim;
     const k = sim.kinematics();
     const n = sim.y[0]!;
     const e = sim.y[1]!;
-    const dir = k.u < -0.2 ? -1 : 1;
+    // `way`: ahead (1) or astern (−1) whatever way the boat has on now (`landAheadAt`).
+    const dir = way !== 0 ? way : k.u < -0.2 ? -1 : 1;
     const range = Math.max(ASSIST.lookAhead, Math.abs(k.u) * ASSIST.lookAheadTime, atLeast);
     const out: { distance: number; limit: number; seabed: number; wall: boolean }[] = [];
     const shore = this.shoreDepth();
@@ -602,7 +609,9 @@ export class TrimAssist {
     if (this.driftOrder) return true;
     const u = knots * KNOT;
     const reach = ASSIST.wallTime * u + ASSIST.wallMargin;
-    return this.wallWithin(this.limitsAhead(reach), Math.max(u, (ASSIST.shoalSpeed + 1.01) * KNOT), reach);
+    // Ahead, where that speed takes the boat: with sternway on the look went astern, and the 8 knots for a boat the
+    // waves had lifted started towards a shore 190 m off the bow.
+    return this.wallWithin(this.limitsAhead(reach, 0, 1), Math.max(u, (ASSIST.shoalSpeed + 1.01) * KNOT), reach);
   }
 
   /**
@@ -1065,6 +1074,8 @@ export class TrimAssist {
     this.watchLandClose();
     this.watchShoal(all, depth);
     this.watchDrift(depth);
+    // Only where there are waves: without them the crew keeps no way of its own in a seaway.
+    if (sim.waves.length > 0) this.seawayLand = this.wallAhead || this.landClose.ahead || this.landClose.aheadFar || this.landAheadAt(ASSIST.shoalSpeed);
     const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
     if (this.limitedFrom !== null && (!ctrl.ap.depth || ctrl.setpoints.depth !== this.limitedTo)) this.limitedFrom = null;
     if (ctrl.ap.depth && ctrl.setpoints.depth > limit) {

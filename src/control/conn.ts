@@ -33,6 +33,8 @@ import { T } from '../i18n/mark';
 const DEG = Math.PI / 180;
 const KNOT = 1852 / 3600;
 const FULL_AHEAD = TELEGRAPH[TELEGRAPH.length - 1]!.knots;
+/** The orders that give the boat a new course, speed or depth (`Conn.onPlayerOrder`). */
+const PLAYER_GOALS: readonly string[] = ['setHeading', 'adjustHeading', 'holdCourse', 'setSpeed', 'adjustSpeed', 'setDepth', 'adjustDepth', 'dive', 'surface'];
 
 export const CONN = {
   /** Depth targets from this depth [m] need flooded main ballast. */
@@ -314,6 +316,13 @@ export class Conn {
   seaBoost = false;
   private seaBoostEnded = -Infinity;
   private wasSeawayHeld = false;
+  /**
+   * The heading [rad] on which the crew gave up the way it keeps in a seaway, for land ahead (`watchSeawayLand`);
+   * null when it has not. Until a new course, speed or depth is ordered, or the crew's own turn has cleared the land.
+   */
+  private seawayBarred: number | null = null;
+  private barSaidAt = -Infinity;
+  private barUnsaid = false;
   private seawaySaidAt = -Infinity;
   private lastSeaHint = -Infinity;
   private lastStallHint = -Infinity;
@@ -375,8 +384,14 @@ export class Conn {
    * True when the crew keeps way on in the seaway instead of hovering (`CONN.seawaySpeed`): it would hover (the
    * speed target next to nothing, the main ballast flooded and the target below `HOVER.minDepth`), but the waves' suction at the
    * depth target is larger than `HOVER.maxSuction`; or it would creep (`CONN.creepSuction`). Not without power to drive the boat.
+   * Not towards land (`watchSeawayLand`).
    */
   get seawayHeld(): boolean {
+    return this.seawayBarred === null && this.seawayWanted;
+  }
+
+  /** `seawayHeld` but for land ahead. */
+  private get seawayWanted(): boolean {
     const c = this.ctrl;
     if (!c.ap.speed || !c.ap.depth || !c.options.crew.trim || c.surfaceHold || c.ascent.active) return false;
     // Aground a moment ago: the engine stays stopped (the 4 knots drove the boat on over the ground, hole after hole).
@@ -625,6 +640,7 @@ export class Conn {
     const { maxRps, maxRpsAstern, maxRpsBrake, brakeSpeed } = sim.cfg.propulsion;
     // Still going ahead the drive may brake harder astern than it may run stern first.
     const astern = tel.u > brakeSpeed ? maxRpsBrake : maxRpsAstern;
+    this.watchSeawayLand();
     // Stopp, as a crew does it: full astern until the way is almost off, then the shaft to zero.
     // Not while the engine gives the planes speed (`depthBoost`) or the boat rises: the two fought.
     // From sternway the same the other way: the speed autopilot alone let the boat run 60–100 m on astern.
@@ -660,6 +676,45 @@ export class Conn {
       target = c.manual.rpm / 60;
     }
     return Math.max(-astern, Math.min(maxRps, target));
+  }
+
+  /**
+   * Land ahead within the stopping distance for the way the crew keeps in a seaway (`TrimAssist.seawayLand`): it
+   * does not keep that way towards it. Stopped for the land (Stopp from the crew, which in a seaway meant 4 knots)
+   * the boat ran aground at 3,8 knots, and where the drift watch backed it off, the 4 knots took it back in, round
+   * after round. Said once, with what the player can do. It holds until the player orders a course, a speed or a
+   * depth (`onPlayerOrder`), or the land is no longer ahead on another course than then. Call once per step.
+   */
+  private watchSeawayLand(): void {
+    const c = this.ctrl;
+    const sim = c.sim;
+    if (!c.options.crew.safetyNet) {
+      this.seawayBarred = null;
+      return;
+    }
+    const heading = sim.kinematics().heading;
+    const off = (a: number, b: number): number => Math.abs(((((a - b) % (2 * Math.PI)) + 3 * Math.PI) % (2 * Math.PI)) - Math.PI);
+    const course = c.ap.heading ? c.setpoints.heading * (Math.PI / 180) : heading;
+    const turn = ASSIST.turnFrom * (Math.PI / 180);
+    if (this.seawayBarred === null) {
+      if (!c.assist.seawayLand || !this.seawayWanted) return;
+      this.seawayBarred = heading;
+      this.barUnsaid = true;
+      if (this.depthBoost && this.seaBoost) this.endBoost(false);
+    } else if (!c.assist.seawayLand && off(course, this.seawayBarred) >= turn) {
+      this.seawayBarred = null;
+      return;
+    }
+    if (!this.barUnsaid) return;
+    this.barUnsaid = false;
+    if (sim.t - this.barSaidAt <= CONN.stallHintEvery) return;
+    this.barSaidAt = sim.t;
+    c.addLog(T`Land förut: besättningen håller inte ${CONN.seawaySpeed} knop i sjögången mot land. I lägre fart lyfter vågorna ubåten mot ytan: backa undan och ge en ny kurs.`, 'error');
+  }
+
+  /** An order from the player (not the crew's own): a new course, speed or depth ends `seawayBarred`. */
+  onPlayerOrder(kind: string): void {
+    if (PLAYER_GOALS.includes(kind)) this.seawayBarred = null;
   }
 
   /** Said when the crew does not stop although it is ordered to (`seawayHeld`), with the depth where it could. */
@@ -765,7 +820,7 @@ export class Conn {
         c.addLog(T`Ubåten har ingen fart, så djuprodren verkar inte. Ändra djupet med In och Ut i panelen Trim, eller öka farten.`, 'error');
       }
     } else if (c.ap.speed && sp.speed >= 0 && sp.speed < CONN.planesSpeed) {
-      if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.planesSpeed)) return;
+      if (c.options.crew.safetyNet && (this.seawayBarred !== null || c.assist.landAheadAt(CONN.planesSpeed))) return;
       this.depthBoost = true;
       this.boostKnots = CONN.planesSpeed;
       this.boostSpeed = sp.speed;
@@ -871,6 +926,8 @@ export class Conn {
       const v = c.setpoints.speed;
       if (this.depthBoost || v < 0 || v >= CONN.seaLiftSpeed || sim.t - this.seaBoostEnded < CONN.seaQuiet) return;
       if (this.groundedLately()) return;
+      // Nor on the course the crew gave up its way in the seaway on, for land ahead (`watchSeawayLand`).
+      if (this.seawayBarred !== null) return;
       if (c.options.crew.safetyNet && c.assist.landAheadAt(CONN.seaLiftSpeed)) return;
       this.depthBoost = true;
       this.seaBoost = true;
