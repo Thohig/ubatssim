@@ -38,6 +38,7 @@
   "tests/long/ascent.long.test.ts": 59.8,
   "tests/long/assistFixes.long.test.ts": 30,
   "tests/long/astern.long.test.ts": 41,
+  "tests/long/asternTurn.long.test.ts": 30,
   "tests/long/autopilot.long.test.ts": 102.3,
   "tests/long/blowAndAscentOrders.long.test.ts": 6.4,
   "tests/long/bots.long.test.ts": 9.8,

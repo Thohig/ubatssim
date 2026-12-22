@@ -118,26 +118,30 @@ describe('the crew stern first on the surface', () => {
       most = Math.max(most, off(c.sim.kinematics().heading, 0));
     }
     expect(c.sim.kinematics().u / KN).toBeLessThan(-6.3);
-    expect(most).toBeLessThan(8);
+    expect(most).toBeLessThan(2);
   });
 
-  it('turns 60° at 3 knots although 6 are ordered, and does not swing round past it', () => {
+  it('goes ahead for an ordered turn of 60°, backs again and stays on the new course', () => {
     const c = back(6);
     for (let i = 0; i < 15000; i++) c.step();
     c.submit({ kind: 'setHeading', heading: 60 }, 'keyboard');
     for (let i = 0; i < 3000; i++) c.step();
-    expect(c.conn.crewSpeed()).toEqual({ knots: -3, reason: 'gir akterut' });
-    expect(c.conn.plan().details.join(' ')).toContain('girar besättningen i högst 3 knop back');
-    let nearest = 180;
-    let past = 0;
-    for (let i = 0; i < 45000; i++) {
+    // Stern first the rudder gives a slide, not a turn (it used to lie hard over at 3 knots astern while the boat
+    // came near the course once and then left it for good): the crew goes ahead for the turn.
+    expect(c.conn.crewSpeed()).toEqual({ knots: 3, reason: 'fram för giren' });
+    expect(c.conn.plan().details.join(' ')).toContain('går därför fram 3 knop');
+    for (let i = 0; i < 30000; i++) c.step();
+    // Backing again at the ordered speed, and on the course for the minutes that follow.
+    expect(c.conn.crewSpeed()).toBeNull();
+    expect(c.sim.kinematics().u / KN).toBeLessThan(-4);
+    let most = 0;
+    for (let i = 0; i < 30000; i++) {
       c.step();
-      const h = c.sim.kinematics().heading / DEG;
-      nearest = Math.min(nearest, off(h * DEG, 60));
-      past = Math.max(past, h < 300 ? h - 60 : 0);
+      most = Math.max(most, off(c.sim.kinematics().heading, 60));
     }
-    expect(nearest).toBeLessThan(4);
-    expect(past).toBeLessThan(15);
+    expect(most).toBeLessThan(4);
+    expect(c.sim.kinematics().u / KN).toBeLessThan(-5.8);
+    expect(c.log.filter((e) => e.text.startsWith('Akterut i ytläge vänder rodret inte ubåten'))).toHaveLength(1);
   });
 
   it('says so when the sea turns the boat whatever the rudder does', () => {

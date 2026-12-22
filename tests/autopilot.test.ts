@@ -53,3 +53,30 @@ describe('a new course after an earlier turn', () => {
     }
   });
 });
+
+describe('the rudder stern first on the surface', () => {
+  it('steers gently by the course and firmly by the slide (2 rad/rad on the course drove the boat round)', async () => {
+    const { Autopilot } = await import('../src/control/autopilot');
+    const DEG = Math.PI / 180;
+    const KN = 1852 / 3600;
+    const at = (knots: number, off: number, sway = 0) => ({ depth: 3, depthRate: 0, pitch: 0, pitchRate: 0, heading: -off * DEG, yawRate: 0, speed: knots * KN, sway });
+    // 3° to starboard of the bow to go: a degree or two of rudder at half and full astern, not six.
+    for (const knots of [-4, -6.5]) {
+      const rudder = new Autopilot().rudder(0, at(knots, 3), 0.01) / DEG;
+      expect(rudder).toBeGreaterThan(0);
+      expect(rudder).toBeLessThan(1.5);
+    }
+    // The slide counts the other way below the speed where the rudder's hold on the slow swing changes sign.
+    const slid = (knots: number) => {
+      const ap = new Autopilot();
+      let rudder = 0;
+      for (let i = 0; i < 2000; i++) rudder = ap.rudder(0, at(knots, 0, 0.005), 0.01);
+      return rudder / DEG;
+    };
+    expect(slid(-4)).toBeGreaterThan(5);
+    expect(slid(-2)).toBeLessThan(-5);
+    // A large error counts as `near` at most: the crew makes the turn going ahead.
+    const ap = new Autopilot();
+    expect(ap.rudder(0, at(-4, 60), 0.01)).toBeCloseTo(new Autopilot().rudder(0, at(-4, 6), 0.01), 12);
+  });
+});
