@@ -98,6 +98,7 @@
   "tests/terrain.test.ts": 1.4,
   "tests/terrainBuild.test.ts": 0,
   "tests/terrainSeams.test.ts": 0.4,
+  "tests/trawlView.test.ts": 3,
   "tests/trimAssistFixes.test.ts": 0.1,
   "tests/ui.test.ts": 0.3,
   "tests/views.test.ts": 0.2,

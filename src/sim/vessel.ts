@@ -62,6 +62,26 @@ export interface VesselState {
   /** Sway to starboard [m/s] and rate of turn [rad/s] after a blow, on top of the route. */
   sway: number;
   yawRate: number;
+  /**
+   * The mouth of the trawl [north, east], only for a vessel that tows one: `distance` astern at the start, and then
+   * pulled after the vessel on a line of that length. It follows the vessel's track and cuts the corners on the
+   * inside, no faster than the vessel goes; it does not swing round on a rigid arm when the vessel turns. It is in the
+   * state so that the graphics draw the net where it is (`trawlPose`), also from a snapshot.
+   */
+  mouth?: [number, number];
+}
+
+/**
+ * Where a vessel's trawl is: the mouth [north, east] and the direction of the tow, from the mouth to the vessel
+ * [rad] (the heading with the line slack). A state without a mouth (a trawler that has not been stepped by this
+ * program) has it straight astern.
+ */
+export function trawlPose(state: VesselState, trawl: TrawlDef): { mouth: [number, number]; bearing: number } {
+  const m = state.mouth;
+  if (!m) return { mouth: [state.north - trawl.distance * Math.cos(state.heading), state.east - trawl.distance * Math.sin(state.heading)], bearing: state.heading };
+  const dn = state.north - m[0];
+  const de = state.east - m[1];
+  return { mouth: [m[0], m[1]], bearing: Math.hypot(dn, de) > 1 ? Math.atan2(de, dn) : state.heading };
 }
 
 /**
@@ -115,12 +135,6 @@ export class Vessel {
    * the way (set by the world while the ship backs away from it).
    */
   detour: [number, number] | null = null;
-  /**
-   * The mouth of the trawl [north, east], for a vessel that tows one: `distance` astern at the start, and then
-   * pulled after the vessel on a line of that length. It follows the vessel's track and cuts the corners on the
-   * inside, no faster than the vessel goes; it does not swing round on a rigid arm when the vessel turns.
-   */
-  readonly mouth: [number, number] | null;
 
   constructor(
     readonly def: VesselDef,
@@ -133,7 +147,7 @@ export class Vessel {
     const [n1, e1] = def.route[1] ?? def.route[0]!;
     this.state = { north: n0, east: e0, heading: (Math.atan2(e1 - e0, n1 - n0) + 2 * Math.PI) % (2 * Math.PI), speed: def.speed, sinking: false, sunk: 0, sway: 0, yawRate: 0 };
     const d = def.trawl?.distance;
-    this.mouth = d === undefined ? null : [n0 - d * Math.cos(this.state.heading), e0 - d * Math.sin(this.state.heading)];
+    if (d !== undefined) this.state.mouth = [n0 - d * Math.cos(this.state.heading), e0 - d * Math.sin(this.state.heading)];
   }
 
   /** The vessel stops and goes down over `SINK_TIME`. */
@@ -178,28 +192,27 @@ export class Vessel {
     if (Math.abs(s.yawRate) < 1e-6) s.yawRate = 0;
   }
 
+  /** The mouth of the trawl [north, east] (`VesselState.mouth`), or null for a vessel without one. */
+  get mouth(): [number, number] | null {
+    return this.state.mouth ?? null;
+  }
+
   /** The direction of the tow, from the trawl's mouth to the vessel [rad]: the heading with the line slack. */
   get towBearing(): number {
-    const m = this.mouth;
-    if (!m) return this.state.heading;
-    const dn = this.state.north - m[0];
-    const de = this.state.east - m[1];
-    return Math.hypot(dn, de) > 1 ? Math.atan2(de, dn) : this.state.heading;
+    return this.def.trawl ? trawlPose(this.state, this.def.trawl).bearing : this.state.heading;
   }
 
   step(dt: number): void {
     this.move(dt);
     // The trawl follows on its line: pulled towards the vessel when the line is taut, lying where it is when slack.
-    const m = this.mouth;
+    const m = this.state.mouth;
     if (m) {
       const dn = this.state.north - m[0];
       const de = this.state.east - m[1];
       const d = Math.hypot(dn, de);
       const len = this.def.trawl!.distance;
-      if (d > len) {
-        m[0] = this.state.north - (dn * len) / d;
-        m[1] = this.state.east - (de * len) / d;
-      }
+      // A new pair, not the old one changed: a snapshot holds the state as it was.
+      if (d > len) this.state.mouth = [this.state.north - (dn * len) / d, this.state.east - (de * len) / d];
     }
   }
 

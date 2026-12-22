@@ -297,6 +297,10 @@ export class RemoteSession implements SessionView {
       if (!v) return;
       const va = a.vessels[k] ?? vb;
       Object.assign(v.state, vb, { north: lerp(va.north, vb.north, f), east: lerp(va.east, vb.east, f), heading: lerpAngle(va.heading, vb.heading, f) });
+      // The trawl's mouth as the world has it (the net is drawn there), drawn between the snapshots like the ship.
+      if (vb.mouth) v.state.mouth = [lerp((va.mouth ?? vb.mouth)[0], vb.mouth[0], f), lerp((va.mouth ?? vb.mouth)[1], vb.mouth[1], f)];
+      // A snapshot without it: not the place this page gave the trawl when the ship was made (`trawlPose` has it astern).
+      else delete v.state.mouth;
     });
     b.creatures.forEach((cb, k) => {
       const c = this.world.creatures[k];

@@ -85,7 +85,7 @@ Fysiken räknar i NED (norr, öster, nedåt) och FRD i kroppen. Three.js har Y u
 - **Tång och tare** (`seaLife.ts`) står på botten där det är 1,5–22 m djupt, inom 110 m från kameran på ett rutnät på 4 m (höjdfunktionen, inte workern; byggs om när kameran flyttat 30 m). Bladen böjs i vertexshadern, mer mot toppen. Mängden beror på området (inget på Atlanten).
 - **Maneter:** 36 halvklot som pulserar runt kameran på 1–35 m djup, med områdets färg, svagt självlysande på natten.
 - **Mareld:** på natten och i skymning tänds blågröna gnistor (additiva punkter, 900) längs skrovet, mest vid fören, och i propellerns svall, fler ju fortare ubåten går.
-- **Trålen** ritas bakom trålaren: två varpar ned till en strut av nät (trådram).
+- **Trålen** ritas där den fångar: nätets öppning följer trålarens spår (`VesselState.mouth`, i ögonblicksbilden; `trawlPose`), och struten av nät (trådram) öppnar sig längs draget, från öppningens framkant 20 m för om dess mitt till 40 m akter om den, med två varpar från trålarens akter till öppningens hörn. Trålen ligger i världens koordinater, inte i fartygets, och ritas inte för en trålare som sjunker.
 - **Segelbåtar** har mast, storsegel och fock och kränger lite.
 
 Tång, maneter och mareld stängs av med partiklarna.

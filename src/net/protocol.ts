@@ -169,6 +169,7 @@ export interface Snapshot {
   t: number;
   conditions: ConditionsId;
   own: OwnBoat | null;
+  /** The ships as they are; a trawler's state has the mouth of its trawl (`VesselState.mouth`), where the net is drawn. */
   vessels: VesselState[];
   creatures: CreatureState[];
   /** The other boats this player can know of (seen, or near enough to see under the water). */

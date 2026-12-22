@@ -8,7 +8,8 @@
  * length, beam and draught (`shipParts`).
  */
 import * as THREE from 'three';
-import type { VesselDef, VesselKind, VesselState } from '../sim/vessel';
+import { SNAG } from '../sim/config/hazards';
+import { trawlPose, type TrawlDef, type VesselDef, type VesselKind, type VesselState } from '../sim/vessel';
 import { nedToThree } from './coords';
 import { disposeTree } from './dispose';
 import { loadModel } from './hullParts';
@@ -16,7 +17,28 @@ import { loadModel } from './hullParts';
 interface ShipModel {
   root: THREE.Group;
   lights: THREE.Sprite[];
+  /** The trawl of a ship that tows one: drawn in the world, where the net is, not fixed to the ship. */
+  trawl?: TrawlModel;
 }
+
+/** A trawl as it is drawn: the net behind its mouth and the two warps from the ship's stern to the mouth's corners. */
+interface TrawlModel {
+  def: TrawlDef;
+  /** Everything of the trawl, in the world's frame (named `trawl:<vessel id>`). */
+  group: THREE.Group;
+  /** At the mouth's middle on the surface, turned with the tow (−Z towards the ship). */
+  net: THREE.Group;
+  /** Unit cylinders along +Y, port then starboard. */
+  warps: [THREE.Mesh, THREE.Mesh];
+  /** Where the warps leave the ship, in its own frame. */
+  stern: [THREE.Vector3, THREE.Vector3];
+}
+
+/** How far the net reaches behind the mouth's middle [m] (the cod end). */
+const NET_TAIL = 40;
+const UP = new THREE.Vector3(0, 1, 0);
+const from = new THREE.Vector3();
+const to = new THREE.Vector3();
 
 const HULL = { freighter: 0x5a2420, ferry: 0xf0f0ea, fishing: 0x1f4f7a, sail: 0xf4f4f0 } as const;
 const TOP = { freighter: 0xe8e4da, ferry: 0x1f5fa8, fishing: 0xf2f2ee, sail: 0xd9d2c0 } as const;
@@ -136,7 +158,10 @@ export class VesselView {
   private rebuild(): void {
     disposeTree(this.group);
     this.ships = this.defs.map((d) => this.build(d));
-    for (const s of this.ships) this.group.add(s.root);
+    for (const s of this.ships) {
+      this.group.add(s.root);
+      if (s.trawl) this.group.add(s.trawl.group);
+    }
   }
 
   setLights(on: boolean): void {
@@ -157,6 +182,29 @@ export class VesselView {
       if (st.sunk > 0) s.root.position.y -= st.sunk * st.sunk * 40;
       shipAttitude(s.root, st.heading, st.sunk, (s.root.userData.heel as number | undefined) ?? 0);
       for (const l of s.lights) l.visible = this.lightsOn && !underwater;
+      if (s.trawl) this.placeTrawl(s.trawl, s.root, st);
+    });
+  }
+
+  /**
+   * The trawl where the world has it: the net at the mouth that catches the boat (`VesselState.mouth`, towed along
+   * the ship's track), opening along the tow, and the warps from the ship's stern to the mouth's corners. Before, it
+   * was drawn rigidly astern, and after a turn the net that was seen was not the one that caught.
+   */
+  private placeTrawl(t: TrawlModel, root: THREE.Group, st: VesselState): void {
+    t.group.visible = root.visible && !st.sinking;
+    const pose = trawlPose(st, t.def);
+    nedToThree([pose.mouth[0], pose.mouth[1], 0], t.net.position);
+    t.net.rotation.y = -pose.bearing;
+    t.net.updateMatrixWorld(true);
+    root.updateMatrixWorld(true);
+    t.warps.forEach((warp, k) => {
+      from.copy(t.stern[k]!).applyMatrix4(root.matrixWorld);
+      to.set(((k === 0 ? -1 : 1) * t.def.width) / 2, -t.def.top, 0).applyMatrix4(t.net.matrixWorld);
+      warp.position.copy(from).add(to).multiplyScalar(0.5);
+      const len = from.distanceTo(to);
+      warp.scale.set(1, len, 1);
+      if (len > 1e-6) warp.quaternion.setFromUnitVectors(UP, to.sub(from).divideScalar(len));
     });
   }
 
@@ -240,30 +288,36 @@ export class VesselView {
     }
     // A yacht heels in the wind.
     if (d.kind === 'sail') root.userData.heel = 0.12;
+    let trawl: TrawlModel | undefined;
     if (d.trawl) {
-      // The trawl: two warps from the stern down to the net, a dark funnel behind its mouth.
+      // The trawl: two warps from the stern down to the net, a dark funnel from its mouth to the cod end. Its place
+      // is set every frame (`placeTrawl`).
       const tr = d.trawl;
       const warpMat = new THREE.MeshBasicMaterial({ color: 0x1b1b1b });
+      const warp = () => new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 4), warpMat);
+      const warps: [THREE.Mesh, THREE.Mesh] = [warp(), warp()];
       const mid = (tr.top + tr.bottom) / 2;
-      for (const side of [-1, 1]) {
-        const from = new THREE.Vector3(side * B * 0.3, 0, L / 2);
-        const to = new THREE.Vector3((side * tr.width) / 2, -tr.top, tr.distance);
-        const warp = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, from.distanceTo(to), 4), warpMat);
-        warp.position.copy(from).add(to).multiplyScalar(0.5);
-        warp.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
-        root.add(warp);
-      }
-      const net = new THREE.Mesh(
-        new THREE.CylinderGeometry(tr.width / 2, 1.5, 60, 12, 1, true),
+      // The wide end is the front of the mouth the boat is caught in (`SNAG.mouthLength` along the tow about its
+      // middle), `tr.width` across; the net narrows astern of it.
+      const length = SNAG.mouthLength / 2 + NET_TAIL;
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(tr.width / 2, 1.5, length, 12, 1, true),
         new THREE.MeshStandardMaterial({ color: 0x3a4a3c, transparent: true, opacity: 0.35, side: THREE.DoubleSide, wireframe: true }),
       );
-      net.rotation.x = Math.PI / 2;
-      net.scale.set(1, 1, (tr.bottom - tr.top) / tr.width);
-      net.position.set(0, -mid, tr.distance + 30);
-      root.add(net);
+      // The cylinder's top (+Y, the wide end) towards the ship (−Z), flattened to the trawl's height.
+      mesh.rotation.x = -Math.PI / 2;
+      mesh.scale.set(1, 1, (tr.bottom - tr.top) / tr.width);
+      mesh.position.set(0, -mid, NET_TAIL - length / 2);
+      const net = new THREE.Group();
+      net.rotation.order = 'YXZ';
+      net.add(mesh);
+      const group = new THREE.Group();
+      group.name = `trawl:${d.id}`;
+      group.add(net, ...warps);
+      trawl = { def: tr, group, net, warps, stern: [new THREE.Vector3(-B * 0.3, 0, L / 2), new THREE.Vector3(B * 0.3, 0, L / 2)] };
     }
     for (const l of lights) root.add(l);
-    return { root, lights };
+    return { root, lights, trawl };
   }
 
   private light(color: number, at: [number, number, number]): THREE.Sprite {
