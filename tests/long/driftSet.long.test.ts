@@ -42,12 +42,14 @@ describe('the current sets a stopped boat: the crew does not stop up-current of 
   // From 8 knots the crew stops with full astern in the middle of the sound. The drift watch then went ahead for a
   // minute, towards the skerry (by 4 m more clear water along the centre line than astern), stopped up-current of
   // it and backed too late: aground at 0,7 knots (199 s). The track over the ground of each way is looked along now.
-  it('…and from 8 knots the drift watch backs out into the sound, not ahead towards the skerry', () => {
+  // (Since Stopp leaves the boat lying where it stopped, without the sternway it had, the drift watch has nothing to
+  // do here for the first 12 minutes, and then backs out, 743 s: the test asks that it never goes ahead.)
+  it('…and from 8 knots the boat lies stopped in the sound: the drift watch does not go ahead towards the skerry', () => {
     const { c, groundedAt } = archipelago(270, 8, 300);
     expect(said(c, /land förut! Besättningen slår full back/)).toBe(true);
-    expect(said(c, /driver mot grundet i \d+°\. Besättningen går back 2 knop\./)).toBe(true);
     expect(said(c, /Besättningen går fram 2 knop\./)).toBe(false);
     expect(groundedAt).toBe(-1);
+    expect(c.setpoints.speed).toBeLessThanOrEqual(0);
   });
 });
 
