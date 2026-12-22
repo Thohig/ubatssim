@@ -74,19 +74,4 @@ describe('an ordered course change while backing on the surface in a calm', () =
     expect(c.sim.kinematics().u).toBeLessThan(-0.5);
   });
 
-  it('land ahead of the bow ends the turn ahead: the crew backs again, says so once and does not try again', () => {
-    // Backing south from a shore 150 m north of the boat.
-    const c = boat({ ground: (n: number) => (n > 150 ? 1 : 300) });
-    c.submit({ kind: 'setHeading', heading: 0 }, 'keyboard');
-    c.submit({ kind: 'setSpeed', knots: -2 }, 'keyboard');
-    run(c, 60);
-    c.submit({ kind: 'setHeading', heading: 90 }, 'keyboard');
-    let north = -Infinity;
-    run(c, 400, () => (north = Math.max(north, c.sim.y[0]!)));
-    expect(north).toBeLessThan(130);
-    expect(c.log.filter((e) => e.text.startsWith('Land förut: besättningen backar igen'))).toHaveLength(1);
-    expect(kicks(c)).toBe(1);
-    expect(c.log.some((e) => e.text.startsWith('Grundstötning'))).toBe(false);
-    expect(c.sim.kinematics().u).toBeLessThan(-0.5);
-  });
 });

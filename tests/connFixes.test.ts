@@ -65,3 +65,36 @@ describe('Håll kurs och djup during the crew\'s blow for the surface', () => {
     expect(c.surfaceHold).toBe(true);
   });
 });
+
+describe('backing on the surface around 3 knots (`CONN.asternBand`)', () => {
+  it('the crew backs at the nearest speed the rudder holds, and only while it steers on the surface', () => {
+    for (const [knots, runs] of [[-2.6, -2.4], [-2.9, -2.4], [-3, -3.5], [-3.4, -3.5]] as const) {
+      const c = boat({});
+      c.submit({ kind: 'setSpeed', knots }, 'keyboard');
+      run(c, 1);
+      expect(c.conn.crewSpeed()).toEqual({ knots: runs, reason: 'för rodret' });
+      expect(c.conn.runSpeed()).toBe(runs);
+      expect(c.setpoints.speed).toBe(knots);
+      expect(c.log.filter((e) => e.text.includes('håller rodret inte kursen'))).toHaveLength(1);
+    }
+    // The speeds on either side are run as ordered.
+    for (const knots of [-2, -2.4, -3.5, -4, 3]) {
+      const c = boat({});
+      c.submit({ kind: 'setSpeed', knots }, 'keyboard');
+      run(c, 1);
+      expect(c.conn.crewSpeed()).toBeNull();
+      expect(said(c, 'I ')).toBe(false);
+    }
+    // The player at the rudder: the speed is the ordered one.
+    const hand = boat({});
+    hand.submit({ kind: 'setSpeed', knots: -3 }, 'keyboard');
+    hand.submit({ kind: 'rudder', angle: 5 }, 'keyboard');
+    run(hand, 1);
+    expect(hand.conn.crewSpeed()).toBeNull();
+    // Submerged the sail is wet and the rudder holds: 3 knots astern is 3 knots.
+    const deep = boat({ depth: 60, neutral: true });
+    deep.submit({ kind: 'setSpeed', knots: -3 }, 'keyboard');
+    run(deep, 1);
+    expect(deep.conn.crewSpeed()).toBeNull();
+  });
+});
