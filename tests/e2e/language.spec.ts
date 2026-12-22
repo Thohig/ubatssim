@@ -14,7 +14,7 @@ const swedish = (text: string): string[] =>
 test.describe('a browser that is not set to Swedish', () => {
   test.use({ locale: 'en-GB' });
 
-  test('gets the game in English: the start page, the helm, the log, the panels and the menu', async ({ page }) => {
+  test('gets the game in English: the start page, the helm, the log and the panels', async ({ page }) => {
     const errors = watchErrors(page);
     await open(page);
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
@@ -25,10 +25,17 @@ test.describe('a browser that is not set to Swedish', () => {
     // An order is acknowledged in English.
     await page.locator('.helm-mode', { hasText: 'Periscope' }).first().click();
     await expect(page.locator('#log')).toContainText(/aye/, { timeout: 30_000 });
-    // The panel under the plan line, then the pause menu with its settings and help.
+    // The panel under the plan line.
     await page.locator('.helm-plan').first().click();
     expect(swedish(await page.locator('body').innerText())).toEqual([]);
-    await page.keyboard.press('Escape');
+    errors.check();
+  });
+
+  // A test of its own: together with the one above it ran out of its two minutes on a slow CI machine.
+  test('gets the pause menu, the settings and the help in English', async ({ page }) => {
+    const errors = watchErrors(page);
+    await open(page);
+    await toSea(page);
     await page.locator('#menu-btn').click();
     await expect(page.locator('#menu')).toBeVisible();
     expect(swedish(await page.locator('#menu').innerText())).toEqual([]);
