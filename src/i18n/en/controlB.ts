@@ -10,6 +10,8 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Varning: grunt förut! {}': 'Warning: shoal ahead! {}',
   'Varning: land på den nya kursen! {}': 'Warning: land on the new course! {}',
   'Varning: land rätt förut! Besättningen stoppar. Backa undan, eller gir i god tid.': 'Warning: land dead ahead! The crew stops. Back away, or turn in good time.',
+  'Varning: strömmen sätter mot grund förut! Besättningen stoppar. Backa undan, eller gir i god tid.': 'Warning: the current sets onto ground ahead! The crew stops. Back away, or turn in good time.',
+  'Varning: strömmen sätter mot grund akterut! Besättningen stoppar. Gå fram, eller gir i god tid.': 'Warning: the current sets onto ground astern! The crew stops. Go ahead, or turn in good time.',
   'Land rätt förut inom stoppsträckan: besättningen går inte fram. Backa undan.': 'Land dead ahead within the stopping distance: the crew does not go ahead. Back away.',
   'Varning: land rätt akterut! Besättningen stoppar. Gå fram, eller gir i god tid.': 'Warning: land dead astern! The crew stops. Go ahead, or turn in good time.',
   'Land rätt akterut inom stoppsträckan: besättningen backar inte. Gå fram.': 'Land dead astern within the stopping distance: the crew does not back. Go ahead.',

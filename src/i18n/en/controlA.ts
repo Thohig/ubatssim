@@ -121,6 +121,9 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'Sjögången lyfter ubåten. Öka farten eller gå djupare.': 'The seaway lifts the boat. Increase the speed or go deeper.',
   'Rodret räcker inte när ubåten backar i sjön: fören viker av. Gå framåt, eller vänd aktern mot sjön.':
     'The rudder cannot hold her going astern in this sea: the bow falls off. Go ahead, or turn the stern to the sea.',
+  'Grunt förut: besättningen håller inte {} knop i sjögången in på grundare vatten än ubåten kan gå neddykt i. I lägre fart lyfter vågorna ubåten mot ytan: ge en ny kurs mot djupare vatten.':
+    'Shoal ahead: the crew does not keep {} knots in the seaway into water too shallow for the submarine to go submerged in. At a lower speed the waves lift the submarine towards the surface: give a new course towards deeper water.',
+  'Land förut: besättningen håller inte {} knop i sjögången mot land. I lägre fart lyfter vågorna ubåten mot ytan: backa undan och ge en ny kurs.': 'Land ahead: the crew does not keep {} knots in the seaway towards land. At a lower speed the waves lift the submarine towards the surface: back away and give a new course.',
   'Sjögången är för stor för att ligga still på {} m: besättningen går {} knop. Från {} m går det att stoppa.':
     'The seaway is too heavy to lie still at {} m: the crew runs {} knots. From {} m it is possible to stop.',
   // conn.ts: the plan line

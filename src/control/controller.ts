@@ -328,7 +328,10 @@ export class Controller {
       for (const line of this.afterAck.splice(0)) this.addLog(line, 'info');
       // The telegraph hands the speed to the crew and the shaft orders take it: said, as it is easy to miss.
       if (source !== 'assist' && order.kind !== 'crew' && this.ap.speed !== crewSpeed) this.addLog(SPEED_DUTY[this.ap.speed ? 0 : 1], 'info');
-      if (source !== 'assist') this.applyEffects(order);
+      if (source !== 'assist') {
+        this.applyEffects(order);
+        this.conn.onPlayerOrder(order.kind);
+      }
     }
     const sim = this.sim;
     this.ascent.update();
