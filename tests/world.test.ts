@@ -26,7 +26,15 @@ describe('vessels', () => {
       for (const def of AREA_INFO[area].traffic) {
         const v = new Vessel(def);
         let shallowest = Infinity;
-        for (let i = 0; i < 40 * 60 * 10; i++) {
+        // A full round of the route with the turns at its ends (the ferry Nordstjerna's leg takes an hour), at least 40 minutes.
+        let round = 0;
+        def.route.forEach(([n, e], k) => {
+          const [pn, pe] = def.route[(k + def.route.length - 1) % def.route.length]!;
+          round += Math.hypot(n - pn, e - pe);
+        });
+        if (def.repeat === 'shuttle' && def.route.length > 2) round = 2 * (round - Math.hypot(def.route[0]![0] - def.route[def.route.length - 1]![0], def.route[0]![1] - def.route[def.route.length - 1]![1]));
+        const seconds = Math.max(40 * 60, def.speed > 0 ? (1.25 * round) / def.speed : 0);
+        for (let i = 0; i < seconds * 10; i++) {
           v.step(0.1);
           if (i % 10 === 0) shallowest = Math.min(shallowest, -h(v.state.north, v.state.east));
         }
