@@ -102,6 +102,16 @@ export const AUTOPILOT_TUNING = {
    * no stall was seen and no speed borrowed either). // APPROX
    */
   slowPlanes: { below: 1.42, above: 1.48 },
+  /**
+   * The speed the band is read with is smoothed over this time [s]: in a seaway the speed through the water swings
+   * ±0.2 m/s with each wave, and at 2.8 knots that took it across the band and back with every wave, the pitch
+   * reference changing sign each time (the planes travelled 300° a minute at 16 m in a moderate sea, against 115–125°
+   * at 2.4 and 3.2 knots). The reversal is a matter of the steady speed, not of a wave's orbit. The smoothed speed
+   * is never more than `slowPlanesSwing` [m/s] from the speed itself: getting under way from a stop it lagged, the
+   * planes worked the wrong way up to 3 m/s, and a boat ordered 10 m down went 3.7 m up first.
+   */
+  slowPlanesFilter: 20,
+  slowPlanesSwing: 0.2,
   /** Largest pitch reference astern [rad]: depth changes stern first are kept gentle. */
   maxPitchAstern: 5 * DEG,
   /**
@@ -221,7 +231,7 @@ export class Autopilot {
     const zone = this.tuning.depth.integralZone;
     const integrate = !this.planesHardOver && (Math.abs(err) < zone || Math.abs(s.depthRate) < DEPTH_STEADY_RATE);
     const maxDive = dir === 1 && diveLimit !== undefined ? Math.min(maxPitch, diveLimit) : maxPitch;
-    const pitchRef = this.slowPlanes(s.speed, dir) * clamp(-dir * this.depthPid.update(err, s.depthRate, dt, 0, 1, integrate), -maxDive, maxPitch);
+    const pitchRef = this.slowPlanes(s.speed, dir, dt) * clamp(-dir * this.depthPid.update(err, s.depthRate, dt, 0, 1, integrate), -maxDive, maxPitch);
     // Pitch above reference → bow down: planes dive (positive) ahead, rise astern.
     const planes = dir * this.pitchPid.update(s.pitch - pitchRef, -s.pitchRate, dt, 0, this.gainScale(s.speed) * this.pitchBoost(s.speed));
     this.planesHardOver = Math.abs(planes) >= 0.9 * this.tuning.pitch.maxPlanes;
@@ -230,13 +240,22 @@ export class Autopilot {
 
   /**
    * The sign and size of the pitch reference with the speed ahead (see `slowPlanes` in the tuning): 1 from `above`,
-   * −1 below `below`, and through level pitch between them. Exactly 1 at the speeds the boat is driven at.
+   * −1 below `below`, and through level pitch between them, by the speed smoothed over `slowPlanesFilter`. Exactly 1
+   * at the speeds the boat is driven at.
    */
-  private slowPlanes(speed: number, dir: 1 | -1): number {
+  private slowPlanes(speed: number, dir: 1 | -1, dt: number): number {
     const t = this.tuning.slowPlanes;
-    if (dir !== 1 || speed >= t.above) return 1;
-    return 2 * clamp((speed - t.below) / (t.above - t.below), 0, 1) - 1;
+    const before = this.slowSpeed;
+    const follow = Number.isNaN(before) ? speed : before + (speed - before) * Math.min(1, dt / this.tuning.slowPlanesFilter);
+    // Never further behind than a wave swings it: a boat gathering way is past the band when it is.
+    const smooth = clamp(follow, speed - this.tuning.slowPlanesSwing, speed + this.tuning.slowPlanesSwing);
+    this.slowSpeed = smooth;
+    if (dir !== 1 || (speed >= t.above && smooth >= t.above)) return 1;
+    return 2 * clamp((smooth - t.below) / (t.above - t.below), 0, 1) - 1;
   }
+
+  /** The speed ahead as `slowPlanes` reads it [m/s]: smoothed, so that a wave does not take it across the band. */
+  private slowSpeed = NaN;
 
   /** How the hull slides sideways forward of midships, smoothed [m/s] (`asternRudder`). */
   private slide = 0;

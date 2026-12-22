@@ -142,6 +142,17 @@ export const ASSIST = {
   slowBand: 1,
   slowKgPerM: 150,
   slowMaxKg: 450,
+  /**
+   * Around the planes' reversal speed (`AUTOPILOT_TUNING.slowPlanes`), from `fineFrom` to `fineTo` [m/s] and fading
+   * in and out over `fineFade` [m/s], the weight carries the depth inside `slowBand` too: `slowKgPerM` per metre of
+   * the error as it will be `fineLead` s on, at most what the bias is at `slowBand`, and compensated to within
+   * `fineDeadbandKg`. There 10° of planes give less than 1 cm/s, and the boat lay 0.6–1 m off its depth for good.
+   */
+  fineFrom: 1.25,
+  fineTo: 1.65,
+  fineFade: 0.1,
+  fineLead: 20,
+  fineDeadbandKg: 15,
   driftTime: 120,
   driftLook: 50,
   driftStep: 10,
@@ -1132,9 +1143,26 @@ export class TrimAssist {
     const ctrl = this.ctrl;
     if (!ctrl.ap.depth || u <= 0.3 || u >= ASSIST.slowSpeed) return 0;
     const err = ctrl.setpoints.depth - depth; // positive: should go deeper
-    if (Math.abs(err) < ASSIST.slowBand) return 0;
+    if (Math.abs(err) < ASSIST.slowBand) return this.fineDepthBias(err, u);
     return -Math.sign(err) * Math.min(ASSIST.slowMaxKg, ASSIST.slowKgPerM * (Math.abs(err) - ASSIST.slowBand / 2));
   }
+
+  /**
+   * `slowDepthBias` within `slowBand` of the target, near the planes' reversal speed (`ASSIST.fineFrom`): the planes
+   * cannot move the boat there at all, so the weight does, gently. Exactly zero outside those speeds.
+   */
+  private fineDepthBias(err: number, u: number): number {
+    const share = Math.min(1, (u - ASSIST.fineFrom) / ASSIST.fineFade, (ASSIST.fineTo - u) / ASSIST.fineFade);
+    if (share <= 0) return 0;
+    this.fine = true;
+    // Sinking towards a deeper target already: less weight, so that it arrives without swinging past.
+    const ahead = err - ASSIST.fineLead * this.ctrl.sim.kinematics().depthRate;
+    const most = ASSIST.slowKgPerM * (ASSIST.slowBand / 2);
+    return -share * Math.max(-most, Math.min(most, ASSIST.slowKgPerM * ahead));
+  }
+
+  /** `fineDepthBias` gave the weight at the last compensation: the smaller dead band applies. */
+  private fine = false;
 
   /** Trims towards neutral, or `bias` [kg, positive light] from it (see `slowDepthBias`). */
   private compensate(bias = 0): void {
@@ -1153,9 +1181,10 @@ export class TrimAssist {
       return;
     }
     if (sim.compRemaining !== 0 || sim.t - this.compIdleSince < ASSIST.settleTime) return;
+    this.fine = false;
     const want = this.slowDepthBias(t.depth, t.u) + bias;
     const off = this.netFiltered - want;
-    if (Math.abs(off) < ASSIST.deadbandKg) return;
+    if (Math.abs(off) < (this.fine ? ASSIST.fineDeadbandKg : ASSIST.deadbandKg)) return;
     // Light (positive) → take water in. Compensating water has surface density.
     const litres = off / (sim.water.rhoSurface / 1000);
     const most = Math.abs(off) > ASSIST.largeErrorKg ? ASSIST.largePortionLitres : ASSIST.maxPortionLitres;
