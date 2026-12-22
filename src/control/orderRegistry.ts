@@ -4,6 +4,7 @@
  * marked @internal are there for this file.
  */
 import type { Simulation } from '../sim/simulation';
+import { CONN } from './conn';
 import { STAGED_BLOW_DEPTH, type Controller } from './controller';
 import { AXES, CREW_NOUN, CREW_SYSTEMS, MAX_DIVE_DEPTH, swedishList, type CrewDuties } from './crew';
 import type { Order, OrderKind, OrderOf, TankGroup } from './orders';
@@ -175,7 +176,8 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
           if (axis === 'depth') {
             // With the main ballast blown or blowing (the player's own Blås) the boat goes up whatever the
             // planes do: the surface is the target, not the depth it happens to pass (it stayed at "200 m").
-            const rising = c.mainBallastHoldsAir() && k.depth > 1;
+            // Not a boat that floats on the surface (empty tanks, shut vents, ~1.8 m): its depth is the surface already.
+            const rising = c.mainBallastHoldsAir() && Math.round(k.depth) >= CONN.diveTargetDepth;
             c.setpoints.depth = rising ? 0 : Math.round(k.depth);
             if (rising) c.afterAck.push(T`Huvudballasten är blåst: besättningen tar ubåten till ytan.`);
             c.resetDepthLoops();
@@ -231,6 +233,9 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       c.autopilot.headingPid.reset();
       c.ap.depth = true;
       c.ap.heading = true;
+      // As a depth order: the crew's blow for the surface is stopped and vented for a depth under water (the
+      // blow went on, and the boat lay surfaced with the planes hard over to dive), or the ballast follows it.
+      if (!c.blowCommitted) c.checkBallastForDepth();
       c.ascent.onDepthOrder();
       c.ascent.onHeadingOrder();
     },

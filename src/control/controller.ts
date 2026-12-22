@@ -242,6 +242,8 @@ export class Controller {
   /** Hands every system to the crew at once (respecting the locks): how every game starts. */
   crewTakesAll(): void {
     for (const s of CREW_SYSTEMS) this.setDuty(s, this.options.locks[s] ?? true);
+    // Lines for an order's acknowledgement: there is none here, and they would follow the first order given.
+    this.afterAck.length = 0;
   }
 
   /** Switches a system without a jump in the commands (an autopilot axis takes over or hands over as "autopilot på/av"). */
