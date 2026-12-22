@@ -866,7 +866,8 @@ export class TrimAssist {
       return;
     }
     // Still stopping (full back for land ahead): the boat's own way, not the drift. Decide once it is off.
-    if (Math.abs(k.u) > ASSIST.wallTurnSpeed && !o) return;
+    // The same while the crew eases the last of the way off (`Conn.crashStopping`, down to `CONN.stopEnd`).
+    if ((Math.abs(k.u) > ASSIST.wallTurnSpeed || ctrl.conn.crashStopping) && !o) return;
     const t = sim.telemetry();
     const sog = t.speedOverGround;
     const touchedLately = sim.t - ctrl.lastGroundedAt < ASSIST.driftTime;

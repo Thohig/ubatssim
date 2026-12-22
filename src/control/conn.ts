@@ -42,6 +42,17 @@ export const CONN = {
   /** Stopp backs full until the speed through the water is below this [m/s] (~1 knot). */
   crashStopUntil: 0.5,
   /**
+   * …and from there the astern bell is eased with the way that is left, until the speed is under `stopEnd` [m/s]:
+   * shaft speed = ∛(speed ÷ `stopEase`) [rev/s], at most the shaft's limit; from sternway `stopEaseAhead` (the
+   * propeller pulls harder ahead). The shaft comes back to zero at `rpsSlew`, and the way it still takes off on the
+   * way there goes with the cube of where it starts (the thrust with the square): 1.8 rev/s takes off 0.16 m/s. Handed
+   * to the speed autopilot at 0.5 m/s the boat backed 8–10 m after a stop, and a stop ordered at 1 knot, with the shaft
+   * hardly turning astern yet, ran on for 25 m and 90 s. // APPROX
+   */
+  stopEnd: 0.05,
+  stopEase: 0.0274,
+  stopEaseAhead: 0.046,
+  /**
    * An emergency blow rising faster than this [m/s]: the crew stops the shaft until the boat is up
    * (`blowStopped`); the air lifts it. With way on, the fast rise turned the bow down against full rise on
    * the planes (24° down from 250 m at 12 knots: the Munk moment, and the cross flow on the blunt bow),
@@ -262,6 +273,9 @@ export class Conn {
   private boostKnots: number = CONN.planesSpeed;
   /** True while Stopp runs the shaft full astern to take the way off. */
   crashStopping = false;
+  /** The last of a stop: under `CONN.crashStopUntil`, the astern bell eased down to `CONN.stopEnd`. */
+  private stopEasing = false;
+  private wasStopping = false;
   /** True while a lower speed is reached by letting the way run off. */
   coasting = false;
   /** True while ground ahead has the shaft full astern down to the shoal speed (`CONN.shoalBrakeMargin`). */
@@ -630,7 +644,14 @@ export class Conn {
     // From sternway the same the other way: the speed autopilot alone let the boat run 60–100 m on astern.
     // Land close ahead of where the crew would go: stopped the same way, whatever runs the engine.
     const stopping = c.ap.speed && (this.landHeld(this.freeSpeed()) || (c.setpoints.speed === 0 && !this.depthBoost && !c.ascent.active && !this.seawayHeld));
-    const crashStop = stopping && Math.abs(tel.u) > CONN.crashStopUntil;
+    const way = Math.abs(tel.u);
+    const hard = stopping && way > CONN.crashStopUntil;
+    // The rest of the way off, from where the full astern ends or from a stop ordered slower than that. Once the
+    // boat is (nearly) still it is the speed autopilot's: what moves it then (a wave's orbit) is not a stop.
+    if (!stopping || way < CONN.stopEnd) this.stopEasing = false;
+    else if (hard || !this.wasStopping) this.stopEasing = true;
+    this.wasStopping = stopping;
+    const crashStop = hard || this.stopEasing;
     this.sayWhenSeawayHeld();
     // Ground ahead and much faster than the shoal speed: full astern down to it, then the speed autopilot.
     // The autopilot backed less the nearer it came to 4 knots: from 12 knots on the surface in a sound the
@@ -649,7 +670,12 @@ export class Conn {
     // …but not the way towards land close ahead: the rise itself drives the boat on, bow up, and with the shaft
     // stopped a blown boat came up making 7 knots at a shore 150 m off.
     if (this.blowStopped && !(crashStop && tel.u > 0 && c.options.crew.safetyNet && c.assist.wallAhead)) return 0;
-    if (crashStop || shoalBrake) {
+    if (crashStop && !hard) {
+      // The command follows the shaft's limit, which steps down at `brakeSpeed`: left at the braking limit it
+      // was 8 s behind on the way back, and the boat was making sternway before the shaft had stopped.
+      if (c.rpsCmd < -astern) c.rpsCmd = -astern;
+      target = tel.u > 0 ? -Math.min(astern, Math.cbrt(way / CONN.stopEase)) : Math.min(maxRpsAstern, Math.cbrt(way / CONN.stopEaseAhead));
+    } else if (crashStop || shoalBrake) {
       target = tel.u > 0 ? -astern : maxRpsAstern;
     } else if (c.ap.speed) {
       const v = this.runSpeed() * KNOT;
