@@ -96,4 +96,29 @@ export const COLLISION = {
   detourArrival: 30,
   /** A ship making more than this [m/s] ahead is under way. APPROX. */
   underWay: 0.3,
+  /**
+   * The lookout: a ship under way sees a submarine with its sail above the water, and knows of one it has struck for
+   * `remember` s [s] (then also at periscope depth, while its hull could strike it), when the boat lies in its lane
+   * within `lookAhead` m of the bow [m] plus the distance it stops in, the lane `lookAbeam` m wider on each side [m].
+   * With `detourRoom` m [m] or more to the boat it goes round it as after a collision; nearer, or with no water on
+   * either side, it stops and waits (`Vessel.giveWay`). APPROX.
+   */
+  remember: 7200,
+  lookAhead: 300,
+  lookAbeam: 10,
+  detourRoom: 120,
+  /**
+   * The way round a boat must have water: the sea bed deeper than the draft + `detourKeel` m [m] (as the lanes'
+   * test asks of the routes) under the ship's line and `detourBank` m [m] outside each side of it, sampled every
+   * `detourSample` m [m], from the ship to the point abeam of the boat and `detourOnward` m [m] on towards the next
+   * waypoint. APPROX.
+   */
+  detourKeel: 3,
+  detourBank: 10,
+  detourSample: 10,
+  detourOnward: 300,
+  /** A detour laid for a boat is laid again when the boat has moved this far [m]. APPROX. */
+  detourMoved: 20,
+  /** Round the boat, a waypoint nearer than this [m] counts as passed: the boat may lie on it. APPROX. */
+  detourSkip: 200,
 } as const;

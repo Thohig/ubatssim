@@ -7,7 +7,9 @@ import { heightFunction } from '../src/sim/terrain';
 import { Vessel, type VesselDef } from '../src/sim/vessel';
 import { World } from '../src/sim/world';
 
+// The ships here keep no lookout (`lookout: false`): these are the tests of the blow itself and of what the ship does after it.
 const ship = (over: Partial<VesselDef> = {}): VesselDef => ({
+  lookout: false,
   id: 'x', name: 'testfartyget', kind: 'freighter', length: 120, beam: 18, draft: 7, speed: 5, turnRate: 0.02,
   route: [[-2000, 0], [2000, 0]], repeat: 'shuttle', propellerRps: 2, blades: 4, ...over,
 });
@@ -141,7 +143,7 @@ describe('world', () => {
     for (const x of [2.4, 6.9, -21.3]) {
       const sim = new Simulation({ area: 'atlantic', current: { speed: 0, toward: 0, decay: 50 } });
       const world = new World(sim);
-      world.add([{ ...yacht, id: 'y', route: [[x, -25], [x, 400]] }]);
+      world.add([{ ...yacht, id: 'y', route: [[x, -25], [x, 400]], lookout: false }]);
       let blows = 0;
       for (let i = 0; i < 14 * 100; i++) {
         world.step();

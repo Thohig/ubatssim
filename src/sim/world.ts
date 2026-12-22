@@ -254,8 +254,10 @@ export class World {
         const ahead = COLLISION.clearAhead + (v.stop?.kind === 'backing' ? COLLISION.backAway : 0);
         const boat = v.stop !== null && v.stop.kind !== 'stopping' ? slots.find((s) => this.inTheWay(v, s.sim, ahead)) : undefined;
         v.blocked = v.stop?.kind === 'waiting' && boat !== undefined;
+        // When the longer wait is over it backs away only if there is water to go round the boat.
+        if (v.blocked && boat && v.blockedFor + dt >= COLLISION.blockedWait) v.hemmed = this.wayRound(v, boat.sim) === null;
         if (v.stop?.kind === 'backing') v.detour = boat ? this.wayRound(v, boat.sim) : null;
-      }
+      } else if (slots.length > 0 && v.def.lookout !== false && !v.state.sinking && (v.goalSpeed ?? v.def.speed) > 0 && v.waypoint !== null) this.lookout(v);
       v.step(dt);
     }
     for (const c of this.creatures) c.step(dt, this.t, this.night, this.acousticGround);
@@ -416,6 +418,8 @@ export class World {
         // A new blow: the ship's crew stops at once; the energy is counted while the hulls close.
         s.blows.set(key, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x, vessel: v });
         v.collided();
+        // It knows the boat is there now, also when it has gone under again.
+        v.wary.set(s.id, this.t + COLLISION.remember);
       }
       // Under way again while still touching the boat (the wait ran out during the contact): the crew stops again.
       else if (v.stop === null && v.state.speed > COLLISION.underWay) v.collided();
@@ -450,27 +454,93 @@ export class World {
    * beyond the bow. From the bow's shoulders and ahead the lane is `clearAbeam` wider on each side; a boat lying
    * alongside the ship is not in the way.
    */
-  private inTheWay(v: Vessel, sub: Simulation, clearAhead: number = COLLISION.clearAhead): boolean {
+  private inTheWay(v: Vessel, sub: Simulation, clearAhead: number = COLLISION.clearAhead, clearAbeam: number = COLLISION.clearAbeam): boolean {
     const sail = sub.cfg.hull.sail;
     if (sub.y[2]! + sail.position[2] - sail.height / 2 > v.def.draft + COLLISION.clearBelow) return false;
     const f = this.footprint(v, sub);
     const half = v.def.length / 2;
     if (f.along + f.halfAlong < -half || f.along - f.halfAlong > half + clearAhead) return false;
     const ahead = f.along + f.halfAlong > half - v.hull.bowLength;
-    return Math.abs(f.across) < v.def.beam / 2 + f.halfAcross + (ahead ? COLLISION.clearAbeam : 0);
+    return Math.abs(f.across) < v.def.beam / 2 + f.halfAcross + (ahead ? clearAbeam : 0);
+  }
+
+  /**
+   * The lookout of a ship under way: a boat it sees (its sail above the water) or has struck (`Vessel.wary`) that lies
+   * in its lane within `lookAhead` of the bow plus the distance it stops in. With room and water it goes round the
+   * boat (`wayRound`, `Vessel.detour`); otherwise it stops and waits (`Vessel.giveWay`). A boat under the surface
+   * that it has not struck is not seen, and with no boat in its lane the ship is not touched.
+   */
+  private lookout(v: Vessel): void {
+    const st = v.state;
+    const ahead = COLLISION.lookAhead + (st.speed * st.speed) / (2 * COLLISION.crashStop);
+    for (const s of this.slots) {
+      const sub = s.sim;
+      const reach = v.def.length / 2 + ahead + sub.cfg.hull.length / 2;
+      if (Math.abs(sub.y[0]! - st.north) > reach || Math.abs(sub.y[1]! - st.east) > reach) continue;
+      const sail = sub.cfg.hull.sail;
+      const seen = sub.y[2]! + sail.position[2] - sail.height / 2 < 0 || this.t < (v.wary.get(s.id) ?? -Infinity);
+      if (!seen || !this.inTheWay(v, sub, ahead, COLLISION.lookAbeam)) continue;
+      const at: [number, number] = [sub.y[0]!, sub.y[1]!];
+      // Already on its way round this boat where it lies.
+      if (v.detour && v.detourFor && Math.hypot(at[0] - v.detourFor[0], at[1] - v.detourFor[1]) < COLLISION.detourMoved) return;
+      const f = this.footprint(v, sub);
+      const room = f.along - f.halfAlong - v.def.length / 2;
+      const way = v.detour || room >= COLLISION.detourRoom ? this.wayRound(v, sub) : null;
+      if (way) {
+        v.detour = way;
+        v.detourFor = at;
+      } else v.giveWay();
+      return;
+    }
+  }
+
+  /**
+   * True if a ship has water along a line [north, east]: the sea bed deeper than its draft + `detourKeel` under the
+   * line and `detourBank` outside each side of its beam.
+   */
+  private waterAlong(v: Vessel, ground: GroundDepth, from: readonly [number, number], to: readonly [number, number]): boolean {
+    const dn = to[0] - from[0];
+    const de = to[1] - from[1];
+    const len = Math.hypot(dn, de);
+    if (len < 1e-6) return true;
+    const least = v.def.draft + COLLISION.detourKeel;
+    const w = v.def.beam / 2 + COLLISION.detourBank;
+    const wn = (-de / len) * w;
+    const we = (dn / len) * w;
+    const steps = Math.ceil(len / COLLISION.detourSample);
+    for (let i = 0; i <= steps; i++) {
+      const n = from[0] + (dn * i) / steps;
+      const e = from[1] + (de * i) / steps;
+      if (ground(n, e) < least || ground(n + wn, e + we) < least || ground(n - wn, e - we) < least) return false;
+    }
+    return true;
   }
 
   /**
    * The point a ship steers for to go round a boat in its way [north, east]: abeam of the boat, `detourClear` clear
-   * of it on the side away from the boat's middle.
+   * of it, on the side away from the boat's middle if the ship has water there (`waterAlong`, with the boat's own
+   * 4 m grid of the area's sea bed: from where it is to the point, and on towards its next waypoint), else on the
+   * other side; null with water on neither.
    */
-  private wayRound(v: Vessel, sub: Simulation): [number, number] {
+  private wayRound(v: Vessel, sub: Simulation): [number, number] | null {
     const f = this.footprint(v, sub);
-    const side = f.across >= 0 ? -1 : 1;
-    const across = f.across + side * (f.halfAcross + v.def.beam / 2 + COLLISION.detourClear);
+    const first = f.across >= 0 ? -1 : 1;
     const ch = Math.cos(v.state.heading);
     const sh = Math.sin(v.state.heading);
-    return [v.state.north + f.along * ch - across * sh, v.state.east + f.along * sh + across * ch];
+    const here: [number, number] = [v.state.north, v.state.east];
+    const wp = v.waypoint;
+    for (const side of [first, -first]) {
+      const across = f.across + side * (f.halfAcross + v.def.beam / 2 + COLLISION.detourClear);
+      const p: [number, number] = [v.state.north + f.along * ch - across * sh, v.state.east + f.along * sh + across * ch];
+      if (!this.waterAlong(v, sub.ground, here, p)) continue;
+      if (wp) {
+        const d = Math.hypot(wp[0] - p[0], wp[1] - p[1]);
+        const k = d > COLLISION.detourOnward ? COLLISION.detourOnward / d : 1;
+        if (!this.waterAlong(v, sub.ground, p, [p[0] + (wp[0] - p[0]) * k, p[1] + (wp[1] - p[1]) * k])) continue;
+      }
+      return p;
+    }
+    return null;
   }
 
   /** A boat's hull as the others see it during the next step: where it is and how it moves, in the world. */
