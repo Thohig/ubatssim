@@ -146,5 +146,7 @@ export class Bot {
     const radar = periscopeDepth && this.rand() < 0.3;
     this.ctrl.submit({ kind: 'periscope', up: periscopeDepth && !radar }, 'assist');
     this.ctrl.submit({ kind: 'radarMast', up: radar }, 'assist');
+    // The driver stands in for a player: its new leg ends what a player's new course would (`Conn.onPlayerOrder`).
+    this.ctrl.conn.onPlayerOrder('setHeading');
   }
 }

@@ -273,7 +273,8 @@ export class World {
           const from = { north: st.north - COLLISION.backAway * Math.cos(st.heading), east: st.east - COLLISION.backAway * Math.sin(st.heading), heading: st.heading };
           v.hemmed = this.wayRound(v, boat, st, from) === null;
         }
-        if (v.stop?.kind === 'backing') {
+        // (With the lookouts: the way round is a track to work out, and the last one before it goes on is what counts.)
+        if (v.stop?.kind === 'backing' && look) {
           v.detour = boat ? this.wayRound(v, boat, v.state) : null;
           v.detourFor = boat && v.detour ? [boat.sim.y[0]!, boat.sim.y[1]!] : null;
         }

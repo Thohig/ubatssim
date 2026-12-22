@@ -5,24 +5,7 @@
  * `CONN.asternBand`).
  */
 import { describe, expect, it } from 'vitest';
-import { Controller } from '../../src/control/controller';
-import { Simulation, type InitialConditions } from '../../src/sim/simulation';
-
-const KN = 1852 / 3600;
-const DEG = Math.PI / 180;
-const boat = (init: InitialConditions = {}): Controller => {
-  const c = new Controller(new Simulation({ area: 'atlantic', sea: 'calm', current: { speed: 0, toward: 0, decay: 50 }, ground: () => 1000, ...init }));
-  c.crewTakesAll();
-  return c;
-};
-const off = (c: Controller, to: number) => Math.abs(((c.sim.kinematics().heading / DEG - to + 540) % 360) - 180);
-const run = (c: Controller, seconds: number, each?: () => void) => {
-  for (let i = 1; i <= seconds * 100; i++) {
-    c.step();
-    if (each && i % 100 === 0) each();
-  }
-};
-const kicks = (c: Controller) => c.log.filter((e) => e.text.startsWith('Akterut i ytläge vänder rodret inte ubåten')).length;
+import { boat, kicks, off, run } from './asternBoat';
 
 describe('land ahead of the bow ends the turn ahead made while backing on the surface', () => {
   it('land ahead of the bow ends the turn ahead: the crew backs again, says so once, and turns when it has backed clear', () => {
@@ -96,51 +79,5 @@ describe('land ahead of the bow ends the turn ahead made while backing on the su
     // On the course (backing on 120 it then comes to the northern shore, where the safety net stops it).
     expect(off(c, 120)).toBeLessThan(4);
     expect(c.log.some((e) => e.text.startsWith('Grundstötning'))).toBe(false);
-  });
-});
-
-describe('backing on the surface around 3 knots, where the rudder does not hold the course', () => {
-  for (const [knots, runs] of [[-2.9, -2.4], [-3.2, -3.5]] as const) {
-    it(`ordered ${-knots} knots astern the crew backs at ${-runs}, and stays on its course for 10 minutes without going ahead`, () => {
-      // At the ordered speed the boat left a straight course in a dead calm: 5° off within 5–8 minutes, then
-      // the rudder from side to side, and a turn ahead to straighten up about every 15 minutes.
-      const c = boat();
-      c.submit({ kind: 'setHeading', heading: 0 }, 'keyboard');
-      c.submit({ kind: 'setSpeed', knots }, 'keyboard');
-      let most = 0;
-      let ahead = 0;
-      run(c, 600, () => {
-        most = Math.max(most, off(c, 0));
-        if (c.conn.crewSpeed()?.reason === 'fram för giren') ahead++;
-      });
-      expect(most).toBeLessThan(2);
-      expect(ahead).toBe(0);
-      expect(c.conn.crewSpeed()).toEqual({ knots: runs, reason: 'för rodret' });
-      expect(c.sim.kinematics().u / KN).toBeCloseTo(runs, 1);
-      // The order stands, and the crew has said it once.
-      expect(c.setpoints.speed).toBe(knots);
-      expect(c.log.filter((e) => e.text.includes('håller rodret inte kursen'))).toHaveLength(1);
-    });
-  }
-
-  it('in a moderate sea an ordered 3 knots astern is run as ordered: the boat stays near its course, and the rudder is not given up', () => {
-    // Waves towards 070, backing on 070. Sent to 3.5 knots (the band, measured in a calm only) the boat was past the
-    // 3 knots of the turn astern in a sea: 28° off, and "Rodret räcker inte när ubåten backar i sjön" three times.
-    const c = boat({ sea: 'moderate', heading: 70 * DEG, speed: -3 * KN });
-    c.submit({ kind: 'setHeading', heading: 70 }, 'keyboard');
-    c.submit({ kind: 'setSpeed', knots: -3 }, 'keyboard');
-    let most = 0;
-    let fastest = 0;
-    let other = 0;
-    run(c, 600, () => {
-      most = Math.max(most, off(c, 70));
-      fastest = Math.max(fastest, c.conn.runSpeed() === undefined ? 0 : -c.conn.runSpeed());
-      if (c.conn.crewSpeed() !== null) other++;
-    });
-    expect(most).toBeLessThan(16);
-    expect(fastest).toBe(3);
-    expect(other).toBe(0);
-    expect(c.log.some((e) => e.text.includes('håller rodret inte kursen'))).toBe(false);
-    expect(c.log.some((e) => e.text.startsWith('Rodret räcker inte när ubåten backar i sjön'))).toBe(false);
   });
 });

@@ -645,8 +645,9 @@ export class Conn {
     }
     const off = Math.abs(((sp.heading - tel.heading / DEG + 540) % 360) - 180);
     if (this.steerBoost) {
-      // A new speed order, the speed taken over, or land in the way of the speed: the boost is over.
-      const land = c.options.crew.safetyNet && (c.assist.wallAhead || c.assist.shoalDanger);
+      // A new speed order, the speed taken over, or land in the way of the speed: the boost is over. The same on a
+      // course the crew has given up the seaway's own speed for (`seawayBarred`): 6 knots went over that bank.
+      const land = c.options.crew.safetyNet && (this.seawayBarred || c.assist.wallAhead || c.assist.shoalDanger);
       if (!c.ap.speed || sp.speed !== this.steerOrdered || sp.speed >= CONN.steerSpeed || land) {
         this.endSteerBoost(null);
         return;
@@ -672,7 +673,7 @@ export class Conn {
       return;
     }
     this.steerStall = 0;
-    const safe = !c.options.crew.safetyNet || !(c.assist.wallAhead || c.assist.shoalDanger || c.assist.landAheadAt(CONN.steerSpeed));
+    const safe = !c.options.crew.safetyNet || !(this.seawayBarred || c.assist.wallAhead || c.assist.shoalDanger || c.assist.landAheadAt(CONN.steerSpeed));
     if (c.ap.speed && sp.speed < CONN.steerSpeed && safe && !this.groundedLately()) {
       this.steerBoost = true;
       this.steerOrdered = sp.speed;
@@ -891,7 +892,8 @@ export class Conn {
     const c = this.ctrl;
     const sim = c.sim;
     if (!c.options.crew.safetyNet) {
-      this.seawayBarred = false;
+      // The look is not kept either: the assistant may not run at all now, and handed back it looks again.
+      this.seawayBarred = c.assist.seawayLand = c.assist.seawayShoal = false;
       return;
     }
     if (!this.seawayBarred) {
@@ -912,9 +914,15 @@ export class Conn {
     );
   }
 
-  /** An order from the player (not the crew's own): a new course, speed or depth ends `seawayBarred`. */
+  /**
+   * An order from the player (not the crew's own; a bot's driver calls it for a new leg): a new course, speed or
+   * depth ends `seawayBarred`. The last look goes with it, since it was along the old course (the bar came back in
+   * the same step, and the new course was not turned to): the assistant looks again within a second.
+   */
   onPlayerOrder(kind: string): void {
-    if (PLAYER_GOALS.includes(kind)) this.seawayBarred = false;
+    if (!PLAYER_GOALS.includes(kind)) return;
+    this.seawayBarred = false;
+    this.ctrl.assist.seawayLand = this.ctrl.assist.seawayShoal = false;
   }
 
   /** Said when the crew does not stop although it is ordered to (`seawayHeld`), with the depth where it could. */
