@@ -122,4 +122,25 @@ describe('backing on the surface around 3 knots, where the rudder does not hold 
       expect(c.log.filter((e) => e.text.includes('håller rodret inte kursen'))).toHaveLength(1);
     });
   }
+
+  it('in a moderate sea an ordered 3 knots astern is run as ordered: the boat stays near its course, and the rudder is not given up', () => {
+    // Waves towards 070, backing on 070. Sent to 3.5 knots (the band, measured in a calm only) the boat was past the
+    // 3 knots of the turn astern in a sea: 28° off, and "Rodret räcker inte när ubåten backar i sjön" three times.
+    const c = boat({ sea: 'moderate', heading: 70 * DEG, speed: -3 * KN });
+    c.submit({ kind: 'setHeading', heading: 70 }, 'keyboard');
+    c.submit({ kind: 'setSpeed', knots: -3 }, 'keyboard');
+    let most = 0;
+    let fastest = 0;
+    let other = 0;
+    run(c, 600, () => {
+      most = Math.max(most, off(c, 70));
+      fastest = Math.max(fastest, c.conn.runSpeed() === undefined ? 0 : -c.conn.runSpeed());
+      if (c.conn.crewSpeed() !== null) other++;
+    });
+    expect(most).toBeLessThan(16);
+    expect(fastest).toBe(3);
+    expect(other).toBe(0);
+    expect(c.log.some((e) => e.text.includes('håller rodret inte kursen'))).toBe(false);
+    expect(c.log.some((e) => e.text.startsWith('Rodret räcker inte när ubåten backar i sjön'))).toBe(false);
+  });
 });

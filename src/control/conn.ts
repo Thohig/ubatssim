@@ -188,7 +188,7 @@ export const CONN = {
    * angle catches a swing that grows by itself in a couple of minutes. Measured in a calm from a straight
    * course: 2.4 and 3.5 knots hold within 0.2° for 25 minutes, 2.8, 3.0 and 3.2 are 5–9° off within 10–20, with
    * the rudder going from side to side. The crew, steering and with the speed, backs at the nearer of the two
-   * instead (`Conn.asternBand`, the reason "för rodret"); the ordered speed stands.
+   * instead (`Conn.asternBand`, the reason "för rodret"); the ordered speed stands. Only in a calm.
    */
   asternBand: { from: 2.4, to: 3.5 },
   /** Off the depth target by more than this [m], hard-over planes count as stalled (1 m matters at periscope depth). */
@@ -437,6 +437,9 @@ export class Conn {
     const c = this.ctrl;
     const b = CONN.asternBand;
     if (!c.ap.speed || !c.ap.heading || v >= -b.from || v <= -b.to || c.sim.y[2]! >= CONN.diveTargetDepth) return null;
+    // Only in a calm, where it was measured: in a sea the waves decide, and the turn astern is the slow one (`asternTurn`),
+    // which a speed raised to `b.to` would get past (23–28° off the course at an ordered 3 knots, 11–13° without).
+    if (c.sim.waves.length > 0) return null;
     return -v <= (b.from + b.to) / 2 ? -b.from : -b.to;
   }
 

@@ -97,4 +97,16 @@ describe('backing on the surface around 3 knots (`CONN.asternBand`)', () => {
     run(deep, 1);
     expect(deep.conn.crewSpeed()).toBeNull();
   });
+
+  it('not in a sea: there the ordered speed is run, and the slow turn astern keeps its 3 knots', () => {
+    // Raised to 3.5 knots an ordered 3 got past the 3 knots of the turn astern in a sea (asternBand.long.test.ts).
+    for (const knots of [-2.7, -3, -3.4]) {
+      const c = boat({ sea: 'moderate' });
+      c.submit({ kind: 'setSpeed', knots }, 'keyboard');
+      run(c, 1);
+      expect(c.conn.crewSpeed()).toBeNull();
+      expect(c.conn.runSpeed()).toBe(knots);
+      expect(c.log.some((e) => e.text.includes('håller rodret inte kursen'))).toBe(false);
+    }
+  });
 });
