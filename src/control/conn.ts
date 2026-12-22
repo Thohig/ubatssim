@@ -698,14 +698,19 @@ export class Conn {
     const slow = c.ap.speed ? sp.speed >= 0 && sp.speed < CONN.diveSpeed : Math.abs(k.u) < CONN.planesSpeed * KNOT;
     // A protection like the emergency blow: part of the safety net ("Nödblåsning" locks it off).
     const sinking =
-      c.options.crew.safetyNet && !nearBottom && c.ap.depth && slow && !this.depthBoost && !c.ascent.active && !c.blowCommitted && !c.assist.wallAhead &&
+      c.options.crew.safetyNet && !nearBottom && c.ap.depth && slow && !this.depthBoost && !c.ascent.active && !c.blowCommitted &&
       k.depth > this.depthGoal + CONN.sinkPast && k.depthRate > CONN.sinkRate && !sim.tanks.some((t) => t.blowOpen);
     this.sinking = sinking ? this.sinking + DT : 0;
     if (this.sinking < CONN.sinkTime) return;
     this.sinking = 0;
     if (c.ap.speed) {
-      // Land ahead: the engine would drive it there (the flooding watch blows for much water anyway).
-      if (c.assist.landAheadAt(CONN.diveSpeed)) return;
+      // Land ahead: the engine would drive it there, so the air must carry it. Left to sink (the flooding watch
+      // blows only for much water), a leaking boat stopped for land went from 160 m to the bottom at 240 m.
+      if (c.assist.wallAhead || c.assist.landAheadAt(CONN.diveSpeed)) {
+        c.addLog(T`Ubåten sjunker förbi ${Math.round(this.depthGoal)} m, och med land förut kan maskinen inte bära den: besättningen blåser huvudballasten.`, 'error', 'assist');
+        c.submit({ kind: 'surface' }, 'assist');
+        return;
+      }
       this.depthBoost = true;
       this.boostKnots = CONN.diveSpeed;
       this.boostSpeed = sp.speed;

@@ -17,6 +17,7 @@ import { CONN, Conn } from './conn';
 import { TrimAssist } from './trimAssist';
 import { Radar } from './radar';
 import { Ascent } from './ascent';
+import { HOVER } from './hover';
 import { Sonar } from './sonar';
 import { World } from '../sim/world';
 import { LIMITS } from './parser';
@@ -56,6 +57,15 @@ export const SURFACE_BLOW_DEPTH = 15;
  * in the tanks. The player handling the ballast is reminded (every `AWASH_HINT_EVERY` s).
  */
 const AWASH_DEPTH = 5;
+/**
+ * Stopped under water with the surface as the depth target and the main ballast flooded, for this long [s], no
+ * deeper than `SURFACE_BLOW_DEPTH`: the crew blows the main ballast (`watchStoppedBelow`). The crew's 4 knots
+ * for the planes are not there with land ahead, and it does not hover towards the surface: stopped by "land
+ * förut" after a dive near a shore, the boat sank slowly from 8 to 18 m with the target 0 m.
+ */
+const STOPPED_BLOW_TIME = 20;
+/** …and not rising faster than this by itself [m/s] (light from hovering up: it comes up without the air). */
+const STOPPED_BLOW_RISE = 0.03;
 const AWASH_TIME = 60;
 const AWASH_HINT_EVERY = 120;
 /** Seconds without a new "Grundstötning!" line after one. */
@@ -343,6 +353,7 @@ export class Controller {
     this.conn.watchSeaLift();
     this.watchAwash(tel);
     this.watchAscent(tel);
+    this.watchStoppedBelow(tel);
     const target = this.conn.drive(tel, input);
     const slew = this.autopilot.tuning.rpsSlew * DT;
     this.rpsCmd += Math.max(-slew, Math.min(slew, target - this.rpsCmd));
@@ -625,6 +636,32 @@ export class Controller {
       else if (k.depth <= SURFACE_BLOW_DEPTH) this.checkBallastForSurface();
     }
   }
+  /** Seconds the boat has lain stopped under water although it should be on the surface (see `STOPPED_BLOW_TIME`). */
+  private stoppedBelow = 0;
+
+  /** See `STOPPED_BLOW_TIME`. */
+  private watchStoppedBelow(k: Kinematics): void {
+    const sim = this.sim;
+    const flooded = sim.tankDefs.every((d, i) => {
+      const s = sim.tanks[i]!;
+      return d.kind !== 'mainBallast' || (s.water / d.volume > 0.5 && !s.blowOpen && !s.ventOpen);
+    });
+    const waiting =
+      this.ap.depth && this.ap.speed && this.setpoints.depth < DIVE_TARGET_DEPTH && flooded && !this.blowCommitted && !this.ascent.active &&
+      k.depth <= SURFACE_BLOW_DEPTH && k.depthRate > -STOPPED_BLOW_RISE && Math.abs(k.u) < HOVER.startSpeed && this.conn.runSpeed() === 0;
+    this.stoppedBelow = waiting ? this.stoppedBelow + DT : 0;
+    if (this.stoppedBelow < STOPPED_BLOW_TIME) return;
+    this.stoppedBelow = 0;
+    if (this.options.crew.ballast) {
+      this.blowOnRise = false;
+      this.blowMainBallast();
+      this.addLog(T`Ingen fart att stiga på: huvudballasten blåses för ytläge.`, 'info');
+    } else if (sim.t - this.lastBallastHint > AWASH_HINT_EVERY) {
+      this.lastBallastHint = sim.t;
+      this.addLog(T`Huvudballasten är full, så ubåten kommer inte upp i ytläge. Tryck Blås i panelen Ballast.`, 'error');
+    }
+  }
+
   /** Seconds the boat has hung awash although it should dive (see `AWASH_DEPTH`). */
   private awash = 0;
   private lastAwashHint = -Infinity;

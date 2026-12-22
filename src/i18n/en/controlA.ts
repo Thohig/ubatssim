@@ -91,6 +91,9 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
     'The boat is sinking past {} m without way on. The engine runs {} knots so that the stern planes carry it.',
   'Ubåten sjunker förbi {} m: {} knop bär den inte. Maskinen går {} knop så att djuprodren bär den.':
     'The boat is sinking past {} m: {} knots do not carry it. The engine runs {} knots so that the stern planes carry it.',
+  'Ubåten sjunker förbi {} m, och med land förut kan maskinen inte bära den: besättningen blåser huvudballasten.':
+    'The boat is sinking past {} m, and with land ahead the engine cannot carry it: the crew blows the main ballast.',
+  'Ingen fart att stiga på: huvudballasten blåses för ytläge.': 'No way on to rise with: the main ballast is blown for the surface.',
   'Ubåten sjunker förbi {} m utan fart. Ge fart framåt, minst {} knop, eller blås huvudballasten.':
     'The boat is sinking past {} m without way on. Go ahead, at least {} knots, or blow the main ballast.',
   'Maskinen går {} knop under dykningen, så att djuprodren biter.': 'The engine runs {} knots during the dive, so that the stern planes bite.',
