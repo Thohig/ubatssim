@@ -1,6 +1,7 @@
 {
   "tests/architecture.test.ts": 0,
   "tests/areas.test.ts": 20.3,
+  "tests/assistFixes.test.ts": 3,
   "tests/astern.test.ts": 0.1,
   "tests/audio.test.ts": 0.9,
   "tests/autopilot.test.ts": 3.7,
@@ -32,6 +33,7 @@
   "tests/life.test.ts": 9.2,
   "tests/long/air.long.test.ts": 30,
   "tests/long/ascent.long.test.ts": 59.8,
+  "tests/long/assistFixes.long.test.ts": 30,
   "tests/long/astern.long.test.ts": 41,
   "tests/long/autopilot.long.test.ts": 102.3,
   "tests/long/blowAndAscentOrders.long.test.ts": 6.4,
