@@ -85,6 +85,20 @@ describe('steerage way on the surface in a sea', () => {
     expect(c.conn.crewSpeed()).toBeNull();
   });
 
+  it('the player with the speed is told whatever the last speed order was', () => {
+    // Stopp, then revolutions by hand: the speed target is 0, the boat makes 3–4 knots. (It was told nothing:
+    // the watch went by the stale target. 31° off in the mean, the rudder hard over 266 of 300 s.)
+    const c = boat('rough', 3);
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
+    c.submit({ kind: 'setRpm', rpm: 40 }, 'keyboard');
+    run(c, 200);
+    expect(c.setpoints.speed).toBe(0);
+    expect(c.sim.kinematics().u / KN).toBeGreaterThan(2);
+    expect(said(c, 'Rodret räcker inte i sjön i den här farten: fören viker av. Öka farten till 6 knop för giren.')).toBe(1);
+    expect(c.sim.commands.rps).toBeCloseTo(40 / 60, 6);
+    expect(c.conn.crewSpeed()).toBeNull();
+  });
+
   it('with the sea ahead 3 knots hold the course in a rough sea, and the crew keeps them', () => {
     const c = boat('rough', 3);
     c.submit({ kind: 'setHeading', heading: 250 }, 'keyboard');

@@ -140,7 +140,7 @@ export const CONN = {
    * speed, runs `steerSpeed` knots until the boat has been within `steerDone` [°] of the course for `steerSettle` s;
    * if the rudder then lies hard over again on the same course and speed it keeps `steerSpeed` until one of them is
    * changed (a new course then is turned to at that speed, and ends it as usual). Not for a speed order of
-   * `steerLeast` knots or less (lying stopped), and not with land within the stopping distance for `steerSpeed`.
+   * `steerLeast` knots or less while the crew has the speed (lying stopped), and not with land within the stopping distance for `steerSpeed`.
    * The player with the speed gets a line in the log instead, at most every `stallHintEvery` s.
    */
   steerTime: 30,
@@ -603,7 +603,9 @@ export class Conn {
     const sp = c.setpoints;
     // Only in a sea, so that nothing here counts in a calm.
     if (c.sim.waves.length === 0) return;
-    const can = c.ap.heading && tel.depth < CONN.diveTargetDepth && sp.speed > CONN.steerLeast && !this.asternKick && !c.blowCommitted;
+    // The speed target counts only while the crew has the speed: with the shaft on Hand it is just the last order
+    // (Stopp, then revolutions by hand), and the boat's own way decides (`stalled`).
+    const can = c.ap.heading && tel.depth < CONN.diveTargetDepth && (!c.ap.speed || sp.speed > CONN.steerLeast) && !this.asternKick && !c.blowCommitted;
     if (!can) {
       this.steerStall = 0;
       this.steerBoost = false;
