@@ -471,6 +471,7 @@ export function createNavPanel(root: HTMLElement, actions?: NavActions): NavPane
         speed: t.u,
         goalSpeed: goalKnots === null ? null : goalKnots * KN,
         current: [t.current[0], t.current[1]],
+        depth: t.depth,
       });
       const [ex, ey] = pt(ahead[ahead.length - 1]!.at);
       if (Math.hypot(ex - bx, ey - by) > 10) {

@@ -164,6 +164,7 @@ Lyftkraften är ½ρU²·A·C_L(α) med en linjär lyftkurva, överstegring vid 
 
 - **Lokal anströmning:** fenans hastighet är ν₁ + ν₂ × r_fena, vilket ger den lokala anfallsvinkeln.
 - **Rörliga fenor:** skrovkoefficienterna innehåller redan fasta fenors bidrag, så bara ökningen från utslaget läggs till: ΔC_L = C_L(δ + α_f) − C_L(α_f).
+- **Vågmotståndet** (`waveResistance`, `hydro.waves`): en ubåt nära ytan gör egna vågor, och de kostar kraft. X = ½ρL²·X′ww·x⁶/(1 + x⁶)·f·u|u| med X′ww = −0,0066 (6 gånger skrovets X′uu) och x = Fr/0,257, Fr = u/√(gL). f är 1 tills skrovets rygg är under vattnet och därefter e^(−2gz/u²) på djupet z under det, som vågornas höjd i kvadrat, och tonas ut så att motståndet är exakt noll från 18,6 m (tre diametrar). Kurvan är anpassad (APPROX) till toppfarten i ytläge för båtar i samma storlek: Type 209/1200 11–11,5, Gotland 11 och Type 212 12 knop, mot 20–22 neddykt (uppgifter ur uppslagsverk). Farterna i ytläge blir 8 knop vid 0,37 MW, 10 vid 1,3 MW och högst 11,4 vid 2,9 MW; förut var toppfarten 18,9 också där. På 13 m djup når Full 17,2 knop, och i periskopfart (högst 6 knop) märks inget. `rpsForSpeed` räknar med motståndet på ubåtens djup. Djupet räknas från stilla vatten, och vattnet framför och bakom ubåten ändras inte.
 - **Rullningen i ytläge:** perioden är ~8 s. Den linjära rulldämpningen utan fart är 6·10⁵ Nm/(rad/s) med torrt torn (`lowSpeed.KpSurfaced`), 5 % av kritisk dämpning, och 2·10⁶ helt nedsänkt, däremellan efter tornets våta del. 5 % är den viskösa rulldämpning som Hermanski och Kim (2010) använde för en ubåt i ytläge, enligt Journal of Ocean Engineering and Technology (2022); originalet är inte läst (APPROX). I grov sjö (H_s 3 m) från sidan rullar ubåten som mest ~20°, eftersom vågornas period (8,5 s) ligger nära rullningens. I måttlig sjö ~5°.
 - **Girdämpningen utan fart** (`lowSpeed.Nr`, 4·10⁷ Nm/(rad/s), APPROX) tonas bort framåt med (u/1 m/s)² och är borta från 1 m/s; därefter dämpar N′r. Den gällde förut i alla farter, och 180° i 4 knop tog 334 s. Akterut finns den kvar: utan den tål ubåten i ytläge bara 0,1–0,2°/s innan den svänger runt.
 - **Tornet** finns inte i skrovkoefficienterna och bidrar med hela sin lyftkraft. Det ger den typiska krängningen in i svängen.
@@ -182,7 +183,7 @@ T = ρD⁴(a n|n| − b V_a|n|/D),   Q = ρD⁵(c n|n| − d V_a|n|/D),   V_a = 
 - **Motorn:** varvtalsreglerad, med momentframkoppling och P-återkoppling, begränsad till 160 kNm och 2,9 MW. Back tillåter drivningen högst 1,8 varv/s (108 rpm) (APPROX). Ubåten är kursinstabil med aktern först, och back används bara för att manövrera.
 - **Reaktionsmomentet** −Q verkar på skrovet och ger en liten krängning.
 - **Inbromsning:** medan ubåten går framåt genom vattnet (u > 0,3 m/s) tillåter drivningen backvarv till 3,0 varv/s (180 rpm), eftersom stabilitetsskälet bakom 108 rpm gäller gång med aktern först. Motorns moment och effekt begränsar. Stopp (fartmål 0) backar för fullt tills u < 0,5 m/s och lämnar sedan till fartautopiloten, som nollställs. Från 8 knop: stilla efter ~58 s och 156 m (tidigare 205 s och 293 m).
-- **Resultat:** ~19 knop vid 240 rpm framåt och ~6,8 knop vid 108 rpm back.
+- **Resultat:** ~19 knop vid 240 rpm framåt neddykt, ~11,4 knop i ytläge (vågmotståndet, 2,9 MW vid 223 rpm) och ~6,5 knop vid 108 rpm back.
 - **Skrovet back:** samma koefficienter som framåt. Termerna som beror på u byter tecken med farten, och fenorna får vattnet bakifrån (se Roder, djuproder och torn). Hur väl en fartygsmodell för framåtfart beskriver gång med aktern först är inte kontrollerat (APPROX).
 
 ## Periskop, snorkel och brygga
@@ -340,22 +341,22 @@ Assistenten ändrar inget i fysiken. Den ger samma order som spelaren kan ge, oc
 - **Ytläge och nödblåsning:** djupare än 20 m blåser besättningen huvudballasten för först (och spelarens Blås på båda grupperna likaså; djupstyraren tar då ytan som mål) och akter 0,075 s per meter djup senare (3–15 s). Med 15 s från 50 m i Östersjön var förtankarna tomma medan aktertankarna ännu var 84 % fulla, eftersom luften expanderar fort nära ytan, och fören reste sig 31–36°; nu 11°. Att stänga förens blåsning när fören stod högt hjälpte inte, för luften som redan är i tanken expanderar ändå. Blåstes båda samtidigt tömdes den akterliga fortare när fören väl dök (den låg då grundare), skrovets lyftkraft framför tyngdpunkten förstärkte det, och ubåten tippade fören ned 40–60° och steg aktern först. För först ger den stigning med fören upp (+10…+25°) som en verklig nödblåsning har, och ytläge efter ~1 min från 100 m i 4–19 knop. En egen order på huvudballasten eller Dyk avbryter den stegvisa blåsningen. Spelaren som sköter ballasten själv blåser som den vill.
 - **Skyddsnät:** nödblåsning när ubåten tagit in mer än 15 m³ vatten (läckage), och under 255 m, eller om ubåten sjunker fortare än 2 m/s under 250 m. Djupbörvärdet begränsas till bottendjupet minus skrovradien minus 10 m, under ubåten och upp till 150 m i färdriktningen (akterut när ubåten backar). Når gränsen ytan medan ubåten är neddykt säger loggen det.
 - **Drivning:** står ubåten nästan still (under 0,3 m/s genom vattnet) och driver mot grund, går besättningen fram eller back 2 knop i 60 s, men bara åt ett håll som är fritt: från änden som leder, längs mittlinjen och 8 m åt sidorna, med 40 m marginal (`clearDistance`). Varje sekund stoppar den när under 30 m är fritt. Är det grunt både för och akter blir det en varning, och den provar igen var 10:e s. I Kanjonen backade besättningen förut in i väggen den drev bort från. Djupet som går fri från grundet den driver mot blir djupgräns (`driftLimit`, i steg om 10 m, kvar 120 s), så att ubåten stiger undan medan den arbetar sig loss, och ingen fartökning startar under tiden. Stopp från back bromsar med maskinen fram tills farten är under 0,5 m/s: förut gled ubåten 60–100 m vidare akterut.
-- **Land förut:** giren mot djupare vatten görs inte åt det håll där aktern svänger in mot grund inom 15 m från skrovet, och står ubåten still innan giren är klar läggs rodret midskepps: utan fart flyttar rodret bara aktern i sidled.
+- **Land förut:** giren mot djupare vatten görs inte åt det håll där aktern svänger in mot grund inom 15 m från skrovet, och står ubåten still innan giren är klar läggs rodret midskepps: utan fart flyttar rodret bara aktern i sidled. Medan ubåten bromsar för land räknas bara grund inom stoppsträckan, och en djupgräns för grund längre fram ges tillbaka direkt (`wallStopping`): förut stod målet kvar vid ytan i 20 s och tornet kom upp ur vattnet.
 
 ## Manöverprov
 
 Prov som ett varv gör dem, i djupt lugnt vatten utan ström (`tests/manoeuvres.ts`, `tests/long/manoeuvres.long.test.ts` och `crewManoeuvres.long.test.ts`). Testerna har breda gränser för vad en ubåt i den här storleken kan göra och kontrollerar dessutom att värdena är de uppmätta nedan (inom 5 %), så att varje ändring av fysiken eller besättningen syns. Mätvärdena är inga krav: flyttas de med avsikt skrivs de in här, i `physics.md` och i testerna.
 
-**Svängprov**, 25° roder styrbord med fast propellervarv (4, 10 och 18 knop på 100 m, 6, 10 och 15 knop i ytläge). Längder i skrovlängder (60 m), fartförlusten i den stadiga cirkeln, krängningen inåt som störst och djupförlusten under de första 180° med besättningen vid djuprodren. Inom parentes värdet innan tornet räknades torrt i ytläge och girdämpningen för stillaliggande tonades bort med farten.
+**Svängprov**, 25° roder styrbord med fast propellervarv (4, 10 och 18 knop på 100 m, 6, 8 och 11 knop i ytläge). Längder i skrovlängder (60 m), fartförlusten i den stadiga cirkeln, krängningen inåt som störst och djupförlusten under de första 180° med besättningen vid djuprodren. Inom parentes värdet innan tornet räknades torrt i ytläge och girdämpningen för stillaliggande tonades bort med farten.
 
 | Prov | Framåt vid 90° | Taktisk diameter | Stadig diameter | Fartförlust | 180° | Krängning | Djupförlust |
 |---|---|---|---|---|---|---|---|
 | 4 knop | 2,8 | 3,8 | 3,8 (6,4) | 17 % | 211 s (334) | 0,6° | 0,1 m |
 | 10 knop | 2,9 | 3,6 | 3,6 (4,6) | 21 % | 84 s (103) | 4,7° | 1,9 m |
 | 18 knop | 3,1 | 3,5 | 3,5 (4,2) | 24 % | 48 s (53) | 15,6° | 20,5 m |
-| Ytläge 6 knop | 2,8 | 3,9 | 3,9 (5,6) | 16 % | 143 s (195) | 0,3° (1,3) | |
-| Ytläge 10 knop | 2,9 | 3,8 | 3,8 (4,8) | 18 % | 86 s (104) | 0,8° (4,0) | |
-| Ytläge 15 knop | 3,1 | 3,8 | 3,8 (4,4) | 19 % | 58 s (66) | 1,8° (9,5) | |
+| Ytläge 6 knop | 2,8 | 3,9 | 3,9 | 15 % | 142 s | 0,3° | |
+| Ytläge 8 knop | 2,9 | 3,9 | 3,8 | 11 % | 105 s | 0,4° | |
+| Ytläge 11 knop | 3,0 | 3,8 | 3,8 | 5 % | 74 s | 0,3° | |
 
 **Stopp** (besättningens fulla back tills farten är under 0,1 m/s), på 100 m:
 
@@ -381,7 +382,7 @@ Prov som ett varv gör dem, i djupt lugnt vatten utan ström (`tests/manoeuvres.
 - **Tankarna:** impulsflödet från in- och utströmmande vatten försummas. Tankarnas vatten är punktmassor; den fria ytan ger bara momentet från förskjutningen (se Hydrostatik).
 - **Tryckluften** behandlas som isoterm. En verklig blåsning är närmare adiabatisk och kyler luften.
 - **Ytläget och vågorna:**
-  - Vågorna verkar hydrostatiskt (skiva för skiva), genom banhastigheten och genom Morisons tröghetskraft. Diffraktion och vågmotstånd modelleras inte, och tröghetskraften räknar skrovet som slankt (skivor utan inbördes påverkan).
+  - Vågorna verkar hydrostatiskt (skiva för skiva), genom banhastigheten och genom Morisons tröghetskraft. Diffraktion modelleras inte, vågmotståndet är en anpassad kurva, och tröghetskraften räknar skrovet som slankt (skivor utan inbördes påverkan).
   - Strålningsdämpningen är en enkel linjär modell.
   - De hydrodynamiska koefficienterna minskas inte när ubåten går i ytläge.
 - **Strömmen** är konstant i tiden och har samma riktning överallt. Den följer inte sunden och fjordens form.

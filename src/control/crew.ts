@@ -124,7 +124,7 @@ export interface TelegraphBell {
  * and the speed autopilot's limit.
  */
 export const TELEGRAPH: readonly TelegraphBell[] = [
-  /** The top speed astern (~6.8 knots at 108 rpm): full power astern. */
+  /** The top speed astern (~6.5 knots at 108 rpm): full power astern. */
   { knots: -7, label: T`Full`, name: T`Full back` },
   { knots: -4, label: T`Halv`, name: T`Halv back` },
   { knots: -2, label: T`Sakta`, name: T`Sakta back` },
@@ -133,7 +133,7 @@ export const TELEGRAPH: readonly TelegraphBell[] = [
   { knots: 8, label: T`Halv`, name: T`Halv fram` },
   /** Cruising speed under water: the step from 8 to 19 knots was too large. */
   { knots: 12, label: T`Marsch`, name: T`Marschfart` },
-  /** The top speed (~18.9 knots at 240 rpm in salt water): full power. */
+  /** The top speed (~18.9 knots at 240 rpm submerged in salt water, ~11.4 on the surface): full power. */
   { knots: 19, label: T`Full`, name: T`Full fram` },
 ];
 

@@ -114,6 +114,8 @@ export const CONN = {
   /** Backing on the surface with the rudder hard over this long [s], this far off the course [°]: the crew says that the sea turns the boat. */
   asternYawTime: 15,
   asternYawOff: 15,
+  /** About what the boat makes on the surface at full power [knots] (its own waves, `hydro.waves`): only said, no limit. */
+  surfacedTop: 11,
   /**
    * A turn astern on the surface starts this far off the course [°] and is done this near it, turning slower than
    * `asternTurnRate` [°/s] (until then the crew keeps `asternSubmerged`).
@@ -821,6 +823,7 @@ export class Conn {
     }
     if (cs && mode !== 'boost' && mode !== 'ascent' && !this.changeBoost) details.push(T`Maskinen går ${kn(cs.knots)} knop i stället för ${kn(sp.speed)} (${cs.reason}).`);
     if (cs?.reason === 'grunt förut') details.push(T`Grunt förut: besättningen håller farten under ${ASSIST.shoalSpeed} knop tills botten inte stiger längre, också på Full fram.`);
+    if (!cs && c.ap.speed && k.depth < CONN.diveTargetDepth && sp.speed > CONN.surfacedTop) details.push(T`I ytläge når ubåten bara ~${CONN.surfacedTop} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.`);
     if (cs?.reason === 'gir akterut') details.push(T`I ytläge girar besättningen i högst ${CONN.asternSubmerged} knop back: fortare svänger ubåten runt.`);
     if (cs?.reason === 'back neddykt') details.push(T`Neddykt går besättningen högst ${CONN.asternSubmerged} knop back: akterut är ubåten instabil i stamp, och djuprodren orkar inte hålla djupet fortare.`);
     if (cs?.reason === 'sjögången' && !this.seaBoost) details.push(T`Vågornas sugkraft mot ytan växlar fortare än kompenseringspumpen hinner, så besättningen svävar inte här utan håller ${CONN.seawaySpeed} knop, och djuprodren håller djupet.`);

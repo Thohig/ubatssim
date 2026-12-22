@@ -117,7 +117,7 @@ describe('the crew stern first on the surface', () => {
       c.step();
       most = Math.max(most, off(c.sim.kinematics().heading, 0));
     }
-    expect(c.sim.kinematics().u / KN).toBeLessThan(-6.6);
+    expect(c.sim.kinematics().u / KN).toBeLessThan(-6.3);
     expect(most).toBeLessThan(8);
   });
 

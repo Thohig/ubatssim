@@ -22,6 +22,9 @@ export const FORECAST = {
   maxTurn: 1.55,
   /** How fast the speed goes towards the ordered one: time constant [s]. */
   speedTime: 45,
+  /** The most it makes on the surface, at full power [knots], and where that ends [m]: its own waves hold it back. */
+  surfacedTop: 11.4,
+  surfacedDepth: 5,
 } as const;
 
 /**
@@ -114,14 +117,18 @@ export function forecastTrack(o: {
   goalSpeed: number | null;
   /** [north, east] [m/s]. */
   current: readonly [number, number];
+  /** Now [m]: on the surface the ordered speed may be out of reach. */
+  depth?: number;
 }): TrackPoint[] {
   const out: TrackPoint[] = [];
   let [n, e] = o.at;
   let hd = o.heading * DEG;
   let u = o.speed;
+  const top = (o.depth ?? Infinity) < FORECAST.surfacedDepth ? FORECAST.surfacedTop * KNOT : Infinity;
+  const goal = o.goalSpeed === null ? null : Math.min(o.goalSpeed, top);
   const end = FORECAST.marks[FORECAST.marks.length - 1]!;
   for (let t = 1; t <= end; t++) {
-    if (o.goalSpeed !== null) u += (o.goalSpeed - u) / FORECAST.speedTime;
+    if (goal !== null) u += (goal - u) / FORECAST.speedTime;
     if (o.course === null) hd += o.turnRate * DEG;
     else {
       const off = ((o.course - hd + 540) % 360) - 180;

@@ -164,6 +164,7 @@ The lift is ½ρU²·A·C_L(α) with a linear lift curve, stall at ~22° and a p
 
 - **Local inflow:** the velocity of the fin is ν₁ + ν₂ × r_fin, which gives the local angle of attack.
 - **Movable fins:** the hull coefficients already contain the contribution of fixed fins, so only the increase from the deflection is added: ΔC_L = C_L(δ + α_f) − C_L(α_f).
+- **The wave-making resistance** (`waveResistance`, `hydro.waves`): a submarine near the surface makes waves of its own, and they cost power. X = ½ρL²·X′ww·x⁶/(1 + x⁶)·f·u|u| with X′ww = −0.0066 (6 times the hull's X′uu) and x = Fr/0.257, Fr = u/√(gL). f is 1 until the back of the hull is under water and then e^(−2gz/u²) at the depth z below that, as the square of the waves' height, and it is faded out so that the resistance is exactly zero from 18.6 m (three diameters). The curve is fitted (APPROX) to the surfaced top speed of boats of the same size: Type 209/1200 11–11.5, Gotland 11 and Type 212 12 knots, against 20–22 submerged (figures from encyclopedias). The speeds surfaced become 8 knots at 0.37 MW, 10 at 1.3 MW and 11.4 at most at 2.9 MW; earlier the top speed was 18.9 there too. At 13 m Full fram makes 17.2 knots, and at periscope speed (6 knots at most) nothing is noticed. `rpsForSpeed` includes the resistance at the submarine's depth. The depth is counted from still water, and the water ahead and astern of the submarine is not changed.
 - **The roll on the surface:** the period is ~8 s. The linear roll damping without way is 6·10⁵ Nm/(rad/s) with the sail dry (`lowSpeed.KpSurfaced`), 5 % of critical, and 2·10⁶ submerged, in between by the wet part of the sail. 5 % is the viscous roll damping that Hermanski and Kim (2010) used for a surfaced submarine, according to the Journal of Ocean Engineering and Technology (2022); the original has not been read (APPROX). In a rough beam sea (H_s 3 m) the submarine rolls ~20° at most, since the waves' period (8.5 s) is near its own. In a moderate sea ~5°.
 - **The yaw damping without way** (`lowSpeed.Nr`, 4·10⁷ Nm/(rad/s), APPROX) fades ahead with (u/1 m/s)² and is gone from 1 m/s; from there N′r damps. It used to act at every speed, and 180° at 4 knots took 334 s. Astern it stays: without it a surfaced submarine stands only 0.1–0.2°/s before it swings round.
 - **The sail** is not in the hull coefficients and contributes its whole lift. That gives the typical heel into the turn.
@@ -182,7 +183,7 @@ T = ρD⁴(a n|n| − b V_a|n|/D),   Q = ρD⁵(c n|n| − d V_a|n|/D),   V_a = 
 - **The motor:** speed-controlled, with torque feedforward and P feedback, limited to 160 kNm and 2.9 MW. Astern the drive allows at most 1.8 rev/s (108 rpm) (APPROX). The submarine is directionally unstable stern first, and astern is used only for manoeuvring.
 - **The reaction torque** −Q acts on the hull and gives a small heel.
 - **Braking:** while the submarine is moving ahead through the water (u > 0.3 m/s) the drive allows astern revolutions up to 3.0 rev/s (180 rpm), since the stability reason behind 108 rpm applies to going stern first. The torque and power of the motor limit. Stopp (Stop, speed target 0) backs at full power until u < 0.5 m/s and then hands over to the speed autopilot, which is reset. From 8 knots: stopped after ~58 s and 156 m (previously 205 s and 293 m).
-- **Result:** ~19 knots at 240 rpm ahead and ~6.8 knots at 108 rpm astern.
+- **Result:** ~19 knots at 240 rpm ahead submerged, ~11.4 knots surfaced (the wave-making resistance, 2.9 MW at 223 rpm) and ~6.5 knots at 108 rpm astern.
 - **The hull astern:** the same coefficients as ahead. The terms that depend on u change sign with the speed, and the fins get the water from aft (see Rudder, stern planes and sail). How well a ship model for ahead speed describes going stern first has not been checked (APPROX).
 
 ## Periscope, snorkel and bridge
@@ -340,22 +341,22 @@ The assistant changes nothing in the physics. It gives the same orders as the pl
 - **Surfacing and emergency blow:** deeper than 20 m the crew blows the main ballast forward first (and the player's Blås (Blow) on both groups likewise; the planesman then takes the surface as the target) and aft 0.075 s per metre of depth later (3–15 s). With 15 s from 50 m in the Baltic the forward tanks were empty while the aft tanks were still 84 % full, since the air expands fast near the surface, and the bow rose 31–36°; now 11°. Shutting off the forward blow when the bow stood high did not help, because the air already in the tank expands anyway. If both were blown at the same time the aft one emptied faster once the bow dipped (it then lay shallower), the lift of the hull ahead of the centre of gravity reinforced it, and the submarine tipped bow down 40–60° and rose stern first. Forward first gives the bow-up ascent (+10…+25°) that a real emergency blow has, and surfaced after ~1 min from 100 m at 4–19 knots. An order of one's own on the main ballast, or Dyk (Dive), cancels the staged blow. The player who handles the ballast personally blows as they wish.
 - **Safety net:** emergency blow when the submarine has taken in more than 15 m³ of water (flooding), and below 255 m, or if the submarine sinks faster than 2 m/s below 250 m. The depth set-point is limited to the bottom depth minus the hull radius minus 10 m, under the submarine and up to 150 m in the direction of travel (astern when the submarine is going astern). If the limit reaches the surface while the submarine is submerged, the log says so.
 - **Drifting:** if the submarine is almost stationary (below 0.3 m/s through the water) and drifting towards shoal water, the crew goes ahead or astern at 2 knots for 60 s, but only in a direction that is clear: from the leading end, along the centreline and 8 m to the sides, with 40 m margin (`clearDistance`). Every second it stops when less than 30 m is clear. If it is shoal both ahead and astern there is a warning, and it tries again every 10 s. In Kanjonen (the Canyon) the crew used to back into the wall it was drifting away from. The depth that clears the ground it drifts onto becomes the depth limit (`driftLimit`, in steps of 10 m, kept for 120 s), so that the submarine rises clear while it works its way off, and no speed increase starts meanwhile. Stop from astern brakes with the engine ahead until the speed is below 0.5 m/s: earlier the submarine glided on 60–100 m astern.
-- **Land ahead:** the turn towards deeper water is not made in the direction where the stern swings in towards shoal water within 15 m of the hull, and if the submarine is stationary before the turn is complete the rudder is put amidships: without way the rudder only moves the stern sideways.
+- **Land ahead:** the turn towards deeper water is not made in the direction where the stern swings in towards shoal water within 15 m of the hull, and if the submarine is stationary before the turn is complete the rudder is put amidships: without way the rudder only moves the stern sideways. While the submarine stops for land only shoal water within the stopping distance counts, and a depth limit for shoals further on is given back at once (`wallStopping`): earlier the target stayed at the surface for 20 s and the sail came out of the water.
 
 ## Manoeuvring trials
 
 Trials as a shipyard runs them, in deep calm water without current (`tests/manoeuvres.ts`, `tests/long/manoeuvres.long.test.ts` and `crewManoeuvres.long.test.ts`). The tests have wide limits for what a submarine of this size can do, and also check that the values are the ones measured below (within 5 %), so that every change in the physics or the crew is seen. The measured values are no requirement: when they are moved on purpose they are written in here, in `fysikmodell.md` and in the tests.
 
-**Turning circle**, 25° of starboard rudder at a constant shaft speed (4, 10 and 18 knots at 100 m, 6, 10 and 15 knots surfaced). Lengths in hull lengths (60 m), the speed loss in the steady circle, the largest heel into the turn and the loss of depth during the first 180° with the crew at the stern planes. In brackets the value before the sail was dry on the surface and the yaw damping of a boat lying still faded with the speed.
+**Turning circle**, 25° of starboard rudder at a constant shaft speed (4, 10 and 18 knots at 100 m, 6, 8 and 11 knots surfaced). Lengths in hull lengths (60 m), the speed loss in the steady circle, the largest heel into the turn and the loss of depth during the first 180° with the crew at the stern planes. In brackets the value before the sail was dry on the surface and the yaw damping of a boat lying still faded with the speed.
 
 | Trial | Advance at 90° | Tactical diameter | Steady diameter | Speed loss | 180° | Heel | Depth loss |
 |---|---|---|---|---|---|---|---|
 | 4 knots | 2.8 | 3.8 | 3.8 (6.4) | 17 % | 211 s (334) | 0.6° | 0.1 m |
 | 10 knots | 2.9 | 3.6 | 3.6 (4.6) | 21 % | 84 s (103) | 4.7° | 1.9 m |
 | 18 knots | 3.1 | 3.5 | 3.5 (4.2) | 24 % | 48 s (53) | 15.6° | 20.5 m |
-| Surfaced 6 knots | 2.8 | 3.9 | 3.9 (5.6) | 16 % | 143 s (195) | 0.3° (1.3) | |
-| Surfaced 10 knots | 2.9 | 3.8 | 3.8 (4.8) | 18 % | 86 s (104) | 0.8° (4.0) | |
-| Surfaced 15 knots | 3.1 | 3.8 | 3.8 (4.4) | 19 % | 58 s (66) | 1.8° (9.5) | |
+| Surfaced 6 knots | 2.8 | 3.9 | 3.9 | 15 % | 142 s | 0.3° | |
+| Surfaced 8 knots | 2.9 | 3.9 | 3.8 | 11 % | 105 s | 0.4° | |
+| Surfaced 11 knots | 3.0 | 3.8 | 3.8 | 5 % | 74 s | 0.3° | |
 
 **Stopp** (Stop: the crew's full astern until the speed is below 0.1 m/s), at 100 m:
 
@@ -381,7 +382,7 @@ Trials as a shipyard runs them, in deep calm water without current (`tests/manoe
 - **The tanks:** the momentum flux from water flowing in and out is neglected. The water in the tanks is point masses; the free surface gives only the moment from the shift (see Hydrostatics).
 - **The compressed air** is treated as isothermal. A real blow is closer to adiabatic and cools the air.
 - **Surfaced and the waves:**
-  - The waves act hydrostatically (strip by strip), through the orbital velocity and through Morison's inertia force. Diffraction and wave-making resistance are not modelled, and the inertia force treats the hull as slender (strips without mutual interaction).
+  - The waves act hydrostatically (strip by strip), through the orbital velocity and through Morison's inertia force. Diffraction is not modelled, the wave-making resistance is a fitted curve, and the inertia force treats the hull as slender (strips without mutual interaction).
   - The radiation damping is a simple linear model.
   - The hydrodynamic coefficients are not reduced when the submarine is surfaced.
 - **The current** is constant in time and has the same direction everywhere. It does not follow the sounds and the shape of the fjord.

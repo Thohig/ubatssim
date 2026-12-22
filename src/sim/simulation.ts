@@ -13,7 +13,7 @@
 import { ENVIRONMENT as E } from './config/environment';
 import { SUBMARINE, type FinDef, type SubmarineConfig, type TankDef } from './config/submarine';
 import { waterDensity } from './environment';
-import { addedMassMatrix, hullDamping, hullMunk, lambFactors, sailAddedMassMatrix, sailWetness, type Munk } from './hydrodynamics';
+import { addedMassMatrix, hullDamping, hullMunk, lambFactors, sailAddedMassMatrix, sailWetness, waveResistance, type Munk } from './hydrodynamics';
 import { waveInertiaForces } from './waveForces';
 import { buildHull, type HullGeometry } from './hull';
 import type { AirState } from './airSystem';
@@ -585,6 +585,7 @@ export class Simulation {
     }
     const sailWet = this.sailWet(pos, R);
     add(hullDamping(cfg, this.hull, nuR, rho, this.munk, sailWet));
+    if (pos[2] < cfg.hydro.waves.depth) tau[0]! += waveResistance(cfg, rho, nuR[0]!, pos[2]);
     add(surfaceDamping(this.hull, pos, R, nuR, cfg.hydro.surfaceDamping, elev));
     for (const fin of cfg.fins) {
       const delta = fin.actuator === null ? 0 : this.actuators[fin.actuator];
@@ -738,13 +739,14 @@ export class Simulation {
   /**
    * Steady shaft speed for a speed through the water (bisection on surge
    * balance). Negative speeds give a negative (astern) shaft speed. Speeds
-   * beyond what the shaft limits allow give the limit.
+   * beyond what the shaft limits allow give the limit. Near the surface the boat's own waves cost more
+   * (`waveResistance`), at `depth` [m], by default where it is.
    */
-  rpsForSpeed(speed: number): number {
+  rpsForSpeed(speed: number, depth: number = this.y[2]!): number {
     const p = this.cfg.propulsion;
     const rho = this.water.rhoSurface;
     const L = this.cfg.hull.length;
-    const drag = -0.5 * rho * L * L * this.cfg.hydro.Xuu * speed * Math.abs(speed) - this.cfg.hydro.lowSpeed.Xu * speed;
+    const drag = -0.5 * rho * L * L * this.cfg.hydro.Xuu * speed * Math.abs(speed) - this.cfg.hydro.lowSpeed.Xu * speed - waveResistance(this.cfg, rho, speed, depth);
     let lo: number = speed < 0 ? -p.maxRpsAstern : 0;
     let hi: number = speed < 0 ? 0 : p.maxRps;
     for (let i = 0; i < 50; i++) {

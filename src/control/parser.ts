@@ -19,7 +19,7 @@ export type ParseResult =
 export const LIMITS = {
   maxDepth: 400,
   maxSpeed: 20,
-  /** Full astern: a little beyond the top speed astern (~6.8 knots), so the shaft runs at its astern limit. */
+  /** Full astern: a little beyond the top speed astern (~6.5 knots), so the shaft runs at its astern limit. */
   minSpeed: -7,
   maxRpm: 240,
   /** Astern shaft speed is limited by the drive [rpm]. */

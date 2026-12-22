@@ -1,6 +1,7 @@
 /**
  * Hydrodynamic added mass and damping [F21 ch. 6–7].
  */
+import { ENVIRONMENT as E } from './config/environment';
 import type { SubmarineConfig } from './config/submarine';
 import type { HullGeometry } from './hull';
 import { MatN, type Mat3 } from './math/mat';
@@ -127,6 +128,27 @@ export function angleOfAttackMoments(cfg: SubmarineConfig, nu: ArrayLike<number>
     pitch: munk.pitch * u * w + (k * h.Mw - munk.pitch) * au * w,
     yaw: -munk.yaw * u * v + (k * h.Nv + munk.yaw) * au * v,
   };
+}
+
+/**
+ * The resistance of the waves the boat itself makes [N], against the speed `u` through the water: zero from
+ * `hydro.waves.depth` m down (the axis below still water), in full with the back of the hull awash or dry, and in
+ * between less the deeper it goes and the shorter the waves (e^(−2gz/u²), as the square of their height).
+ */
+export function waveResistance(cfg: SubmarineConfig, rho: number, u: number, depth: number): number {
+  const w = cfg.hydro.waves;
+  if (depth >= w.depth || u === 0) return 0;
+  const L = cfg.hull.length;
+  const x2 = (u * u) / (w.froude * w.froude * E.g * L);
+  const x6 = x2 * x2 * x2;
+  let fade = 1;
+  const under = depth - cfg.hull.radius;
+  if (under > 0) {
+    // The last half of the way down it goes smoothly to nothing, however fast the boat is.
+    const s = Math.min(1, (w.depth - depth) / (0.5 * w.depth));
+    fade = Math.exp((-2 * E.g * under) / (u * u)) * s * s * (3 - 2 * s);
+  }
+  return 0.5 * rho * L * L * w.Xww * (x6 / (1 + x6)) * fade * u * Math.abs(u);
 }
 
 /**

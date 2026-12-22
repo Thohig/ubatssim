@@ -94,6 +94,7 @@
   "tests/ui.test.ts": 0.3,
   "tests/views.test.ts": 0.2,
   "tests/waveForces.test.ts": 1.2,
+  "tests/waveResistance.test.ts": 9.0,
   "tests/waveShader.test.ts": 0,
   "tests/waves.test.ts": 18,
   "tests/world.test.ts": 10.6

@@ -422,6 +422,15 @@ export class TrimAssist {
   }
 
   /**
+   * Land ahead, or the crew still at its stop for it: the bow swings past the shore after a second or two of the
+   * turn, and the boat runs on for a minute. With the way off (1 m/s) the whole look-ahead counts again.
+   */
+  private get wallStopping(): boolean {
+    const { ap, setpoints, sim } = this.ctrl;
+    return this.wallAhead || (sim.t - this.wallSince <= ASSIST.shoalRearm && ap.speed && setpoints.speed === 0 && Math.abs(sim.kinematics().u) > 1);
+  }
+
+  /**
    * The part of the look-ahead the boat will pass: up to the shore (no depth passes it, the crew stops
    * instead, `watchWall`), and while it stops for one, only its stopping distance (the ledge at the foot
    * of a fjord's side took the depth target to the surface although the boat stopped short of it).
@@ -429,7 +438,7 @@ export class TrimAssist {
   private passable<T extends { distance: number; wall: boolean }>(all: T[]): T[] {
     const wallAt = all.findIndex((x) => x.wall);
     const before = wallAt < 0 ? all : all.slice(0, wallAt);
-    if (!this.wallAhead) return before;
+    if (!this.wallStopping) return before;
     const reach = ASSIST.wallTime * Math.abs(this.ctrl.sim.kinematics().u) + ASSIST.wallMargin;
     return before.filter((x) => x.distance <= reach);
   }
@@ -722,11 +731,12 @@ export class TrimAssist {
       this.limiting = false;
     }
     // Deeper water again: back towards the ordered depth, as deep as the limit allows. Not once the main
-    // ballast is blown or blowing (a new order dives again).
+    // ballast is blown or blowing (a new order dives again). While it stops for land at once: what it passes only
+    // shrinks, and waiting took the sail out of the water for a shoal it never reached.
     const from = this.limitedFrom;
     const deeper = from !== null && ctrl.setpoints.depth < limit - ASSIST.restoreMargin;
     this.deeperSince = deeper ? (this.deeperSince ?? sim.t) : null;
-    if (from !== null && this.deeperSince !== null && sim.t - this.deeperSince >= ASSIST.restoreTime) {
+    if (from !== null && this.deeperSince !== null && (this.wallStopping || sim.t - this.deeperSince >= ASSIST.restoreTime)) {
       this.deeperSince = null;
       if (ctrl.mainBallastEmpty() || sim.tanks.some((t) => t.blowOpen)) {
         this.limitedFrom = null;

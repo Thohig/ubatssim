@@ -58,7 +58,7 @@ The full manual is in Swedish: [README.sv.md](README.sv.md).
 
 ## The boat
 
-A generic modern diesel-electric submarine: 60 m long, 6.2 m beam, about 1,530 t submerged, about 19 knots at 2.9 MW. Crush depth is 300 m, and the crew will not take her below 250 m unless you turn the safety net off.
+A generic modern diesel-electric submarine: 60 m long, 6.2 m beam, about 1,530 t submerged, about 19 knots submerged and 11 on the surface at 2.9 MW. Crush depth is 300 m, and the crew will not take her below 250 m unless you turn the safety net off.
 
 The model is described with equations, sources and simplifications in [docs/physics.md](docs/physics.md). Every parameter is in `src/sim/config/`, in SI units, with its source.
 

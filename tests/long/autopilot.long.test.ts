@@ -132,7 +132,8 @@ describe('speed autopilot at the shaft limit', () => {
     for (let i = 0; i < 400 * 100; i++) c.step();
     const t = c.sim.telemetry();
     expect(t.rpsCmd).toBeCloseTo(-c.sim.cfg.propulsion.maxRpsAstern, 6);
-    expect(t.u / KN).toBeLessThan(-6.6);
+    // 6.8 before the boat's own waves cost anything (tests/waveResistance.test.ts).
+    expect(t.u / KN).toBeLessThan(-6.3);
 
     // The design trim is 760 kg light at 100 m (the thermocline): the crew trims, as in the game.
     const d = new Controller(new Simulation({ depth: 100, designTrim: true }));

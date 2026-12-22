@@ -361,6 +361,13 @@ export const SUBMARINE = {
   hydro: {
     // Surge resistance; C_T ≈ 0.0035 on ~1 000 m² wetted area incl. appendages. APPROX
     Xuu: -0.0011,
+    /**
+     * Wave-making resistance near the surface (`waveResistance`), a coefficient like X′uu that grows with the Froude
+     * number U/√(gL) as Fr⁶ and levels off at `Xww`; half of that at `froude`. It dies out with depth as the waves
+     * do, and is exactly zero from `depth` [m] (3 diameters) down. APPROX: chosen for the ~11.5 knots surfaced of
+     * boats of this size and power (Type 209/1200 11–11.5, Gotland 11, Type 212 12 knots, against 20–22 submerged).
+     */
+    waves: { Xww: -0.0066, froude: 0.257, depth: 18.6 },
     // Sway / yaw (hull + stern fins). Order of magnitude from [R90]. APPROX
     Yv: -0.016,
     Yr: 0.006,

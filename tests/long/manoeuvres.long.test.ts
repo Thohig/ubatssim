@@ -13,9 +13,9 @@ const TURN = {
   18: { advance: 3.08, tacticalDiameter: 3.5, steadyDiameter: 3.55, speedLoss: 0.236, time180: 47.6, heelIn: 15.6, depthLoss: 20.5 },
 } as const;
 const SURFACED = {
-  6: { steadyDiameter: 3.9, speedLoss: 0.163, time180: 143, heelIn: 0.26 },
-  10: { steadyDiameter: 3.82, speedLoss: 0.181, time180: 86.3, heelIn: 0.78 },
-  15: { steadyDiameter: 3.78, speedLoss: 0.192, time180: 58.3, heelIn: 1.84 },
+  6: { steadyDiameter: 3.89, speedLoss: 0.149, time180: 142, heelIn: 0.25 },
+  8: { steadyDiameter: 3.84, speedLoss: 0.114, time180: 105, heelIn: 0.42 },
+  11: { steadyDiameter: 3.79, speedLoss: 0.054, time180: 73.6, heelIn: 0.34 },
 } as const;
 const STOP = { 4: [55, 40], 8: [147, 58], 12: [256, 72], 19: [461, 90] } as const;
 
@@ -43,7 +43,7 @@ describe('the turning circle, 25° of rudder at a constant shaft speed', () => {
     check({ ...r }, TURN[knots]);
   });
 
-  it.each([6, 10, 15] as const)('on the surface at %d knots', (knots) => {
+  it.each([6, 8, 11] as const)('on the surface at %d knots', (knots) => {
     const r = turningCircle(knots, undefined, 360);
     expect(r.steadyDiameter).toBeGreaterThan(3);
     expect(r.steadyDiameter).toBeLessThan(8);

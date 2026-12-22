@@ -69,6 +69,7 @@ export const CONTROL_A: Readonly<Record<string, string>> = {
   'för djuprodren': 'for the stern planes',
   'grunt förut': 'shoal ahead',
   'back neddykt': 'astern submerged',
+  'I ytläge når ubåten bara ~{} knop: vågorna den gör tar resten av kraften, och batteriet töms. Neddykt går den fortare.': 'On the surface the submarine makes only ~{} knots: the waves it raises take the rest of the power, and the battery drains. Submerged it goes faster.',
   'I ytläge girar besättningen i högst {} knop back: fortare svänger ubåten runt.': 'On the surface the crew turns at {} knots astern at most: faster than that the submarine swings round.',
   'gir akterut': 'turning astern',
   sjögången: 'the seaway',

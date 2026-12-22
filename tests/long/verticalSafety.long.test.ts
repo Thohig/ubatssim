@@ -48,8 +48,9 @@ describe('land ahead', () => {
     });
     expect(logged(c, /land förut! Besättningen slår full back\. Gir (babord|styrbord) mot djupare vatten/)).toBe(true);
     expect(logged(c, /Grundstötning/)).toBe(false);
-    // Stopped, it drifts with the outflow towards shallower water and follows the limit, but stays under.
-    expect(shallowest).toBeGreaterThan(7);
+    // A shoal seen beyond its stopping distance, a second before the shore, does not take it up (it came to 5.8–8.4 m,
+    // depending on the metre it started from).
+    expect(shallowest).toBeGreaterThan(11);
   });
 });
 
