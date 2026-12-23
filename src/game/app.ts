@@ -574,7 +574,7 @@ export function startApp(): void {
   const viewDock = h('div', { class: 'helm-views' });
   const updateViewButtons = bindViewButtons(el('view-btns'), activeCtrl, views, navSwitch, viewDock);
   const helmEl = el('helm');
-  const updateHelm = createHelm(helmEl, () => (flow.state === 'playing' ? { ctrl: session.ctrl, waypoint: session.waypoint } : null), viewDock);
+  const updateHelm = createHelm(helmEl, () => (flow.state === 'playing' ? { ctrl: session.ctrl, waypoint: session.waypoint } : null), viewDock, navSwitch);
   // The log and the instrument panel stay above the screen controls (style.css, --helm-h).
   new ResizeObserver(() => document.body.style.setProperty('--helm-h', `${helmEl.offsetHeight}px`)).observe(helmEl);
   const drawOverlay = createViewOverlay(el<HTMLCanvasElement>('view-overlay'));

@@ -25,6 +25,15 @@ for (const size of [
       const coversCentre = b.x <= cx && cx <= b.x + b.width && b.y <= cy && cy <= b.y + b.height;
       expect(coversCentre, p).toBe(false);
     }
+    // An upright phone with a sheet open: the depth scale is lower in the periscope, so that it stays under the cross hair.
+    if (size.height > size.width) {
+      for (const axis of ['depth', 'course', 'speed']) {
+        await page.locator(`.helm-axis[data-axis="${axis}"]`).click();
+        await expect(page.locator(`.helm-sheet[data-axis="${axis}"]`)).toBeVisible();
+        const b = (await box(page, '#helm'))!;
+        expect(b.y, axis).toBeGreaterThan(cy);
+      }
+    }
     errors.check();
   });
 }

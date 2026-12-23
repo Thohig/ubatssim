@@ -667,14 +667,25 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
  * show, on a solid ground over the panel's lower edge (it has only text there), and they take no taps.
  */
 @media (max-width: 840px), (max-height: 500px) {
-  body.nav-open #top-center, body.inst-open #top-center {
+  body.inst-open #top-center {
     top: auto; bottom: calc(var(--helm-h, 200px) + 14px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); z-index: 7;
   }
-  body.nav-open #course, body.inst-open #course,
-  body.nav-open #log:not(.urgent), body.inst-open #log:not(.urgent),
-  body.nav-open #log .log-entry:not(.error), body.inst-open #log .log-entry:not(.error),
-  body.nav-open #log .log-entry:not(.live), body.inst-open #log .log-entry:not(.live) { display: none; }
-  body.nav-open #log, body.inst-open #log { pointer-events: none; background: #04101a; border-color: var(--error); }
+  body.inst-open #course,
+  body.inst-open #log:not(.urgent),
+  body.inst-open #log .log-entry:not(.error),
+  body.inst-open #log .log-entry:not(.live) { display: none; }
+  body.inst-open #log { pointer-events: none; background: #04101a; border-color: var(--error); }
+}
+/* The chart and the sonar likewise, except on an upright phone, where they open at the bottom and the log keeps its place. */
+@media (max-width: 840px) and (orientation: landscape), (max-height: 500px) and (orientation: landscape) {
+  body.nav-open #top-center {
+    top: auto; bottom: calc(var(--helm-h, 200px) + 14px); left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)); z-index: 7;
+  }
+  body.nav-open #course,
+  body.nav-open #log:not(.urgent),
+  body.nav-open #log .log-entry:not(.error),
+  body.nav-open #log .log-entry:not(.live) { display: none; }
+  body.nav-open #log { pointer-events: none; background: #04101a; border-color: var(--error); }
 }
 @media (max-height: 500px) {
   /* Sideways the chart covers the screen controls too: the warning lies at its lower edge. */
@@ -683,6 +694,174 @@ body.periscope #log:not(.expanded) .log-entry.live { white-space: nowrap; overfl
 /* Floating over the sky and the sea, the grey information text would be faint. */
 #log:not(.expanded) .log-entry.info { color: #dbe9f0; }
 
+
+/* ======================================================================
+   Upright phones and tablets (compact.ts: PORTRAIT_QUERY, the same query): a calm screen, the picture first.
+   From the bottom: a tab bar (Styr, Karta, Sonar, Vyer); three chips of equal width (Djup, Kurs, Fart: the
+   reading and where it goes); the plan line. A tap on a chip opens that control as a sheet over the chips,
+   one at a time: the depth scale, tall, beside Yta, Periskop and Djup; the compass band; the telegraph as a
+   grid, ahead over Stopp and astern. The chart and the sonar open in the same place, and Vyer shows the view
+   buttons (the dock). Everything lies on one column with the same margins, at most --block wide (tablets).
+   ====================================================================== */
+.helm-axes, .tabbar, .helm-bell-kn, .vb-label { display: none; }
+
+@media (max-width: 840px) and (orientation: portrait) {
+  :root {
+    --edge: max(8px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --block: min(calc(100% - 2 * var(--edge)), 520px);
+    /* The depth scale in its sheet: tall, but the picture keeps the upper part of the screen. */
+    --scale-h: clamp(210px, calc(100vh - 480px), 320px);
+    --scale-h: clamp(210px, calc(100dvh - 480px), 320px);
+  }
+  /* In the periscope and on the bridge the sheet stays under the middle of the picture (the cross hair). */
+  body.onboard { --scale-h: clamp(140px, calc(50vh - 240px), 320px); --scale-h: clamp(140px, calc(50dvh - 240px), 320px); }
+
+  /* On a short screen the plan line gives its room to the depth sheet there (the chips and the scale say where the boat goes). */
+  @media (max-height: 700px) { body.onboard #helm[data-sheet="depth"] .helm-actions { display: none; } }
+
+  /* -- Top: the chips have the speed; the buttons that follow the view lie under ☰. */
+  #status .st-speed { display: none; }
+  #view-btns .views-menu, #view-btns [data-v="chart"], #view-btns [data-v="sonar"] { display: none; }
+  #view-btns:not(.open) button:not(.views-menu):not(.icon):not([hidden]) { display: block; width: 56px; height: 44px; font-size: 12px; }
+
+  /* -- The column. */
+  #helm {
+    display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0;
+    grid-template-columns: none; grid-template-areas: none;
+  }
+  #helm .helm-centre { display: contents; }
+  #helm .helm-actions { order: 1; width: var(--block); }
+  #helm .helm-sheet, #helm > .helm-views { order: 2; display: none; width: var(--block); align-self: center; }
+  #helm .helm-axes { order: 3; width: var(--block); }
+  #helm .tabbar { order: 4; }
+  #helm .helm-plan { min-height: 40px; padding: 4px 10px; }
+
+  /* -- The tab bar: the only part that reaches the edges. */
+  .tabbar {
+    display: flex; justify-content: center; align-self: stretch; pointer-events: auto;
+    padding: 0 var(--edge) env(safe-area-inset-bottom);
+    background: var(--panel-bg); border-top: 1px solid var(--panel-border); backdrop-filter: blur(4px);
+  }
+  .tabbar-tab {
+    flex: 1 1 0; max-width: 130px; height: 48px; margin-top: -1px; padding: 0;
+    font: inherit; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; color: var(--muted);
+    background: none; border: none; border-top: 2px solid transparent; cursor: pointer;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .tabbar-tab.on { color: var(--accent); border-top-color: var(--accent); }
+  .tabbar-tab:focus-visible, .helm-axis:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+  /* -- The chips: a label, the reading, and where it goes. */
+  .helm-axes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; pointer-events: auto; }
+  .helm-axis {
+    display: flex; flex-direction: column; align-items: stretch; min-width: 0; min-height: 62px; padding: 6px 6px 7px;
+    font: inherit; text-align: left; color: var(--text); cursor: pointer;
+    background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 8px; backdrop-filter: blur(4px);
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  .helm-axis-head { display: flex; justify-content: space-between; align-items: baseline; gap: 4px; }
+  .helm-axis-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .helm-axis-note { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .helm-axis-value { font-size: 18px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .helm-axis-target { min-height: 1.3em; font-size: 11.5px; line-height: 1.3; color: var(--accent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .helm-axis.open { border-color: var(--accent); background: linear-gradient(rgba(95, 211, 255, 0.12), rgba(95, 211, 255, 0.12)), var(--panel-bg); }
+  .helm-axis.open .helm-axis-label { color: var(--accent); }
+  .helm-axis.crew .helm-axis-note { color: var(--accent); }
+  /* The crew's reason is the longest text a chip holds ("för djuprodren", "periscope depth"). */
+  .helm-axis.crew .helm-axis-target { font-size: 11px; }
+  .helm-axis.hand { border-color: var(--warn); }
+  .helm-axis.hand .helm-axis-target, .helm-axis.preview .helm-axis-target { color: var(--warn); }
+
+  /* -- The sheets: one at a time, over the chips. */
+  #helm .helm-sheet, #helm > .helm-views {
+    padding: 8px; gap: 6px; pointer-events: auto;
+    background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 8px; backdrop-filter: blur(4px);
+  }
+  #helm[data-sheet="depth"] .helm-depth, #helm[data-sheet="speed"] .helm-telegraph { display: flex; align-items: stretch; }
+  #helm[data-sheet="course"] .helm-course { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+  #helm[data-sheet="views"] > .helm-views {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: none; grid-auto-flow: row; grid-auto-columns: auto;
+    grid-area: auto; position: static;
+  }
+  /* The chips say the readings; Auto / Hand (expert mode) is the switch in the sheet. */
+  #helm .helm-depth .helm-head, #helm .helm-head > .touch-label, #helm .helm-head > .helm-readout, #helm .touch-btn.helm-chip,
+  #helm .helm-depth-time, #helm .helm-depth-steps { display: none; }
+  #helm .helm-switch:not([hidden]) { display: flex; flex-direction: row; }
+  #helm .helm-switch .touch-btn.helm-seg { flex: 1 1 0; height: 44px; padding: 0 14px; font-size: 13px; }
+
+  /* Depth: the scale (or the stern planes on Hand) takes the width that is left of the buttons. */
+  #helm .helm-depth-row { width: 100%; gap: 8px; }
+  #helm .helm-depth-box, #helm .helm-planes { flex: 1 1 auto; min-width: 0; }
+  #helm .helm-depth-box:has(> canvas[hidden]) { display: none; }
+  #helm .helm-depth-scale { width: 100%; height: var(--scale-h); }
+  #helm .helm-planes { width: auto; }
+  /* Yta at the top of the scale and Djup at its foot, as on the scale. */
+  #helm .helm-depth-side { flex: none; width: 116px; gap: 6px; justify-content: space-between; }
+  #helm .helm-depth-btns { flex: 1 1 auto; gap: 6px; justify-content: space-between; }
+  #helm .helm-depth-side .touch-btn:not(.helm-seg) { width: 100%; min-width: 0; height: 48px; padding: 0 6px; font-size: 14px; }
+  #helm .helm-depth-side .helm-switch { order: 9; }
+
+  /* Course: the band (or the rudder on Hand) across the sheet; under it Mot bojen and the switch. */
+  #helm .helm-course .helm-head { display: contents; }
+  #helm .helm-band-row { grid-column: 1 / -1; width: 100%; gap: 6px; }
+  #helm .helm-band { flex: 1 1 auto; width: auto; min-width: 0; height: 64px; }
+  #helm .helm-band-row .touch-btn { height: 64px; min-width: 56px; }
+  #helm .helm-course-btns { grid-column: 1; justify-content: flex-start; min-height: 0; gap: 6px; }
+  #helm .helm-course-btns .touch-btn { height: 44px; padding: 0 14px; font-size: 13px; }
+  #helm .helm-course .helm-switch { grid-column: 2; grid-row: 2; }
+
+  /* Speed: every position a button of its own; a finger that slides on to another one before it lifts orders that one. */
+  #helm .helm-telegraph-head { justify-content: flex-start; }
+  #helm .helm-bells {
+    display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); grid-auto-rows: 52px; gap: 6px;
+    height: auto; border: none; border-radius: 0; background: none; cursor: pointer;
+  }
+  #helm .touch-btn.helm-bell {
+    grid-row: var(--row); grid-column: var(--col);
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+    height: 100%; min-width: 0; padding: 0; border: 1px solid var(--panel-border); border-radius: 10px; background: rgba(255, 255, 255, 0.04);
+    font-size: 14px; font-weight: 600; color: var(--text); box-shadow: none; pointer-events: none;
+  }
+  .helm-bell-kn { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+  #helm .touch-btn.helm-bell.astern { color: #ff9e9e; }
+  #helm .touch-btn.helm-bell.stop { color: var(--warn); border-color: rgba(255, 179, 71, 0.5); }
+  #helm .touch-btn.helm-bell.near { border-color: var(--accent); }
+  #helm .touch-btn.helm-bell.on { background: var(--accent); border-color: var(--accent); color: #02121c; }
+  #helm .touch-btn.helm-bell.astern.on { background: var(--error); border-color: var(--error); }
+  #helm .touch-btn.helm-bell.stop.on { background: var(--warn); border-color: var(--warn); }
+  #helm .touch-btn.helm-bell.on .helm-bell-kn { color: inherit; }
+  #helm .touch-btn.helm-bell.preview { background: rgba(255, 179, 71, 0.35); border-color: var(--warn); color: var(--text); }
+  #helm .helm-telegraph.crew .touch-btn.helm-bell.on { background: transparent; border-color: var(--accent); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+  #helm .helm-telegraph.crew .touch-btn.helm-bell.on .helm-bell-kn { color: var(--muted); }
+
+  /* Views: Vy and the masts, with their names; a mast that cannot be used deep down is dimmed in its place. */
+  #helm .helm-views button { flex-direction: column; gap: 3px; width: auto; height: 56px; margin: 0; font: inherit; font-size: 11px; font-weight: 600; }
+  #helm .helm-views button[hidden] { visibility: visible; opacity: 0.35; pointer-events: none; }
+  .vb-label { display: block; }
+
+  /* -- The panels under the plan line: over the column, never over the status bar. */
+  #helm .helm-panel {
+    position: absolute; top: auto; bottom: 100%; left: 50%; right: auto; transform: translateX(-50%); width: var(--block); margin: 0 0 6px; z-index: auto;
+    max-height: calc(100vh - var(--helm-h, 180px) - 64px); max-height: calc(100dvh - var(--helm-h, 180px) - 64px);
+  }
+
+  /* -- The chart and the sonar: a sheet over the lower part of the screen, in the sheets' place (the tab bar opens and closes them). */
+  #nav {
+    top: auto; bottom: calc(var(--helm-h, 180px) + 6px); left: 50%; right: auto; transform: translateX(-50%); width: var(--block);
+    height: min(430px, calc(100vh - var(--helm-h, 180px) - 170px)); height: min(430px, calc(100dvh - var(--helm-h, 180px) - 170px));
+    border-radius: 8px; z-index: 4;
+  }
+  #nav .helm-tabs, #nav .helm-panel-close { display: none; }
+  #nav .helm-panel-head { min-height: 44px; }
+  #nav .helm-panel-head .helm-tab { min-width: 44px; min-height: 44px; font-size: 13px; }
+  #nav .nav-zoom { margin-left: auto; gap: 6px; }
+  /* The picture of the chart first: the text under it keeps to three lines and scrolls. */
+  #nav .nav-info { flex: none; font-size: 12px; line-height: 1.45; max-height: 4.35em; }
+
+  /* -- The cutaway keeps the controls: collapsed they are small, and the tanks can be watched while they fill. */
+  body.cutaway #helm { display: flex; }
+  #cutaway-info { left: 50%; right: auto; transform: translateX(-50%); width: var(--block); bottom: calc(var(--helm-h, 180px) + 6px); }
+}
 
 /* The shared screen's control desk (a phone paired with the big screen): no 3D view here. The canvas stays,
    invisible, so that dragging still turns the periscope or the bridge view shown on the big screen. */

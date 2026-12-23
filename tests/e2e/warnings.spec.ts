@@ -53,8 +53,9 @@ const measure = (page: Page): Promise<Shown> =>
     };
   });
 
-function check(s: Shown, size: { width: number; height: number }): void {
-  expect(s).toMatchObject({ warning: true, ordinary: false, ordinaryAlone: false, onTop: true });
+/** `usual`: the log lies in its usual place with all its lines (an upright phone with only the chart open, at the bottom). */
+function check(s: Shown, size: { width: number; height: number }, usual = false): void {
+  expect(s).toMatchObject({ warning: true, ordinary: usual, ordinaryAlone: usual, onTop: true });
   expect(s.log.x).toBeGreaterThanOrEqual(0);
   expect(s.log.x + s.log.width).toBeLessThanOrEqual(size.width);
   expect(s.log.y).toBeGreaterThanOrEqual(0);
@@ -74,7 +75,8 @@ for (const size of [{ width: 375, height: 812 }, { width: 812, height: 375 }]) {
       const body = page.locator('body');
       await page.keyboard.press('k');
       await expect(body).toHaveClass(/nav-open/);
-      check(await measure(page), size);
+      // Upright the chart is a sheet at the bottom and the log keeps its place; sideways the chart takes it.
+      check(await measure(page), size, size.height > size.width);
       // Both open: sideways the warning lay half outside the screen.
       await page.locator('#status').dispatchEvent('click');
       await expect(body).toHaveClass(/inst-open/);

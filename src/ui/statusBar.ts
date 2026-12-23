@@ -1,7 +1,9 @@
 /**
  * The status bar on phones (compact layout): the readings the screen
  * controls do not show, in one row. Depth, course and the ordered speed are
- * on the depth scale, the compass band and the telegraph. The battery shows
+ * on the depth scale, the compass band and the telegraph (on an upright phone
+ * on the chips, which have the speed through the water too: style.css hides
+ * the bar's own there). The battery shows
  * always; water inside the hull while there is any. A tap opens the full
  * instrument panel.
  */

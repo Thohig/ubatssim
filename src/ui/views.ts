@@ -23,7 +23,7 @@ import { SUBMARINE } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { tr, shown } from '../i18n/lang';
 import { T } from '../i18n/mark';
-import { COMPACT_QUERY, isCompact } from './compact';
+import { COMPACT_QUERY, PORTRAIT_QUERY, isCompact, isPortrait } from './compact';
 
 export type ViewMode = 'external' | 'bridge' | 'periscope' | 'control' | 'cutaway';
 
@@ -556,11 +556,14 @@ const ICONS = {
 const icon = (k: keyof typeof ICONS) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 /** The buttons that move to the dock on computers (`dock`, a column at the right edge), in their order there. */
 const DOCKED = ['view', 'chart', 'sonar', 'periscope', 'snorkel', 'radar'] as const;
+/** The buttons in the dock on an upright phone, where it is the sheet under the Vyer tab (the tab bar has Karta and Sonar). */
+const SHEET = ['view', 'periscope', 'snorkel', 'radar'] as const;
 
 /**
  * Buttons for the views next to the menu button (mouse and touch), and Karta
- * and Sonar. On phones (style.css) only "Vyer ▾" shows; it folds the others
- * out, and a choice folds them in. On computers Vy, Per, Snork, the radar mast, Karta and
+ * and Sonar. On phones held sideways (style.css) only "Vyer ▾" shows; it folds the others
+ * out, and a choice folds them in. On upright phones Vy and the masts go to `dock`, which the
+ * screen controls show as a sheet under the Vyer tab, with their names. On computers Vy, Per, Snork, the radar mast, Karta and
  * Sonar (icons) go to `dock`, between the telegraph and the course; Zoom,
  * Brg, Ovan and Hela stay at the top right, where they follow the view.
  */
@@ -573,10 +576,10 @@ export function bindViewButtons(
 ): (ctrl: BoatView) => void {
   root.innerHTML = `
     <button type="button" data-v="menu" class="views-menu" title="${tr`Vyer, sjökort och sonar`}" aria-label="${tr`Vyer, sjökort och sonar`}" aria-expanded="false">${tr`Vyer ▾`}</button>
-    <button type="button" data-v="view" class="icon" title="${tr`Byt vy (V)`}" aria-label="${tr`Byt vy`}">${icon('view')}</button>
-    <button type="button" data-v="periscope" class="icon" title="${tr`Periskop upp/ned (P)`}" aria-label="${tr`Periskop upp eller ned`}">${icon('periscope')}</button>
-    <button type="button" data-v="snorkel" class="icon" title="${tr`Snorkel upp/ned (N)`}" aria-label="${tr`Snorkel upp eller ned`}">${icon('snorkel')}</button>
-    <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}</button>
+    <button type="button" data-v="view" class="icon" title="${tr`Byt vy (V)`}" aria-label="${tr`Byt vy`}">${icon('view')}<span class="vb-label">${tr`Vy`}</span></button>
+    <button type="button" data-v="periscope" class="icon" title="${tr`Periskop upp/ned (P)`}" aria-label="${tr`Periskop upp eller ned`}">${icon('periscope')}<span class="vb-label">${tr`Periskop`}</span></button>
+    <button type="button" data-v="snorkel" class="icon" title="${tr`Snorkel upp/ned (N)`}" aria-label="${tr`Snorkel upp eller ned`}">${icon('snorkel')}<span class="vb-label">${tr`Snorkel`}</span></button>
+    <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}<span class="vb-label">${tr`Radarmast`}</span></button>
     <button type="button" data-v="zoom" title="${tr`Förstoring (Z)`}" aria-label="${tr`Förstoring`}">${tr`Zoom`}</button>
     <button type="button" data-v="bearing" title="${tr`Rapportera bäringen (B)`}" aria-label="${tr`Rapportera bäringen`}">${tr`Brg`}</button>
     <button type="button" data-v="plan" title="${tr`Snittet från sidan eller ovanifrån (Z)`}" aria-label="${tr`Snittet från sidan eller ovanifrån`}">${tr`Ovan`}</button>
@@ -622,15 +625,17 @@ export function bindViewButtons(
     menu.setAttribute('aria-expanded', String(open));
     menu.textContent = open ? tr`Vyer ▴` : tr`Vyer ▾`;
   };
-  // Computers: the view buttons in the column at the right edge; phones: all under Vyer ▾, in their order.
+  // Computers: the view buttons in the column at the right edge; phones held sideways: all under Vyer ▾, in
+  // their order; upright phones: Vy and the masts in the dock (the sheet under the Vyer tab).
   const place = () => {
     if (!dock) return;
     if (isCompact()) root.append(...all);
-    else for (const v of DOCKED) dock.append(all.find((b) => b.dataset.v === v)!);
+    for (const v of isPortrait() ? SHEET : isCompact() ? [] : DOCKED) dock.append(all.find((b) => b.dataset.v === v)!);
   };
   place();
   try {
     window.matchMedia?.(COMPACT_QUERY).addEventListener?.('change', place);
+    window.matchMedia?.(PORTRAIT_QUERY).addEventListener?.('change', place);
   } catch {
     // No media queries (tests): the first placement stays.
   }

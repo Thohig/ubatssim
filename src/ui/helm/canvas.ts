@@ -69,6 +69,10 @@ function canvas2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   return ctx;
 }
 
+/** From this height [px] the depth scale is drawn as the tall one, and from `TALL_BAND` the compass band as the large one. */
+const TALL_SCALE = 200;
+const TALL_BAND = 56;
+
 /** What each canvas last showed. */
 const keys = new WeakMap<HTMLCanvasElement, string>();
 /** Whether `key` differs from what the canvas last showed (and remembers it). */
@@ -108,13 +112,14 @@ export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: 
     g.stroke();
     g.setLineDash([]);
   }
-  // Ticks.
-  g.font = '9px system-ui, sans-serif';
+  // Ticks. The tall scale (the sheet on an upright phone) has room for more of them and for larger figures.
+  const tall = H >= TALL_SCALE;
+  g.font = tall ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
   g.textBaseline = 'middle';
-  for (const d of [10, 25, 50, 100, 200]) {
+  for (const d of tall ? [10, 25, 50, 75, 100, 150, 200, 250] : [10, 25, 50, 100, 200]) {
     g.fillStyle = col.muted;
-    g.fillRect(0, y(d), 5, 1);
-    g.fillText(String(d), 7, y(d));
+    g.fillRect(0, y(d), tall ? 8 : 5, 1);
+    g.fillText(String(d), tall ? 12 : 7, y(d));
   }
   // Periscope depth.
   g.fillStyle = col.accent;
@@ -146,6 +151,15 @@ export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: 
     g.lineTo(w - 10, ty + 6);
     g.closePath();
     g.fill();
+    // The tall scale says the target beside its mark: the finger may hide the chip under the sheet.
+    if (tall && target > 0) {
+      g.fillRect(w * 0.45, ty - 0.5, w * 0.55 - 10, 1);
+      g.font = '600 13px system-ui, sans-serif';
+      g.textAlign = 'right';
+      g.textBaseline = ty < 20 ? 'top' : 'bottom';
+      g.fillText(`${target} m`, w - 14, ty < 20 ? ty + 4 : ty - 4);
+      g.textAlign = 'left';
+    }
   }
 }
 
@@ -176,7 +190,8 @@ export function drawCompassBand(
   };
   g.fillStyle = col.water;
   g.fillRect(0, 0, w, H);
-  g.font = '10px system-ui, sans-serif';
+  const large = H >= TALL_BAND;
+  g.font = large ? '12px system-ui, sans-serif' : '10px system-ui, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'top';
   // A narrow band (phones) labels only the compass points, so the labels do not run together.
@@ -188,12 +203,12 @@ export function drawCompassBand(
     const n = ((b % 360) + 360) % 360;
     const major = n % 30 === 0 || n % 45 === 0;
     g.fillStyle = major ? col.text : col.muted;
-    g.fillRect(px, H - (major ? 10 : 5), 1, major ? 10 : 5);
+    g.fillRect(px, H - (major ? (large ? 16 : 10) : large ? 8 : 5), 1, major ? (large ? 16 : 10) : large ? 8 : 5);
     const point = major ? compassPoint(n) : undefined;
     if (major && (numbers || point)) {
       const label = point ?? bearing3(n);
       g.fillStyle = point ? col.text : col.muted;
-      g.fillText(label, px, 3);
+      g.fillText(label, px, large ? 8 : 3);
     }
   }
   // Buoy.
@@ -241,7 +256,7 @@ export function drawGauge(canvas: HTMLCanvasElement, vertical: boolean, cmd: num
   const pos = (a: number) => (0.5 + Math.max(-1, Math.min(1, a / max)) / 2) * len;
   g.fillStyle = col.water;
   g.fillRect(0, 0, w, H);
-  g.font = '9px system-ui, sans-serif';
+  g.font = (vertical ? H >= TALL_SCALE : H >= TALL_BAND) ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
   g.fillStyle = col.muted;
   for (const a of [-20, -10, 0, 10, 20]) {
     const p = pos(a);

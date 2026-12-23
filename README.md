@@ -50,7 +50,7 @@ Press **Till sjöss**. Your boat starts on the surface with the crew in charge.
 | M | Sound on or off |
 | Esc | Close what is open, then the menu |
 
-Drag to turn the camera, and pinch or scroll to zoom. On a phone the same controls are on the screen, and the game can be added to the home screen.
+Drag to turn the camera, and pinch or scroll to zoom. On a phone the same controls are on the screen, and the game can be added to the home screen. Held upright the phone shows three boxes (Depth, Course, Speed) over a tab bar (Steer, Chart, Sonar, Views): tap a box to open its control, the depth scale, the compass or the telegraph, and tap it again to fold it away.
 
 Things worth trying: dive to periscope depth and raise the periscope; go deep and listen below the layer; stop and hover on the compensating tank; snorkel at night to charge the battery; find the wrecks on the shelf edge with the active sonar.
 

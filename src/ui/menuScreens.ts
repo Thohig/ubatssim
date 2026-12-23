@@ -11,6 +11,7 @@ import type { AreaId } from '../sim/config/areas';
 import { shown, tr } from '../i18n/lang';
 import { T } from '../i18n/mark';
 import { escapeHtml, html, raw, type SafeHtml } from './dom';
+import { isPortrait } from './compact';
 import type { Settings } from './settings';
 
 export type Screen =
@@ -248,7 +249,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
           <li>${rich(tr`<b>Tips:</b> första gången något händer tipsar besättningen i loggen. Under Inställningar slår du av dem eller visar dem igen.`)}</li>
         </ul>
         <h3>${tr`Besättningen och du`}</h3>
-        <p>${rich(tr`Du väljer fart på telegrafen, kurs på kompassen och djup: <b>Yta</b>, <b>Periskop</b> eller <b>Djup</b> (vilket djup som helst på djupskalan). Besättningen bestämmer själv hur det ska gå till: roder, djuproder, ballast, trim, fart, inbromsning och back. Planraden ovanför telegrafen säger vad den gör, och ett tryck på den visar varför.`)}</p>
+        <p>${rich(tr`Du väljer fart på telegrafen, kurs på kompassen och djup: <b>Yta</b>, <b>Periskop</b> eller <b>Djup</b> (vilket djup som helst på djupskalan). Besättningen bestämmer själv hur det ska gå till: roder, djuproder, ballast, trim, fart, inbromsning och back. Planraden säger vad den gör, och ett tryck på den visar varför.`)}</p>
         <ul>
           <li>${rich(tr`<b>Djupbyten</b>: med fart på djuprodren, utan fart med kompenseringstanken (ubåten svävar). Går djuprodren inte att använda vid din fart, ökar maskinen till 4 knop tills djupet är nått. Före ett djupbyte pumpar trimassistenten för vattnet där nere, till exempel under ett språngskikt.`)}</li>
           <li>${rich(tr`<b>Från djupet</b> stiger besättningen till 35 m, lyssnar runt och går sedan upp. <b>Yta</b> blåser huvudballasten på 15 m.`)}</li>
@@ -264,11 +265,12 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <ul>
           <li>${rich(tr`<b>Djup</b> (vänster): <b>Yta</b>, <b>Periskop</b> (13 m, i ytläge dyker ubåten dit) och <b>Djup</b> (tillbaka till ditt senaste djupa djupmål, först 50 m). Djupskalan visar djupet (vit linje), djupmålet (blå pil), periskopdjupet, botten (brun) och skyddsnätets gräns (röd streckad). Tryck eller dra för att välja djup. Målet sätts när du släpper; Esc eller ett släpp långt åt sidan ångrar. Den vita pilen är djupet om 45 s. I expertläge på Hand visar den djuprodret: tryck eller dra, eller Upp / Ned 5° och Noll.`)}</li>
           <li>${rich(tr`<b>Kompassen</b> (höger) visar 60° åt varje håll från kursen (röd linje). Tryck eller dra för att välja kurs. Bojen (depåfartyget) syns som en gul prick, och <b>Mot bojen</b> styr mot den. I expertläge på Hand visar den rodret: tryck eller dra, eller BB / SB 5° och Mitt.`)}</li>
-          <li>${rich(tr`<b>Planraden</b> (ovanför telegrafen) säger vad besättningen gör just nu. Tryck på den för detaljerna.`)}</li>
-          <li>${rich(tr`<b>Telegrafen</b> (mitten, på mobil längst ner): Full, Halv och Sakta back, Stopp, och Sakta, Halv, Marsch och Full fram (2 och 4 knop back, 4, 8 och 12 knop fram, och Full back och Full fram är toppfarterna, 7 och 19 knop; i ytläge når ubåten ~11). På mobil är den ett reglage: tryck eller dra längs det.`)}</li>
+          <li>${rich(tr`<b>Planraden</b> (ovanför telegrafen, på en upprätt mobil ovanför rutorna Djup, Kurs och Fart) säger vad besättningen gör just nu. Tryck på den för detaljerna.`)}</li>
+          <li>${rich(tr`<b>Telegrafen</b> (mitten, på mobil längst ner): Full, Halv och Sakta back, Stopp, och Sakta, Halv, Marsch och Full fram (2 och 4 knop back, 4, 8 och 12 knop fram, och Full back och Full fram är toppfarterna, 7 och 19 knop; i ytläge når ubåten ~11). På en mobil på tvären är den ett reglage: tryck eller dra längs det.`)}</li>
           <li>${rich(tr`<b>Nödblåsning</b> i panelen Ballast (eller Shift + S): är ubåten för tung för att stiga, blåses båda tankarna på vilket djup som helst, med full fart och ytan som mål.`)}</li>
-          <li>${rich(tr`<b>Vyknapparna</b> (på dator i högerkanten, i låga fönster mellan telegrafen och kompassen): ögat byter vy (också till genomskärningen), sjökortet och sonarbågarna öppnar sjökortet och sonaren, och periskopet, snorkeln och radarn hissar och sänker masterna. Masterna syns när ubåten är grundare än 25 m eller en mast är uppe. På mobil ligger de under <b>Vyer ▾</b>.`)}</li>
-          <li>${rich(tr`<b>På mobil</b> visar statusraden överst tid, fart, vatten under kölen och trim. Tryck på den för hela instrumentpanelen.`)}</li>
+          <li>${rich(tr`<b>Vyknapparna</b> (på dator i högerkanten, i låga fönster mellan telegrafen och kompassen): ögat byter vy (också till genomskärningen), sjökortet och sonarbågarna öppnar sjökortet och sonaren, och periskopet, snorkeln och radarn hissar och sänker masterna. Masterna syns när ubåten är grundare än 25 m eller en mast är uppe. På en mobil på tvären ligger de under <b>Vyer ▾</b>, på en upprätt under fliken <b>Vyer</b>.`)}</li>
+          <li>${rich(tr`<b>Upprätt mobil eller platta</b>: längst ner ligger flikarna <b>Styr</b>, <b>Karta</b>, <b>Sonar</b> och <b>Vyer</b>. Ovanför dem visar rutorna <b>Djup</b>, <b>Kurs</b> och <b>Fart</b> läget och målet. Tryck på en ruta för att öppna reglaget ovanför den: djupskalan med Yta, Periskop och Djup, kompassen med Mot bojen, eller telegrafen med en knapp per läge. Ett tryck på djupskalan väljer djupet där, och ett drag därifrån flyttar målet i fina steg. Tryck på rutan igen, på bilden eller Esc för att stänga. Karta och Sonar öppnar sjökortet och sonaren över skärmens nedre del, och Vyer har Vy och masterna.`)}</li>
+          <li>${rich(tr`<b>På mobil</b> visar statusraden överst tid, vatten under kölen, trim och batteri (på tvären också farten). Tryck på den för hela instrumentpanelen.`)}</li>
           <li>${rich(tr`<b>Loggboken</b> ligger överst i mitten och visar högst två rader. Varje rad tonas bort efter några sekunder (fel efter 6 s), och fönstret med den. Tryck på den för de senaste raderna, och tryck igen eller Esc för att stänga.`)}</li>
         </ul>
         <h3>${tr`Tangentbord`}</h3>
@@ -298,7 +300,7 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
         <p>${rich(tr`<b>Bryggan:</b> i ytläge står du överst i tornet. Dra för att titta runt. Bryggan måste utrymmas innan ubåten dyker. Det gör besättningen, eller du med Klart bryggan i panelen Ballast.`)}</p>
         <p>${rich(tr`<b>Periskopet:</b> hissa med P eller periskopknappen. Det tar 8 s. Huvudet når över vattnet ner till ungefär 14 m djup. Över 6 knop vibrerar bilden.`)}</p>
         <p>${rich(tr`<b>Genomskärningen</b> (Vy eller C) visar ubåten uppskuren med alla avdelningar, tankarna med vattnet, pumparna och maskinerna. Dra för att vrida, scrolla eller nyp för att zooma, och tryck på ett rum eller en tank för att se vad som finns där. Ovan byter till snittet ovanifrån och Hela visar hela ubåten.`)}</p>
-        <p>${tr`Vyknapparna och Zoom och Brg uppe till höger (på mobil under Vyer ▾) gör samma sak som tangenterna. Esc går tillbaka till den yttre vyn.`}</p>
+        <p>${tr`Vyknapparna och Zoom och Brg uppe till höger (på mobil under Vyer) gör samma sak som tangenterna. Esc går tillbaka till den yttre vyn.`}</p>
         <h3>${tr`Batteri och snorkling`}</h3>
         <p>${tr`Under vattnet går ubåten på batteriet (6 MWh). Vid 4 knop räcker det i ungefär två dygn, vid full fart under två timmar. Dieslarna laddar det, men de behöver luft: i ytläge, eller på periskopdjup med snorkeln uppe (snorkelknappen eller N). Sköljer en våg över snorkelns huvud stannar de efter några sekunder. Med tomt batteri får motorn bara det dieslarna ger.`}</p>
         <h3>${tr`Läckage`}</h3>
@@ -340,10 +342,19 @@ export const SCREENS: Record<Screen, (m: MenuState) => SafeHtml> = {
       <h2 class="menu-title small">${tr`Besättningen sköter ubåten`}</h2>
       <ul class="intro">
         <li>${tr`Du väljer fart, kurs och djup. Besättningen bestämmer hur: roder, ballast, trim, inbromsning och back.`}</li>
+        ${
+          isPortrait()
+            ? html`
+        <li>${rich(tr`Rutorna <b>Djup</b>, <b>Kurs</b> och <b>Fart</b> längst ner visar läget och målet. Tryck på en ruta för att öppna reglaget: djupskalan med Yta, Periskop och Djup, kompassen eller telegrafen.`)}</li>
+        <li>${tr`Tryck eller dra för att välja. Tryck på rutan igen, eller på bilden, för att stänga.`}</li>
+        <li>${rich(tr`<b>Planraden</b> ovanför rutorna säger vad besättningen gör. Tryck på den för detaljer, ballast, trim och el.`)}</li>
+        <li>${rich(tr`Flikarna längst ner: <b>Karta</b>, <b>Sonar</b> och <b>Vyer</b> (periskopet och de andra masterna).`)}</li>`
+            : html`
         <li>${rich(tr`<b>Yta</b>, <b>Periskop</b> och <b>Djup</b> till vänster, och djupskalan: tryck eller dra för att välja djup.`)}</li>
         <li>${rich(tr`<b>Kompassen</b> till höger: tryck eller dra för att välja kurs.`)}</li>
         <li>${rich(tr`<b>Telegrafen</b> väljer fart, från Full back till Full fram. På mobil drar du längs reglaget.`)}</li>
-        <li>${rich(tr`<b>Planraden</b> ovanför telegrafen säger vad besättningen gör. Tryck på den för detaljer, ballast, trim och el.`)}</li>
+        <li>${rich(tr`<b>Planraden</b> ovanför telegrafen säger vad besättningen gör. Tryck på den för detaljer, ballast, trim och el.`)}</li>`
+        }
         <li>${rich(tr`Vill du styra själv? Slå på <b>Expertläge</b> under ☰ → Besättning.`)}</li>
         <li>${tr`På dator fungerar också tangenterna: ↑ / ↓ djup, ← / → kurs, Shift + ↑ / ↓ fart, D dyk och S yta.`}</li>
       </ul>

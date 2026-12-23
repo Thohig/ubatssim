@@ -23,6 +23,13 @@
  *  - The view buttons (views.ts) in a column at the right edge, in
  *    `viewDock`, on computers.
  *
+ * Upright phones (compact.ts, `isPortrait`) show less at a time: a tab bar across the bottom (Styr, Karta,
+ * Sonar, Vyer), over it three chips (Djup, Kurs, Fart: the reading and where it goes) and the plan line. A
+ * tap on a chip opens that control as a sheet over the chips: the depth scale, tall, with Yta, Periskop and
+ * Djup; the compass band; the telegraph as a grid, ahead over Stopp and astern. One sheet at a time, and a
+ * tap on the chip again, on the picture, or Esc closes it. Karta and Sonar open the chart and the sonar in
+ * the same place, and Vyer the view buttons (the dock). The same elements as elsewhere: style.css lays them out.
+ *
  * Expert mode (`Controller.options.expert`, ☰ → Besättning) adds the hand
  * controls: an Auto/Hand switch per axis (a chip on phones), the stern-plane
  * and rudder gauges on Hand, and in the panels the buttons that take a
@@ -45,19 +52,30 @@ import { getLang, shown, tr } from '../../i18n/lang';
 import { h } from '../dom';
 import { submitPeriscopeDepth, submitSurface } from '../keyboard';
 import { haptic, makeButton, type ScreenButton } from '../button';
-import { isCompact } from '../compact';
-import { colors, drawCompassBand, drawDepthScale, drawGauge, observer, type Colors } from './canvas';
+import { PORTRAIT_QUERY, isCompact, isPortrait } from '../compact';
+import { colors, drawCompassBand, drawDepthScale, drawGauge, observer, sizeOf, type Colors } from './canvas';
 import { DepthForecast } from '../forecast';
 import { bindDrag } from './drag';
-import { DEG, angleText, bandBearing, bearing3, bearingTo, fmt, fractionToDepth, gaugeAngle, setText, setTitle, telegraphIndex, timeText } from './mappings';
+import { DEG, angleText, bandBearing, bearing3, bearingTo, fineDepth, fmt, fractionToDepth, gaugeAngle, setText, setTitle, telegraphCell, telegraphGrid, telegraphIndex, timeText } from './mappings';
 import { PANELS, PANEL_SYSTEM, PANEL_TITLE, createPanels, type Panel } from './panels';
 
-export { BAND_HALF_WIDTH, bandBearing, bandFraction, depthToFraction, fractionToDepth, gaugeAngle, telegraphIndex } from './mappings';
+export { BAND_HALF_WIDTH, FINE_DEPTH, bandBearing, bandFraction, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex } from './mappings';
 
 /** Periscope depth counts as the depth target up to this deep [m] (the Periskop button lit). */
 const PERISCOPE_BAND = PERISCOPE_DEPTH + 3;
 /** The Djup button's first target, before any deep target has been given [m]. */
 const FIRST_DEEP = 50;
+const KN = 3600 / 1852;
+
+/** What an upright phone shows over the chips: one axis's control, or the view buttons. */
+export type Sheet = 'depth' | 'course' | 'speed' | 'views';
+/** The tab bar's tabs (upright phones). */
+type Tab = 'steer' | 'chart' | 'sonar' | 'views';
+/** The chart and the sonar (navPanel.ts), which the tab bar opens. */
+export interface HelmNav {
+  mode(): 'chart' | 'sonar' | null;
+  toggle(mode: 'chart' | 'sonar'): void;
+}
 
 export interface HelmContext {
   ctrl: BoatView;
@@ -71,12 +89,19 @@ export interface HelmContext {
  * call with fresh telemetry ~10 times a second.
  */
 /** Updates the screen controls (~10 times a second); `open` shows a panel (a tap on a screen in the control room). */
-export type HelmUpdate = ((t: Telemetry, ctx: HelmContext) => void) & { open(p: Panel): void; close(): boolean };
+export type HelmUpdate = ((t: Telemetry, ctx: HelmContext) => void) & {
+  open(p: Panel): void;
+  close(): boolean;
+  /** Upright phones: the sheet shown over the chips, or null; `setSheet` opens one or closes it. */
+  sheet(): Sheet | null;
+  setSheet(s: Sheet | null): void;
+};
 
 export function createHelm(
   root: HTMLElement,
   getCtx: () => HelmContext | null,
   viewDock: HTMLElement = h('div', { class: 'helm-views' }),
+  nav?: HelmNav,
 ): HelmUpdate {
   const submit = (fn: (c: BoatView) => void) => {
     const ctx = getCtx();
@@ -135,17 +160,23 @@ export function createHelm(
   const depthSwitch = axisSwitch('depth');
   const depthCanvas = h('canvas', { class: 'helm-depth-scale', 'aria-label': tr`Djupskala: tryck eller dra för att välja djup` });
   let depthPreview: number | null = null;
+  /** Where on the scale the finger went down (a fraction), on upright phones: the drag from there is fine (`fineDepth`). */
+  let depthFrom: number | null = null;
   const forecast = new DepthForecast();
   bindDrag(
     depthCanvas,
     // Not deeper than the safety net lets the order go: the preview showed 300 m, the crew went to 250.
-    (_fx, fy) => Math.min(fractionToDepth(fy), getCtx()?.ctrl.options.crew.safetyNet ? MAX_DIVE_DEPTH : HELM_MAX_DEPTH),
+    (_fx, fy) => {
+      depthFrom ??= fy;
+      const d = isPortrait() ? fineDepth(depthFrom, fy, sizeOf(depthCanvas).h) : fractionToDepth(fy);
+      return Math.min(d, getCtx()?.ctrl.options.crew.safetyNet ? MAX_DIVE_DEPTH : HELM_MAX_DEPTH);
+    },
     (v) => {
       depthPreview = v;
       redraw();
     },
     (depth) => submit((c) => c.submit({ kind: 'setDepth', depth }, 'touch')),
-    { along: 'y' },
+    { along: 'y', onStart: () => (depthFrom = null) },
   );
   // The deepest target the player gave last: Djup goes back there.
   let lastDeep: number | null = null;
@@ -261,12 +292,21 @@ export function createHelm(
     const el = button({ label: shown(b.label), title: shown(b.name), order: { kind: 'setSpeed', knots: b.knots }, className: `helm-bell${b.knots < 0 ? ' astern' : b.knots === 0 ? ' stop' : ''}` });
     return { bell: b, el };
   });
+  // Upright phones: a grid, ahead over Stopp and astern (style.css places each bell by --row and --col), with the speed under the name.
+  const grid = telegraphGrid();
+  bells.forEach((b, i) => {
+    const cell = grid.cells[i]!;
+    b.el.style.setProperty('--row', String(cell.row + 1));
+    b.el.style.setProperty('--col', String(cell.col + 1));
+    if (b.bell.knots !== 0) b.el.append(h('small', { class: 'helm-bell-kn' }, b.bell.knots < 0 ? `${tr`back`} ${fmt(-b.bell.knots)} kn` : `${fmt(b.bell.knots)} kn`));
+  });
   const bellRow = h('div', { class: 'touch-row helm-bells', 'aria-label': tr`Maskintelegraf: tryck eller dra för att välja fart` }, ...bells.map((b) => b.el));
+  bellRow.style.setProperty('--cols', String(grid.cols));
   // Phones: the row is a lever. The bells do not take the pointer there (style.css), so tap or drag the row.
   let bellPreview: number | null = null;
   bindDrag(
     bellRow,
-    (fx) => telegraphIndex(fx),
+    (fx, fy) => (isPortrait() ? telegraphCell(fx, fy) : telegraphIndex(fx)),
     (i) => {
       if (i !== null && i !== bellPreview) haptic();
       bellPreview = i;
@@ -326,6 +366,9 @@ export function createHelm(
   function toggle(p: Panel | null): void {
     open = open === p ? null : p;
     if (open) lastPanel = open;
+    // One thing at a time over the controls on an upright phone: the panel takes the sheet's and the chart's place.
+    if (open && sheet !== null) setSheet(null);
+    if (open && isPortrait() && nav?.mode()) nav.toggle(nav.mode()!);
     panelEl.hidden = open === null;
     for (const x of tabs) {
       x.el.classList.toggle('on', x.p === open);
@@ -338,9 +381,88 @@ export function createHelm(
     redraw();
   }
 
+  // ---- Upright phones: the chips, the sheet over them and the tab bar.
+  let sheet: Sheet | null = null;
+  const chip = (axis: 'depth' | 'course' | 'speed', label: string, title: string) => {
+    const note = h('span', { class: 'helm-axis-note' });
+    const value = h('span', { class: 'helm-axis-value' });
+    const target = h('span', { class: 'helm-axis-target' });
+    const el = h('button', { type: 'button', class: 'helm-axis', 'data-axis': axis, 'aria-expanded': 'false', title, 'aria-label': title }, h('span', { class: 'helm-axis-head' }, h('span', { class: 'helm-axis-label' }, label), note), value, target);
+    el.addEventListener('click', () => setSheet(sheet === axis ? null : axis));
+    return { axis, el, note, value, target };
+  };
+  const chips = {
+    depth: chip('depth', tr`Djup`, tr`Djup: visa eller dölj djupskalan`),
+    course: chip('course', tr`Kurs`, tr`Kurs: visa eller dölj kompassen`),
+    speed: chip('speed', tr`Fart`, tr`Fart: visa eller dölj maskintelegrafen`),
+  };
+  const axes = h('div', { class: 'helm-axes', role: 'group', 'aria-label': tr`Djup, kurs och fart` }, chips.depth.el, chips.course.el, chips.speed.el);
+  depthGroup.dataset.axis = 'depth';
+  courseGroup.dataset.axis = 'course';
+  telegraph.dataset.axis = 'speed';
+  for (const g of [depthGroup, courseGroup, telegraph]) g.classList.add('helm-sheet');
+  const tab = (id: Tab, label: string) => {
+    const el = h('button', { type: 'button', class: 'tabbar-tab', role: 'tab', 'data-tab': id, 'aria-selected': 'false' }, label);
+    el.addEventListener('click', () => pickTab(id));
+    return { id, el };
+  };
+  const tabBtns = [tab('steer', tr`Styr`), tab('chart', tr`Karta`), tab('sonar', tr`Sonar`), tab('views', tr`Vyer`)];
+  const tabBar = h('div', { class: 'tabbar', role: 'tablist', 'aria-label': tr`Styrning, sjökort, sonar och vyer` }, ...tabBtns.map((x) => x.el));
+  let tabShown: Tab | null = null;
+  /** The lit tab: the chart or the sonar while it is open, Vyer with its sheet, else Styr. */
+  function syncTabs(): void {
+    const now: Tab = nav?.mode() ?? (sheet === 'views' ? 'views' : 'steer');
+    if (now === tabShown) return;
+    tabShown = now;
+    for (const x of tabBtns) {
+      x.el.classList.toggle('on', x.id === now);
+      x.el.setAttribute('aria-selected', String(x.id === now));
+    }
+  }
+  function setSheet(s: Sheet | null): void {
+    if (s !== null) {
+      if (open) toggle(null);
+      if (nav?.mode()) nav.toggle(nav.mode()!);
+    }
+    sheet = s;
+    root.dataset.sheet = s ?? '';
+    for (const x of Object.values(chips)) {
+      x.el.classList.toggle('open', x.axis === s);
+      x.el.setAttribute('aria-expanded', String(x.axis === s));
+    }
+    syncTabs();
+    redraw();
+  }
+  function pickTab(id: Tab): void {
+    if (id === 'steer') {
+      // Back to the controls: the chart, the sonar and the view buttons fold.
+      if (nav?.mode()) nav.toggle(nav.mode()!);
+      if (sheet === 'views') setSheet(null);
+    } else if (id === 'views') setSheet(sheet === 'views' ? null : 'views');
+    else if (nav) {
+      if (nav.mode() !== id) {
+        setSheet(null);
+        if (open) toggle(null);
+      }
+      nav.toggle(id);
+    }
+    syncTabs();
+  }
+  syncTabs();
+  // A tap on the picture closes the sheet (the 3D view lies in #app, under the controls).
+  document.addEventListener('pointerdown', (e) => {
+    if (sheet !== null && isPortrait() && e.target instanceof Element && e.target.closest('#app')) setSheet(null);
+  });
+  // Turned on its side there are no sheets: nothing stays open unseen (Esc would close it first).
+  try {
+    window.matchMedia?.(PORTRAIT_QUERY).addEventListener?.('change', () => setSheet(null));
+  } catch {
+    // No media queries (tests).
+  }
+
   const centre = h('div', { class: 'helm-centre' }, actions, telegraph);
   viewDock.classList.add('helm-views');
-  root.replaceChildren(depthGroup, centre, viewDock, courseGroup, panelEl);
+  root.replaceChildren(depthGroup, centre, viewDock, courseGroup, axes, tabBar, panelEl);
   for (const c of [depthCanvas, band, planesGauge, rudderGauge]) observer?.observe(c);
 
   function update(t: Telemetry, ctx: HelmContext): void {
@@ -417,6 +539,41 @@ export function createHelm(
               : `${fmt(order)} kn`,
     );
     telegraph.classList.toggle('crew', !!crew);
+
+    // The chips (upright phones): the reading, large, and under it where it goes. While the finger is down, its value.
+    setText(chips.depth.value, `${Math.round(depth)} m`);
+    setText(chips.depth.target, depthAutoOn ? (depthTarget === null ? '' : `→ ${depthTarget === 0 && depthPreview === null ? tr`yta` : `${depthTarget} m`}`) : `Hand ${angleText(planesCmd, tr`ned`, tr`upp`)}`);
+    setText(chips.depth.note, left === null ? '' : timeText(left));
+    chips.depth.el.classList.toggle('hand', !depthAutoOn);
+    chips.depth.el.classList.toggle('preview', depthPreview !== null || planesPreview !== null);
+    setText(chips.course.value, `${bearing3(heading)}°`);
+    setText(chips.course.target, headingAutoOn ? (courseTarget === null ? '' : `→ ${bearing3(courseTarget)}°`) : `Hand ${angleText(rudderCmd, tr`SB`, tr`BB`)}`);
+    chips.course.el.classList.toggle('hand', !headingAutoOn);
+    chips.course.el.classList.toggle('preview', coursePreview !== null || rudderPreview !== null);
+    const kn = t.u * KN;
+    setText(chips.speed.value, `${kn < -0.05 ? '−' : ''}${fmt(Math.abs(kn) < 0.05 ? 0 : Math.abs(kn))} kn`);
+    const lever = bellPreview === null ? null : TELEGRAPH[bellPreview]!;
+    setText(
+      chips.speed.target,
+      lever
+        ? `→ ${shown(lever.name)}`
+        : crew
+          ? shown(crew.reason)
+          : order === null
+            ? tr`Varv ${Math.round(t.rpsCmd * 60)}`
+            : `→ ${bell ? shown(bell.name) : order < 0 ? `${tr`Back`} ${fmt(-order)} kn` : `${fmt(order)} kn`}`,
+    );
+    setText(chips.speed.note, crew && !lever ? `${fmt(crew.knots)} kn` : '');
+    chips.speed.el.classList.toggle('crew', !!crew && !lever);
+    chips.speed.el.classList.toggle('hand', order === null);
+    chips.speed.el.classList.toggle('preview', lever !== null);
+    setTitle(chips.speed.target, crew ? tr`Besättningen kör ${fmt(crew.knots)} knop (${crew.reason}). Telegrafen går tillbaka när den är klar, och en ny order gäller direkt.` : '');
+    // The chart or the sonar opened from elsewhere (K, H, a screen in the control room) takes the sheet's and the panel's place.
+    if (nav?.mode() && isPortrait()) {
+      if (sheet !== null) setSheet(null);
+      if (open) toggle(null);
+    }
+    syncTabs();
     setTitle(speedReadout, crew ? tr`Besättningen kör ${fmt(crew.knots)} knop (${crew.reason}). Telegrafen går tillbaka när den är klar, och en ny order gäller direkt.` : '');
 
     // Telegraph: the ordered bell lit; a speed between two bells marks both neighbours.
@@ -475,11 +632,17 @@ export function createHelm(
     open(p: Panel) {
       if (open !== p) toggle(p);
     },
-    /** Closes the open panel (Esc); false when none was open. */
+    /** Closes the open sheet or panel (Esc); false when none was open. */
     close(): boolean {
+      if (sheet !== null && isPortrait()) {
+        setSheet(null);
+        return true;
+      }
       if (open === null) return false;
       toggle(null);
       return true;
     },
+    sheet: () => sheet,
+    setSheet,
   });
 }
