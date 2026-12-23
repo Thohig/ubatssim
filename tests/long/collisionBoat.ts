@@ -1,5 +1,6 @@
 /**
- * The struck boat of the collision's outcome tests (collisionSurvive.long.test.ts, collisionLost.long.test.ts).
+ * The struck boat of the collision's outcome tests (collisionSurvive.long.test.ts, collisionLost.long.test.ts,
+ * collisionElsewhere.long.test.ts).
  *
  * The goal the hole's size is chosen for (`COLLISION.referenceHole`, 15 cm² per MJ, at most `maxHole`): a ship
  * striking the boat's hull square at 10 knots is an emergency the boat survives when the crew shuts the doors and
@@ -38,6 +39,8 @@ export interface Outcome {
   c: Controller;
   /** When the blow was logged [s], its energy [J] and the hole [m²]. */
   hit: number;
+  /** When the safety net's blow was logged [s after the blow], or null. */
+  netBlew: number | null;
   energy: number;
   hole: number;
   /** When the boat was lost [s after the blow], or null. */
@@ -60,10 +63,10 @@ export const cameThrough = (o: Outcome): boolean =>
 
 /**
  * The boat lying still across the ship's course in deep water, at `depth` m (null: on the surface), struck
- * amidships; runs `minutes` after the blow, or until the boat is lost.
+ * amidships, or `forward` m forward of amidships; runs `minutes` after the blow, or until the boat is lost.
  */
-export function struck(ship: VesselDef, depth: number | null, hands: Hands, minutes: number): Outcome {
-  const sim = new Simulation({ area: 'atlantic', current: still, heading: 0, ...(depth === null ? {} : { depth, neutral: true }) });
+export function struck(ship: VesselDef, depth: number | null, hands: Hands, minutes: number, forward = 0): Outcome {
+  const sim = new Simulation({ area: 'atlantic', current: still, heading: 0, north: -forward, ...(depth === null ? {} : { depth, neutral: true }) });
   const c = new Controller(sim);
   c.world.add([ship]);
   if (hands === 'nothing') sim.commands.rps = 0;
@@ -74,7 +77,7 @@ export function struck(ship: VesselDef, depth: number | null, hands: Hands, minu
     c.submit({ kind: 'setSpeed', knots: 0 }, 'touch');
   }
   const fl = sim.systems.flooding;
-  const out: Outcome = { c, hit: NaN, energy: 0, hole: 0, lostAfter: null, maxWater: 0, maxDepth: 0, waterBefore: 0, water: 0 };
+  const out: Outcome = { c, hit: NaN, netBlew: null, energy: 0, hole: 0, lostAfter: null, maxWater: 0, maxDepth: 0, waterBefore: 0, water: 0 };
   let seen = 0;
   let blown = false;
   for (let i = 0; i < 100 * (60 + minutes * 60); i++) {
@@ -86,6 +89,7 @@ export function struck(ship: VesselDef, depth: number | null, hands: Hands, minu
         out.energy = e.energy ?? 0;
         out.hole = fl.compartments.reduce((a, x) => a + x.holeArea, 0);
       }
+      if (out.netBlew === null && e.text.startsWith('Assistent: nödblåsning')) out.netBlew = e.t - out.hit;
       if (out.lostAfter === null && (e.text === BOAT_LOST || e.text === HULL_COLLAPSED)) out.lostAfter = e.t - out.hit;
     }
     if (Number.isNaN(out.hit)) continue;

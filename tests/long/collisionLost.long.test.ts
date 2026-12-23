@@ -1,5 +1,6 @@
 // The collision's outcome when nothing is done (tests/long/collisionBoat.ts): the same square hit at 10 knots that
-// the crew survives (collisionSurvive.long.test.ts) loses the boat, and the player's own Nödblåsning saves it.
+// the crew survives (collisionSurvive.long.test.ts) loses a boat under the surface over deep water, and the player's
+// own Nödblåsning saves it. On the surface it does not (collisionElsewhere.long.test.ts).
 import { describe, expect, it } from 'vitest';
 import { COLLISION } from '../../src/sim/config/collision';
 import { cameThrough, freighter, reserve, struck } from './collisionBoat';

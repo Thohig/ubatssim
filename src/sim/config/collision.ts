@@ -66,7 +66,11 @@ export const COLLISION = {
    * lying still: struck at 8 m by a 120 m ship, or at periscope depth by a 200 m one (12 m draft), the crew alone
    * (the safety net blows at 15 t of water) has 33–39 m³ in at the most, goes down to 32–34 m and lies on the
    * surface after 3 min; the player's Nödblåsning 30 s after the blow does as well without the safety net; with
-   * nothing done the boat is lost after 3 min. The crew brings the boat up with up to 80 cm² per MJ after a blow at
+   * nothing done the boat is lost after 3 min. A hit forward of amidships is the harder one for the crew alone
+   * (collisionElsewhere.long.test.ts): 20–27 m forward the blow has 7–13 MJ, and the 110–200 cm² hole in the fore room
+   * takes 1.5–3.5 min to give the safety net its 15 t, so the bow-heavy boat is at 74–108 m before it comes up (13 m
+   * with the player's Nödblåsning after 30 s); with the air bottles at half pressure it still comes up, at 30 % it is
+   * lost. The crew brings the boat up with up to 80 cm² per MJ after a blow at
    * 10 knots (lost from 90), but the area's ships go 12 knots, and a boat struck at periscope depth by the 200 m ship
    * at 12 knots (47 MJ) rises into its keel: it comes up with a 500 cm² hole, barely with 600, and is lost with 700.
    * On the surface the hole lies 1.7 m down, and 12 m³ come in whatever is done: no value loses the boat there
