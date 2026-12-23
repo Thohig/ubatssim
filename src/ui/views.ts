@@ -24,6 +24,7 @@ import type { Vec3 } from '../sim/math/vec3';
 import { tr, shown } from '../i18n/lang';
 import { T } from '../i18n/mark';
 import { COMPACT_QUERY, PORTRAIT_QUERY, isCompact, isPortrait } from './compact';
+import { h } from './dom';
 
 export type ViewMode = 'external' | 'bridge' | 'periscope' | 'control' | 'cutaway';
 
@@ -576,10 +577,10 @@ export function bindViewButtons(
 ): (ctrl: BoatView) => void {
   root.innerHTML = `
     <button type="button" data-v="menu" class="views-menu" title="${tr`Vyer, sjökort och sonar`}" aria-label="${tr`Vyer, sjökort och sonar`}" aria-expanded="false">${tr`Vyer ▾`}</button>
-    <button type="button" data-v="view" class="icon" title="${tr`Byt vy (V)`}" aria-label="${tr`Byt vy`}">${icon('view')}<span class="vb-label">${tr`Vy`}</span></button>
-    <button type="button" data-v="periscope" class="icon" title="${tr`Periskop upp/ned (P)`}" aria-label="${tr`Periskop upp eller ned`}">${icon('periscope')}<span class="vb-label">${tr`Periskop`}</span></button>
-    <button type="button" data-v="snorkel" class="icon" title="${tr`Snorkel upp/ned (N)`}" aria-label="${tr`Snorkel upp eller ned`}">${icon('snorkel')}<span class="vb-label">${tr`Snorkel`}</span></button>
-    <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}<span class="vb-label">${tr`Radarmast`}</span></button>
+    <button type="button" data-v="view" class="icon" title="${tr`Byt vy (V)`}" aria-label="${tr`Byt vy`}">${icon('view')}</button>
+    <button type="button" data-v="periscope" class="icon" title="${tr`Periskop upp/ned (P)`}" aria-label="${tr`Periskop upp eller ned`}">${icon('periscope')}</button>
+    <button type="button" data-v="snorkel" class="icon" title="${tr`Snorkel upp/ned (N)`}" aria-label="${tr`Snorkel upp eller ned`}">${icon('snorkel')}</button>
+    <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}</button>
     <button type="button" data-v="zoom" title="${tr`Förstoring (Z)`}" aria-label="${tr`Förstoring`}">${tr`Zoom`}</button>
     <button type="button" data-v="bearing" title="${tr`Rapportera bäringen (B)`}" aria-label="${tr`Rapportera bäringen`}">${tr`Brg`}</button>
     <button type="button" data-v="plan" title="${tr`Snittet från sidan eller ovanifrån (Z)`}" aria-label="${tr`Snittet från sidan eller ovanifrån`}">${tr`Ovan`}</button>
@@ -587,6 +588,9 @@ export function bindViewButtons(
     <button type="button" data-v="station" title="${tr`Nästa plats i manöverrummet (←/→)`}" aria-label="${tr`Nästa plats i manöverrummet`}">${tr`Plats`}</button>
     <button type="button" data-v="chart" class="icon" title="${tr`Sjökortet (K)`}" aria-label="${tr`Sjökortet`}">${icon('chart')}</button>
     <button type="button" data-v="sonar" class="icon" title="${tr`Sonaren (H)`}" aria-label="${tr`Sonaren`}">${icon('sonar')}</button>`;
+  // The names under the icons, shown in the sheet under the Vyer tab on an upright phone (style.css).
+  const names = { view: tr`Vy`, periscope: tr`Periskop`, snorkel: tr`Snorkel`, radar: tr`Radarmast` };
+  for (const [v, name] of Object.entries(names)) root.querySelector(`[data-v="${v}"]`)?.append(h('span', { class: 'vb-label' }, name));
   const all = [...root.querySelectorAll<HTMLButtonElement>('button')];
   const view = root.querySelector<HTMLButtonElement>('[data-v="view"]')!;
   const per = root.querySelector<HTMLButtonElement>('[data-v="periscope"]')!;

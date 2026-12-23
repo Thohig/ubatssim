@@ -40,30 +40,52 @@ export function telegraphGrid(): { cols: number; cells: { row: number; col: numb
   return { cols: Math.max(ahead.length, astern.length + 1), cells };
 }
 
-/** The telegraph position (index in TELEGRAPH) under a point of the grid (fractions 0…1), or null on an empty cell. */
-export function telegraphCell(fx: number, fy: number): number | null {
+/**
+ * The telegraph position (index in TELEGRAPH) under a point of the grid (fractions 0…1), or null where there is
+ * none: outside the grid, on an empty cell, and in the gaps between the cells (`gapX`, `gapY`: a gap's share of the
+ * grid's width and height), so that a finger let go beside a position gives no order.
+ */
+export function telegraphCell(fx: number, fy: number, gapX = 0, gapY = 0): number | null {
+  if (!(fx >= 0 && fx <= 1 && fy >= 0 && fy <= 1)) return null;
   const { cols, cells } = telegraphGrid();
-  const col = Math.max(0, Math.min(cols - 1, Math.floor(Math.max(0, Math.min(1, fx)) * cols)));
-  const row = fy < 0.5 ? 0 : 1;
+  const rows = 2;
+  // A cell and the gap after it are one pitch; the last cell has no gap after it.
+  const along = (f: number, n: number, gap: number): number | null => {
+    const pitch = (1 + gap) / n;
+    const k = Math.min(n - 1, Math.floor(f / pitch));
+    return f - k * pitch > pitch - gap + 1e-9 ? null : k;
+  };
+  const col = along(fx, cols, gapX);
+  const row = along(fy, rows, gapY);
+  if (col === null || row === null) return null;
   const i = cells.findIndex((c) => c.row === row && c.col === col);
   return i < 0 ? null : i;
 }
 
-/** A drag on the tall depth scale moves the target at most this fast [m per px]: 5 m is then 20 px or more. */
+/** A drag on the tall depth scale moves the target at most this fast [m per px] near where it began: 5 m is then 20 px or more. */
 export const FINE_DEPTH = 0.25;
+/** The drag is fine within this far [px] of where the finger went down … */
+export const FINE_RANGE = 48;
+/** … and over this much further [px] it goes over to the scale's own depth under the finger. */
+export const FINE_BLEND = 48;
 
 /**
- * The depth target of a drag on the tall depth scale (upright phones): where the finger went down the scale's own
- * depth, and from there whichever moves the target least, the scale under the finger or `FINE_DEPTH` per pixel.
- * Deep down the scale has a few pixels per 5 m, and the drag is then finer than the scale; a tap is the scale's own.
+ * The depth target of a drag on the tall depth scale (upright phones). Where the finger went down it is the
+ * scale's own depth. Within `FINE_RANGE` px of there it is whichever moves the target least, the scale under the
+ * finger or `FINE_DEPTH` per pixel: deep down the scale has a few pixels per 5 m, and the drag is then finer than
+ * the scale. A long drag ends at the depth under the finger, as on the scale elsewhere: between `FINE_RANGE` and
+ * `FINE_RANGE + FINE_BLEND` the target goes over from the one to the other.
  * `f0` and `f` are the fractions of the scale where the finger went down and is now, `height` the scale's [px].
  */
 export function fineDepth(f0: number, f: number, height: number): number {
   const raw = (x: number) => HELM_MAX_DEPTH * Math.max(0, Math.min(1, x)) ** 2;
   const from = raw(f0);
   const scale = raw(f) - from;
-  const fine = (f - f0) * height * FINE_DEPTH;
-  const d = Math.max(0, Math.min(HELM_MAX_DEPTH, from + (Math.abs(fine) < Math.abs(scale) ? fine : scale)));
+  const px = (f - f0) * height;
+  const fine = px * FINE_DEPTH;
+  const near = Math.abs(fine) < Math.abs(scale) ? fine : scale;
+  const far = Math.max(0, Math.min(1, (Math.abs(px) - FINE_RANGE) / FINE_BLEND));
+  const d = Math.max(0, Math.min(HELM_MAX_DEPTH, from + near + far * (scale - near)));
   // The same steps as a tap: 5 m, and periscope depth when close to it.
   if (Math.abs(d - PERISCOPE_DEPTH) < 3) return PERISCOPE_DEPTH;
   return Math.min(HELM_MAX_DEPTH, Math.round(d / 5) * 5);

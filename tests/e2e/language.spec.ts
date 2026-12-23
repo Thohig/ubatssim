@@ -49,6 +49,33 @@ test.describe('a browser that is not set to Swedish', () => {
     errors.check();
   });
 
+  test.describe('on an upright phone', () => {
+    test.use({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
+
+    test('gets the tab bar, the chips, the sheets and the chart in English', async ({ page }) => {
+      const errors = watchErrors(page);
+      await open(page);
+      await toSea(page);
+      await expect(page.locator('.tabbar-tab')).toHaveText(['Steer', 'Chart', 'Sonar', 'Views']);
+      await expect(page.locator('.helm-axis-label')).toHaveText(['Depth', 'Course', 'Speed']);
+      for (const axis of ['depth', 'course', 'speed']) {
+        await page.locator(`.helm-axis[data-axis="${axis}"]`).click();
+        await expect(page.locator(`.helm-sheet[data-axis="${axis}"]`)).toBeVisible();
+        expect(swedish(await page.locator('body').innerText()), axis).toEqual([]);
+      }
+      // The speed under an astern position fits its cell on one line.
+      const kn = await page.locator('.helm-bell.astern .helm-bell-kn').evaluateAll((els) => els.map((e) => ({ text: e.textContent, fits: e.scrollWidth <= (e.parentElement?.clientWidth ?? 0) })));
+      expect(kn.map((k) => k.text)).toEqual(['ast. 7 kn', 'ast. 4 kn', 'ast. 2 kn']);
+      for (const k of kn) expect(k.fits, k.text ?? '').toBe(true);
+      for (const tab of ['views', 'chart']) {
+        await page.locator(`.tabbar-tab[data-tab="${tab}"]`).click();
+        await expect(page.locator(`.tabbar-tab[data-tab="${tab}"]`)).toHaveClass(/\bon\b/);
+        expect(swedish(await page.locator('body').innerText()), tab).toEqual([]);
+      }
+      errors.check();
+    });
+  });
+
   test('gets Swedish by the setting', async ({ page }) => {
     await open(page, { crewIntroSeen: true, language: 'sv' });
     await expect(page.locator('html')).toHaveAttribute('lang', 'sv');

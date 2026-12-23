@@ -4,7 +4,7 @@ import { Controller, SPEED_DUTY } from '../src/control/controller';
 import { LOCK_TEXT, PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../src/control/crew';
 import { LIMITS } from '../src/control/parser';
 import { Simulation, type InitialConditions } from '../src/sim/simulation';
-import { BAND_HALF_WIDTH, FINE_DEPTH, bandBearing, bandFraction, createHelm, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex, type HelmContext, type HelmNav } from '../src/ui/helm';
+import { BAND_HALF_WIDTH, FINE_BLEND, FINE_DEPTH, FINE_RANGE, bandBearing, bandFraction, createHelm, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex, type HelmContext, type HelmNav } from '../src/ui/helm';
 import { bindLog, bindLogToggle, lineLife, LIVE_LINES } from '../src/ui/log';
 import { statusFields } from '../src/ui/statusBar';
 import { bindKeyboard } from '../src/ui/keyboard';
@@ -32,11 +32,12 @@ function helm(c: Controller, waypoint: [number, number] | null = null, nav?: Hel
 }
 
 /** Pointer events at a fraction of an element's box (the box is stubbed: happy-dom has no layout). */
-function drag(el: Element, from: [number, number], to: [number, number]) {
+function drag(el: Element, from: [number, number], ...path: [number, number][]) {
+  const to = path[path.length - 1]!;
   el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 200, right: 100, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
   const ev = (type: string, [fx, fy]: [number, number]) => el.dispatchEvent(new MouseEvent(type, { clientX: fx * 100, clientY: fy * 200, bubbles: true }));
   ev('pointerdown', from);
-  ev('pointermove', to);
+  for (const p of path) ev('pointermove', p);
   ev('pointerup', to);
 }
 
@@ -688,10 +689,42 @@ describe('the upright phone', () => {
     // Every position has a cell of its own, and the point in the middle of the cell finds it.
     expect(new Set(cells.map((c) => `${c.row},${c.col}`)).size).toBe(TELEGRAPH.length);
     cells.forEach((c, i) => expect(telegraphCell((c.col + 0.5) / cols, (c.row + 0.5) / 2)).toBe(i));
-    // The corners and beyond the edges stay in the grid.
+    // The corners are in the grid; beyond the edges there is no position (a finger let go there gives no order).
     expect(TELEGRAPH[telegraphCell(0, 1)!]!.knots).toBe(0);
-    expect(TELEGRAPH[telegraphCell(1.2, -0.1)!]!.knots).toBe(19);
-    expect(TELEGRAPH[telegraphCell(-0.3, 0.49)!]!.knots).toBe(4);
+    expect(TELEGRAPH[telegraphCell(1, 0)!]!.knots).toBe(19);
+    expect(telegraphCell(1.2, 0.2)).toBeNull();
+    expect(telegraphCell(-0.01, 0.49)).toBeNull();
+    expect(telegraphCell(0.5, -0.05)).toBeNull();
+    expect(telegraphCell(0.9, 1.1)).toBeNull();
+    // The gaps between the cells belong to no position: 6 px of a 341 x 110 px grid.
+    const gx = 6 / 341;
+    const gy = 6 / 110;
+    cells.forEach((c, i) => expect(telegraphCell((c.col + 0.5) / cols, (c.row + 0.5) / 2, gx, gy)).toBe(i));
+    expect(telegraphCell(0.5, 0.5, gx, gy)).toBeNull(); // between the rows, and between Halv and Marsch
+    expect(telegraphCell(0.125, 0.5, gx, gy)).toBeNull(); // between Sakta fram and Stopp
+    expect(telegraphCell(0.25, 0.75, gx, gy)).toBeNull(); // between Stopp and Sakta back
+    expect(TELEGRAPH[telegraphCell(0.25 - gx, 0.75, gx, gy)!]!.knots).toBe(0);
+    expect(TELEGRAPH[telegraphCell(0.25 + gx, 0.75, gx, gy)!]!.knots).toBe(-2);
+    expect(TELEGRAPH[telegraphCell(1, 1, gx, gy)!]!.knots).toBe(-7);
+  });
+
+  it('a finger let go outside the grid orders nothing, also just over or under it', () => {
+    phone(true, true);
+    const c = crewGame({ designTrim: true });
+    const { root } = helm(c);
+    const grid = root.querySelector('.helm-bells')!;
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    c.step();
+    // From Full back down onto the chips, from Marsch up onto the plan line, and from Stopp out to the left.
+    drag(grid, [0.9, 0.75], [0.9, 1.25]);
+    drag(grid, [0.6, 0.25], [0.6, -0.25]);
+    drag(grid, [0.1, 0.75], [-0.05, 0.75]);
+    c.step();
+    expect(c.setpoints.speed).toBe(8);
+    // Back inside before it lifts, it orders the position it is on.
+    drag(grid, [0.9, 0.75], [0.9, 1.25], [0.6, 0.75]);
+    c.step();
+    expect(c.setpoints.speed).toBe(-4);
   });
 
   it('a tap on a position orders it on release, and a finger that slides on orders the one it lifts from', () => {
@@ -729,10 +762,30 @@ describe('the upright phone', () => {
     expect(fineDepth(depthToFraction(20), depthToFraction(20) - 28 / H, H)).toBe(PERISCOPE_DEPTH);
     expect(fineDepth(1, 1.4, H)).toBe(fractionToDepth(1));
     expect(fineDepth(f2, -1, H)).toBe(0);
-    for (let px = -300; px <= 300; px += 7) {
+    // Near where the finger went down the drag is fine …
+    for (let px = -FINE_RANGE; px <= FINE_RANGE; px += 7) {
       const d = fineDepth(f100, f100 + px / H, H);
       expect(Math.abs(d - 100)).toBeLessThanOrEqual(Math.abs(px) * FINE_DEPTH + 2.5);
-      expect(d % 5 === 0 || d === PERISCOPE_DEPTH).toBe(true);
+    }
+    // … and a long drag ends at the depth under the finger, as a tap there: from the surface to the foot of the
+    // scale, and from deep down up to the surface.
+    for (const [f0, f] of [[0.03, 0.95], [0.4, 0.95], [0.9, 0.1], [0.95, 0], [0.2, 0.75], [0.6, 0.2]] as const) {
+      expect(Math.abs(f - f0) * H).toBeGreaterThanOrEqual(FINE_RANGE + FINE_BLEND);
+      expect(fineDepth(f0, f, H), `${f0} → ${f}`).toBe(fractionToDepth(f));
+    }
+    // In between it goes over from the one to the other without a jump or a step back: every pixel moves the
+    // target on, or leaves it.
+    for (const from of [f2, depthToFraction(30), f100, depthToFraction(200)]) {
+      for (const dir of [1, -1]) {
+        let before = fineDepth(from, from, H);
+        for (let px = 1; px <= 320; px++) {
+          const d = fineDepth(from, from + (dir * px) / H, H);
+          expect(d % 5 === 0 || d === PERISCOPE_DEPTH).toBe(true);
+          expect((d - before) * dir, `${px} px ${dir > 0 ? 'down' : 'up'} from ${before} m`).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(d - before)).toBeLessThanOrEqual(15);
+          before = d;
+        }
+      }
     }
   });
 
@@ -805,6 +858,34 @@ describe('the upright phone', () => {
     update.setSheet('depth');
     phone(true, false);
     expect(update.close()).toBe(false);
+  });
+
+  it('a tap on the picture closes the sheet; a drag there turns the camera and leaves it open', () => {
+    phone(true, true);
+    const c = crewGame();
+    const { root, update } = helm(c);
+    const app = document.createElement('div');
+    app.id = 'app';
+    const canvas = app.appendChild(document.createElement('canvas'));
+    document.body.append(app);
+    const ev = (type: string, x: number, y: number) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
+    try {
+      chip(root, 'depth').click();
+      ev('pointerdown', 120, 120);
+      ev('pointermove', 200, 160);
+      ev('pointerup', 260, 200);
+      expect(update.sheet()).toBe('depth');
+      ev('pointerdown', 120, 120);
+      ev('pointerup', 123, 118);
+      expect(update.sheet()).toBeNull();
+      // A press that began on a control and ends over the picture is no tap on the picture.
+      chip(root, 'course').click();
+      root.dispatchEvent(new MouseEvent('pointerdown', { clientX: 50, clientY: 50, bubbles: true }));
+      ev('pointerup', 50, 50);
+      expect(update.sheet()).toBe('course');
+    } finally {
+      app.remove();
+    }
   });
 
   it('the tab bar: Karta and Sonar open and close the chart and the sonar, Vyer the view buttons, Styr goes back', () => {

@@ -325,4 +325,5 @@ export const UI: Readonly<Record<string, string>> = {
   'Styrning, sjökort, sonar och vyer': 'Steering, chart, sonar and views',
   Vy: 'View',
   Radarmast: 'Radar mast',
+  'back {} kn': 'ast. {} kn',
 };

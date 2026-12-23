@@ -27,8 +27,11 @@
  * Sonar, Vyer), over it three chips (Djup, Kurs, Fart: the reading and where it goes) and the plan line. A
  * tap on a chip opens that control as a sheet over the chips: the depth scale, tall, with Yta, Periskop and
  * Djup; the compass band; the telegraph as a grid, ahead over Stopp and astern. One sheet at a time, and a
- * tap on the chip again, on the picture, or Esc closes it. Karta and Sonar open the chart and the sonar in
- * the same place, and Vyer the view buttons (the dock). The same elements as elsewhere: style.css lays them out.
+ * tap on the chip again, on the picture, or Esc closes it (a drag on the picture turns the camera and leaves
+ * it open). A drag on the tall depth scale is fine near where it began and ends, when it is long, at the depth
+ * under the finger (`fineDepth`); a finger let go outside the telegraph's grid gives no order. Karta and Sonar
+ * open the chart and the sonar in the same place, and Vyer the view buttons (the dock). The same elements as
+ * elsewhere: style.css lays them out.
  *
  * Expert mode (`Controller.options.expert`, ☰ → Besättning) adds the hand
  * controls: an Auto/Hand switch per axis (a chip on phones), the stern-plane
@@ -59,13 +62,17 @@ import { bindDrag } from './drag';
 import { DEG, angleText, bandBearing, bearing3, bearingTo, fineDepth, fmt, fractionToDepth, gaugeAngle, setText, setTitle, telegraphCell, telegraphGrid, telegraphIndex, timeText } from './mappings';
 import { PANELS, PANEL_SYSTEM, PANEL_TITLE, createPanels, type Panel } from './panels';
 
-export { BAND_HALF_WIDTH, FINE_DEPTH, bandBearing, bandFraction, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex } from './mappings';
+export { BAND_HALF_WIDTH, FINE_BLEND, FINE_DEPTH, FINE_RANGE, bandBearing, bandFraction, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex } from './mappings';
 
 /** Periscope depth counts as the depth target up to this deep [m] (the Periskop button lit). */
 const PERISCOPE_BAND = PERISCOPE_DEPTH + 3;
 /** The Djup button's first target, before any deep target has been given [m]. */
 const FIRST_DEEP = 50;
 const KN = 3600 / 1852;
+/** The gap between the telegraph grid's cells [px], as style.css has it. */
+const GRID_GAP = 6;
+/** A touch on the picture that moves at most this far [px] is a tap (it closes the sheet); further is a drag of the camera. */
+const TAP_SLOP = 8;
 
 /** What an upright phone shows over the chips: one axis's control, or the view buttons. */
 export type Sheet = 'depth' | 'course' | 'speed' | 'views';
@@ -298,22 +305,32 @@ export function createHelm(
     const cell = grid.cells[i]!;
     b.el.style.setProperty('--row', String(cell.row + 1));
     b.el.style.setProperty('--col', String(cell.col + 1));
-    if (b.bell.knots !== 0) b.el.append(h('small', { class: 'helm-bell-kn' }, b.bell.knots < 0 ? `${tr`back`} ${fmt(-b.bell.knots)} kn` : `${fmt(b.bell.knots)} kn`));
+    if (b.bell.knots !== 0) b.el.append(h('small', { class: 'helm-bell-kn' }, b.bell.knots < 0 ? tr`back ${fmt(-b.bell.knots)} kn` : `${fmt(b.bell.knots)} kn`));
   });
   const bellRow = h('div', { class: 'touch-row helm-bells', 'aria-label': tr`Maskintelegraf: tryck eller dra för att välja fart` }, ...bells.map((b) => b.el));
   bellRow.style.setProperty('--cols', String(grid.cols));
   // Phones: the row is a lever. The bells do not take the pointer there (style.css), so tap or drag the row.
   let bellPreview: number | null = null;
+  /** The grid's position under the finger last (upright phones): the gaps between the cells belong to none, and keep it. */
+  let bellAt: number | null = null;
+  const pickCell = (fx: number, fy: number): number | null => {
+    // Let go outside the grid, the finger gives no order: Full back lies next to the chips.
+    if (fx < 0 || fx > 1 || fy < 0 || fy > 1) return (bellAt = null);
+    const { w, h: hgt } = sizeOf(bellRow);
+    const i = telegraphCell(fx, fy, w > 0 ? GRID_GAP / w : 0, hgt > 0 ? GRID_GAP / hgt : 0);
+    if (i !== null) bellAt = i;
+    return bellAt;
+  };
   bindDrag(
     bellRow,
-    (fx, fy) => (isPortrait() ? telegraphCell(fx, fy) : telegraphIndex(fx)),
+    (fx, fy) => (isPortrait() ? pickCell(fx, fy) : telegraphIndex(fx)),
     (i) => {
       if (i !== null && i !== bellPreview) haptic();
       bellPreview = i;
       bells.forEach((b, k) => b.el.classList.toggle('preview', k === i));
     },
     (i) => submit((c) => c.submit({ kind: 'setSpeed', knots: TELEGRAPH[i]!.knots }, 'touch')),
-    { enabled: isCompact },
+    { enabled: isCompact, onStart: () => (bellAt = null) },
   );
   // While the crew runs its own speed for a while (rising, giving the planes way) the bells dim but still take
   // orders, the readout says why, and the telegraph is back at the ordered bell when it ends.
@@ -449,10 +466,18 @@ export function createHelm(
     syncTabs();
   }
   syncTabs();
-  // A tap on the picture closes the sheet (the 3D view lies in #app, under the controls).
+  // A tap on the picture closes the sheet (the 3D view lies in #app, under the controls). A drag there does not:
+  // it turns the camera or the periscope, and on the shared screen's desk the picture is the camera's control.
+  let tapFrom: { x: number; y: number } | null = null;
   document.addEventListener('pointerdown', (e) => {
-    if (sheet !== null && isPortrait() && e.target instanceof Element && e.target.closest('#app')) setSheet(null);
+    tapFrom = sheet !== null && isPortrait() && e.target instanceof Element && e.target.closest('#app') ? { x: e.clientX, y: e.clientY } : null;
   });
+  document.addEventListener('pointerup', (e) => {
+    const from = tapFrom;
+    tapFrom = null;
+    if (from && sheet !== null && Math.hypot(e.clientX - from.x, e.clientY - from.y) <= TAP_SLOP) setSheet(null);
+  });
+  document.addEventListener('pointercancel', () => (tapFrom = null));
   // Turned on its side there are no sheets: nothing stays open unseen (Esc would close it first).
   try {
     window.matchMedia?.(PORTRAIT_QUERY).addEventListener?.('change', () => setSheet(null));
@@ -463,7 +488,7 @@ export function createHelm(
   const centre = h('div', { class: 'helm-centre' }, actions, telegraph);
   viewDock.classList.add('helm-views');
   root.replaceChildren(depthGroup, centre, viewDock, courseGroup, axes, tabBar, panelEl);
-  for (const c of [depthCanvas, band, planesGauge, rudderGauge]) observer?.observe(c);
+  for (const c of [depthCanvas, band, planesGauge, rudderGauge, bellRow]) observer?.observe(c);
 
   function update(t: Telemetry, ctx: HelmContext): void {
     last = { t, ctx };

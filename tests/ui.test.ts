@@ -86,7 +86,9 @@ describe('menu screens', () => {
       expect(upright.textContent).toMatch(/Flikarna längst ner: Karta, Sonar och Vyer/);
       expect(upright.textContent).not.toMatch(/till vänster|till höger|reglaget\./);
       expect(upright.textContent).not.toMatch(/<\/?(b|li)\b/);
-      expect(upright.querySelectorAll('li').length).toBeGreaterThanOrEqual(6);
+      // Short: on a 360x640 phone the card's button must show without scrolling (e2e: layout.spec.ts).
+      expect(upright.querySelectorAll('li').length).toBe(5);
+      expect(upright.textContent).not.toMatch(/tangenterna/);
       // The help tells of both.
       const help = document.createElement('div');
       help.innerHTML = SCREENS.help(state()).value;

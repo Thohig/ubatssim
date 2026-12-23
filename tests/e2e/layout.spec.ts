@@ -67,6 +67,7 @@ for (const size of [
       }
       expect(status.x).toBeCloseTo(8, 0);
       expect(menuBtn.x + menuBtn.width).toBeCloseTo(size.width - 8, 0);
+      expect(menuBtn.width).toBeGreaterThanOrEqual(44);
       // Three chips in a row, as wide and as high as each other; four tabs; all of them large enough for a finger.
       const chips = await rects(page, '.helm-axis');
       expect(chips.length).toBe(3);
@@ -123,7 +124,23 @@ for (const size of [
           expect(scale.height).toBeGreaterThanOrEqual(200);
           expect(buttons.length).toBe(3);
         }
-        if (axis === 'speed') expect(buttons.length).toBe(8);
+        if (axis === 'depth') {
+          // Yta, Periskop and Djup: one stack from the top of the scale.
+          const scale = (await box(page, '.helm-depth-scale'))!;
+          expect(buttons[0]!.y).toBeCloseTo(scale.y, 0);
+          for (const [i, b] of buttons.slice(1).entries()) expect(b.y - (buttons[i]!.y + buttons[i]!.height)).toBeCloseTo(6, 0);
+        }
+        if (axis === 'course') {
+          // Mot bojen as wide as the band over it.
+          const bandBox = (await box(page, '.helm-band'))!;
+          expect(buttons.length).toBe(1);
+          expect(buttons[0]!.width).toBeCloseTo(bandBox.width, 0);
+        }
+        if (axis === 'speed') {
+          expect(buttons.length).toBe(8);
+          // The chip has the ordered speed: nothing over the grid says it once more.
+          expect(await rects(page, `${sheet} .helm-readout`)).toEqual([]);
+        }
       }
       // The chip again closes it, and the controls are as small as before.
       await page.locator('.helm-axis[data-axis="speed"]').click();
@@ -140,7 +157,7 @@ for (const size of [
       errors.check();
     });
 
-    test('Karta, Sonar and Vyer open over the lower part of the screen, and the panels fit', async ({ page }) => {
+    test('Karta, Sonar and Vyer open over the lower part of the screen', async ({ page }) => {
       const errors = watchErrors(page);
       await open(page);
       await toSea(page);
@@ -177,22 +194,50 @@ for (const size of [
         expect(v.y).toBeCloseTo(views[0]!.y, 0);
         expect(v.width).toBeCloseTo(views[0]!.width, 0);
       }
-      // The panels under the plan line take the sheet's place and stay under the status bar.
+      // The plan line's panel takes the sheet's place.
       await page.locator('.helm-plan').click();
       await expect(page.locator('.helm-panel')).toBeVisible();
       await expect(page.locator('#helm > .helm-views')).toBeHidden();
-      for (const name of ['Manöver', 'Ballast', 'Trim', 'Fart', 'El']) {
-        await page.locator('.helm-tab', { hasText: name }).first().click();
-        await expect(page.locator('.helm-tab.on')).toHaveText(name);
-        const at = await noOverlap(page, ['#status', '.helm-panel', '.helm-plan', '.helm-axes', '.tabbar', '#menu-btn']);
-        const status = at('#status');
-        const panel = at('.helm-panel');
-        expect(panel.y, name).toBeGreaterThan(status.y + status.height);
-        expect(panel.x, name).toBeGreaterThanOrEqual(0);
-        expect(panel.x + panel.width, name).toBeLessThanOrEqual(size.width);
-      }
       errors.check();
     });
+
+    // On the smallest of the sizes only, where they have the least room; a test of its own, as it would not
+    // fit in two minutes together with the one above on a slow machine.
+    if (size.height <= 640) {
+      test('the panels under the plan line fit under the status bar, with tabs and buttons large enough', async ({ page }) => {
+        const errors = watchErrors(page);
+        await open(page);
+        await toSea(page);
+        await expect(page.locator('.tabbar')).toBeVisible();
+        await page.locator('.helm-plan').click();
+        await expect(page.locator('.helm-panel')).toBeVisible();
+        for (const name of ['Manöver', 'Ballast', 'Trim', 'Fart', 'El']) {
+          await page.locator('.helm-tab', { hasText: name }).first().click();
+          await expect(page.locator('.helm-tab.on')).toHaveText(name);
+          const at = await noOverlap(page, ['#status', '.helm-panel', '.helm-plan', '.helm-axes', '.tabbar', '#menu-btn']);
+          const status = at('#status');
+          const panel = at('.helm-panel');
+          expect(panel.y, name).toBeGreaterThan(status.y + status.height);
+          expect(panel.x, name).toBeGreaterThanOrEqual(0);
+          expect(panel.x + panel.width, name).toBeLessThanOrEqual(size.width);
+          for (const b of await rects(page, '.helm-panel .helm-tab, .helm-panel .helm-panel-close, .helm-panel .touch-btn:not([hidden])')) expect(b.height, name).toBeGreaterThanOrEqual(44);
+        }
+        errors.check();
+      });
+
+      test('the introduction shows its button without scrolling', async ({ page }) => {
+        await open(page, { crewIntroSeen: false });
+        await page.locator('[data-action="toSea"]').click();
+        const go = page.locator('[data-action="introDone"]');
+        await expect(go).toBeVisible({ timeout: 60_000 });
+        const b = (await go.boundingBox())!;
+        expect(b.y + b.height).toBeLessThanOrEqual(size.height);
+        // It tells of the boxes and the tabs, not of left and right.
+        await expect(page.locator('ul.intro')).toContainText('Rutorna Djup, Kurs och Fart');
+        await go.click();
+        await expect(page.locator('.tabbar')).toBeVisible();
+      });
+    }
   });
 }
 
@@ -244,6 +289,9 @@ test.describe('tablet, portrait (768×1024)', () => {
     const tabs = await rects(page, '.tabbar-tab');
     expect(tabs[0]!.x).toBeCloseTo(axes.x, 0);
     expect(tabs[3]!.x + tabs[3]!.width).toBeCloseTo(axes.x + axes.width, 0);
+    // The top row keeps to the same column: the status bar from its left edge, ☰ at its right.
+    expect(at('#status').x).toBeCloseTo(axes.x, 0);
+    expect(at('#menu-btn').x + at('#menu-btn').width).toBeCloseTo(axes.x + axes.width, 0);
     await page.locator('.helm-axis[data-axis="depth"]').click();
     await expect(page.locator('.helm-sheet[data-axis="depth"]')).toBeVisible();
     const sheet = (await box(page, '.helm-sheet[data-axis="depth"]'))!;

@@ -69,7 +69,12 @@ function canvas2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   return ctx;
 }
 
-/** From this height [px] the depth scale is drawn as the tall one, and from `TALL_BAND` the compass band as the large one. */
+/**
+ * From `WIDE_SCALE` [px] wide the depth scale has the larger figures and says the target beside its mark (the
+ * sheet on an upright phone, also the lower one in the periscope; elsewhere the scale is a narrow strip), and
+ * from `TALL_SCALE` high it has room for more ticks; from `TALL_BAND` the compass band is drawn as the large one.
+ */
+const WIDE_SCALE = 120;
 const TALL_SCALE = 200;
 const TALL_BAND = 56;
 
@@ -113,13 +118,13 @@ export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: 
     g.setLineDash([]);
   }
   // Ticks. The tall scale (the sheet on an upright phone) has room for more of them and for larger figures.
-  const tall = H >= TALL_SCALE;
-  g.font = tall ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
+  const large = w >= WIDE_SCALE;
+  g.font = large ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
   g.textBaseline = 'middle';
-  for (const d of tall ? [10, 25, 50, 75, 100, 150, 200, 250] : [10, 25, 50, 100, 200]) {
+  for (const d of large && H >= TALL_SCALE ? [10, 25, 50, 75, 100, 150, 200, 250] : large ? [10, 25, 50, 100, 150, 200, 250] : [10, 25, 50, 100, 200]) {
     g.fillStyle = col.muted;
-    g.fillRect(0, y(d), tall ? 8 : 5, 1);
-    g.fillText(String(d), tall ? 12 : 7, y(d));
+    g.fillRect(0, y(d), large ? 8 : 5, 1);
+    g.fillText(String(d), large ? 12 : 7, y(d));
   }
   // Periscope depth.
   g.fillStyle = col.accent;
@@ -152,7 +157,7 @@ export function drawDepthScale(canvas: HTMLCanvasElement, t: Telemetry, target: 
     g.closePath();
     g.fill();
     // The tall scale says the target beside its mark: the finger may hide the chip under the sheet.
-    if (tall && target > 0) {
+    if (large && target > 0) {
       g.fillRect(w * 0.45, ty - 0.5, w * 0.55 - 10, 1);
       g.font = '600 13px system-ui, sans-serif';
       g.textAlign = 'right';
@@ -256,7 +261,7 @@ export function drawGauge(canvas: HTMLCanvasElement, vertical: boolean, cmd: num
   const pos = (a: number) => (0.5 + Math.max(-1, Math.min(1, a / max)) / 2) * len;
   g.fillStyle = col.water;
   g.fillRect(0, 0, w, H);
-  g.font = (vertical ? H >= TALL_SCALE : H >= TALL_BAND) ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
+  g.font = (vertical ? w >= WIDE_SCALE : H >= TALL_BAND) ? '11px system-ui, sans-serif' : '9px system-ui, sans-serif';
   g.fillStyle = col.muted;
   for (const a of [-20, -10, 0, 10, 20]) {
     const p = pos(a);
