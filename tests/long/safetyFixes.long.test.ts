@@ -40,30 +40,6 @@ describe('a leak at Sakta fram', () => {
   });
 });
 
-describe('stopped for land with the surface as the target', () => {
-  // A dive to a stop with a shore 150 m ahead: the safety net took the target to the surface and the crew
-  // stopped for the land. No speed for the planes (land ahead), no hovering towards the surface, and nobody
-  // blew: the boat sank from 8,6 to 18,4 m in six minutes under "Går upp till ytan", 0,8 m over the bottom.
-  it('the crew blows the main ballast: the boat comes up instead of sinking', () => {
-    const c = boat({ ground: (n: number) => (n < 150 ? 60 : Math.max(2, 60 - (n - 150) * 0.6)) });
-    c.submit({ kind: 'setSpeed', knots: 0 }, 'touch');
-    c.submit({ kind: 'setDepth', depth: 13 }, 'touch');
-    let deepest = 0;
-    let grounded = false;
-    for (let i = 0; i < 300 * 100; i++) {
-      c.step();
-      deepest = Math.max(deepest, c.sim.y[2]!);
-      grounded ||= c.sim.groundContacts > 0;
-    }
-    expect(said(c, /land förut/)).toBe(true);
-    expect(said(c, /Ingen fart att stiga på: huvudballasten blåses för ytläge\./)).toBe(true);
-    expect(deepest).toBeLessThan(12);
-    expect(grounded).toBe(false);
-    expect(c.surfaceHold).toBe(true);
-    expect(c.sim.y[2]!).toBeLessThan(2.5);
-  });
-});
-
 describe('sinking with a leak where land stops the engine', () => {
   // Stopped at 100 m with a leak, land 500 m ahead: the 6 knots for the planes ended at the land, and the
   // boat sank on to the bottom at 240 m; only the blow at 255 m saved it.

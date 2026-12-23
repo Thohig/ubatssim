@@ -33,11 +33,12 @@ function stopFrom(kn: number, order: number) {
 }
 
 describe('Stopp', () => {
-  it('backs full as a crew does: from 8 knots stopped within 70 s and 200 m (it took 205 s)', () => {
+  // The shaft reverses at 0,5 rev/s² in a stop from headway (`rpsSlewStop`): at 0,15 the same stop took 58 s and 147 m.
+  it('backs full as a crew does: from 8 knots stopped within 50 s and 110 m (it took 205 s)', () => {
     const r = stopFrom(8, 0);
     expect(r.t).toBeGreaterThan(0);
-    expect(r.t).toBeLessThan(70);
-    expect(r.distance).toBeLessThan(200);
+    expect(r.t).toBeLessThan(50);
+    expect(r.distance).toBeLessThan(110);
     // It does not go on astern: the shaft comes back to zero.
     expect(r.uMin).toBeGreaterThan(-0.3);
   });
@@ -57,6 +58,61 @@ describe('Stopp', () => {
     expect(r.t).toBeLessThan(30);
     expect(r.distance).toBeLessThan(12);
     expect(r.uMin).toBeGreaterThan(-0.05);
+  });
+
+  // Almost all of a stop from a creep was the time the shaft took to reverse: 22 m from 2 knots and 37 m from 3.
+  it.each([
+    [2, 14, 21],
+    [3, 25, 26],
+  ])('from %d knots the boat is stopped within %d m and %d s', (kn, metres, seconds) => {
+    const r = stopFrom(kn, 0);
+    expect(r.t).toBeGreaterThan(0);
+    expect(r.t).toBeLessThan(seconds);
+    expect(r.distance).toBeLessThan(metres);
+    expect(r.uMin).toBeGreaterThan(-0.05);
+  });
+
+  /**
+   * The fastest the shaft command moves astern-wards and ahead-wards [rev/s²] over `seconds` s after `order` at `kn`
+   * knots. The one step where the command follows the shaft's limit from 180 to 108 rpm, as the way comes off, is
+   * left out.
+   */
+  function commandRates(kn: number, order: number, seconds: number) {
+    const c = new Controller(new Simulation({ area: 'atlantic', depth: 50, designTrim: true, speed: Math.max(0, kn) * KN }));
+    c.crewTakesAll();
+    c.submit({ kind: 'setSpeed', knots: kn }, 'keyboard');
+    for (let i = 0; i < (kn < 0 ? 12000 : 500); i++) c.step();
+    c.submit({ kind: 'setSpeed', knots: order }, 'keyboard');
+    let down = 0;
+    let up = 0;
+    let last = c.sim.commands.rps;
+    for (let i = 0; i < seconds * 100; i++) {
+      c.step();
+      const d = (c.sim.commands.rps - last) / 0.01;
+      const limitStep = last < -c.sim.cfg.propulsion.maxRpsAstern - 1e-9 && Math.abs(c.sim.commands.rps + c.sim.cfg.propulsion.maxRpsAstern) < 1e-9;
+      last = c.sim.commands.rps;
+      if (limitStep) continue;
+      down = Math.max(down, -d);
+      up = Math.max(up, d);
+    }
+    return { down, up };
+  }
+
+  it('the fast reversal is for the stop from headway only: astern-wards at 0,5 rev/s², back to zero at 0,15', () => {
+    const stop = commandRates(8, 0, 90);
+    expect(stop.down).toBeCloseTo(0.5, 6);
+    expect(stop.up).toBeLessThanOrEqual(0.15 + 1e-9);
+    expect(stop.up).toBeGreaterThan(0.1);
+  });
+
+  it.each([
+    ['a lower bell ahead (8 → 4 knots)', 8, 4],
+    ['a higher one (4 → 12 knots)', 4, 12],
+    ['astern from ahead (4 → −3 knots)', 4, -3],
+    ['a stop from sternway (−3 → 0 knots)', -3, 0],
+  ])('…not for %s: the command moves at 0,15 rev/s² at most', (_, kn, order) => {
+    const r = commandRates(kn, order, 90);
+    expect(Math.max(r.down, r.up)).toBeLessThanOrEqual(0.15 + 1e-9);
   });
 
   // The command stood at the braking limit when the full astern ended, and the shaft was still turning astern

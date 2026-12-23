@@ -78,7 +78,10 @@ describe('a pocket up-current of a rock', () => {
   it('the crew stops before the pocket, where the current carries the boat clear, and backs away', () => {
     const c = boat({ current: { speed: 0.4, toward: Math.PI / 2, decay: 5000 } });
     const grounded = run(c, 300);
-    expect(said(c, /strömmen sätter mot grund förut! Besättningen stoppar\./)).toBe(true);
+    // (Said as the current's set while the crew reckoned with the old, longer stop, 53 m from 4 knots: it stopped
+    // at 218 m and lay at 271 m. With the stop as it is now, 29 m, the crew stops at 241 m, where the rock is
+    // also land on its track within the margin it stops for, lies at 270 m as before and backs away.)
+    expect(said(c, /(strömmen sätter mot grund|land rätt) förut! Besättningen stoppar\./)).toBe(true);
     expect(said(c, /grunt både för och akter/)).toBe(false);
     expect(grounded).toBe(false);
     // The bow (30 m ahead of the middle) never came in beside the rock, which begins at 300 m.

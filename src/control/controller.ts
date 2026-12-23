@@ -358,7 +358,9 @@ export class Controller {
     this.watchAscent(tel);
     this.watchStoppedBelow(tel);
     const target = this.conn.drive(tel, input);
-    const slew = this.autopilot.tuning.rpsSlew * DT;
+    // A stop from headway reverses the shaft faster than other speed changes (`rpsSlewStop`).
+    const reversing = this.conn.crashStopping && tel.u > 0 && target < this.rpsCmd;
+    const slew = (reversing ? this.autopilot.tuning.rpsSlewStop : this.autopilot.tuning.rpsSlew) * DT;
     this.rpsCmd += Math.max(-slew, Math.min(slew, target - this.rpsCmd));
     sim.commands.rps = this.rpsCmd;
 

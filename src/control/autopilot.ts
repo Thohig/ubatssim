@@ -155,6 +155,15 @@ export const AUTOPILOT_TUNING = {
   maxPitchBoost: 2,
   /** Shaft speed command slew rate [rev/s per s]. */
   rpsSlew: 0.15,
+  /**
+   * …and the rate at which the command goes astern in a stop from headway (`Conn.crashStopping`: Stopp, and the
+   * crew's stops for land): the reversal of an electric motor, which its torque limits and not a ramp. With the
+   * shaft's inertia (2π·J·0,5 = 63 kNm) and the propeller turning astern against the way on, the motor peaks at
+   * 145 kNm of its 160 kNm in a stop from 19 knots and never meets the limit (measured; at 0,8 it does): 240 rpm
+   * ahead to 180 rpm astern in 14 s. Not for other speed changes, not for a stop from sternway, and not for the
+   * way back to zero at the end of the stop, which `CONN.stopEase` is tuned for. APPROX.
+   */
+  rpsSlewStop: 0.5,
 } as const;
 
 export interface AutopilotInput {

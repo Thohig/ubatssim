@@ -24,21 +24,33 @@ describe('grounding', () => {
     c.submit({ kind: 'setDepth', depth: 80 }, 'keyboard');
     let warnedAt = -1;
     let speedAtWarning = 0;
+    let orderedBefore = 0;
+    let speedAtTouch = 0;
     for (let i = 0; i < 1000 * 100; i++) {
+      orderedBefore = c.setpoints.speed;
       c.step();
       if (warnedAt < 0 && c.log.some((e) => /grunt förut/.test(e.text))) {
         warnedAt = c.sim.t;
         c.step(); // the crew's speed order is carried out at the next step
         speedAtWarning = c.setpoints.speed;
       }
-      if (c.sim.groundContacts > 0) break;
+      if (c.sim.groundContacts > 0) {
+        speedAtTouch = Math.hypot(c.sim.y[7]!, c.sim.y[8]!, c.sim.y[9]!);
+        break;
+      }
     }
     expect(warnedAt).toBeGreaterThan(0);
     expect(speedAtWarning).toBeLessThanOrEqual(4);
     for (let i = 0; i < 10; i++) c.step();
     // Land the boat cannot climb over in time: full astern before it (trimAssist.ts, `watchWall`).
     expect(c.log.some((e) => /land förut! Besättningen slår full back/.test(e.text))).toBe(true);
-    if (c.sim.groundContacts > 0) expect(c.log.some((e) => e.text === 'Stopp i maskin efter grundstötningen.')).toBe(true);
+    // If it touches with the engine going, the crew stops it. With the shaft reversing faster for a stop the boat
+    // lies still 23 m earlier (2001 m east instead of 2024), 400 kg heavy as before but sinking 0,06 m/s where it
+    // used to come to rest level (the screw going astern with the bow 10° up drives it down): hovering, it
+    // settles on the bottom 7 m below at 0,05 m/s 90 s later, already 280 kg light, and lifts again (it used to
+    // turn 1,3 m over it). The engine has been stopped for a minute and a half then, so there is nothing to stop.
+    if (c.sim.groundContacts > 0 && orderedBefore !== 0) expect(c.log.some((e) => e.text === 'Stopp i maskin efter grundstötningen.')).toBe(true);
+    if (c.sim.groundContacts > 0 && orderedBefore === 0) expect(speedAtTouch).toBeLessThan(0.1);
     expect(c.setpoints.speed).toBe(0);
   });
 
