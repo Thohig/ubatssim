@@ -69,6 +69,35 @@ describe('menu screens', () => {
     expect(div.textContent).toMatch(/Inget loggat/);
   });
 
+  it('the introduction says where the controls are: left and right, or on an upright phone the boxes and the tabs', () => {
+    const real = window.matchMedia;
+    const screen = (upright: boolean) => {
+      window.matchMedia = ((q: string) => ({ matches: upright && q.includes('portrait'), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+      const div = document.createElement('div');
+      div.innerHTML = SCREENS.intro(state()).value;
+      return div;
+    };
+    try {
+      const wide = screen(false);
+      expect(wide.textContent).toMatch(/till vänster/);
+      expect(wide.textContent).not.toMatch(/Rutorna|Flikarna/);
+      const upright = screen(true);
+      expect(upright.textContent).toMatch(/Rutorna Djup, Kurs och Fart längst ner/);
+      expect(upright.textContent).toMatch(/Flikarna längst ner: Karta, Sonar och Vyer/);
+      expect(upright.textContent).not.toMatch(/till vänster|till höger|reglaget\./);
+      expect(upright.textContent).not.toMatch(/<\/?(b|li)\b/);
+      // Short: on a 360x640 phone the card's button must show without scrolling (e2e: layout.spec.ts).
+      expect(upright.querySelectorAll('li').length).toBe(5);
+      expect(upright.textContent).not.toMatch(/tangenterna/);
+      // The help tells of both.
+      const help = document.createElement('div');
+      help.innerHTML = SCREENS.help(state()).value;
+      expect(help.textContent).toMatch(/Upprätt mobil eller platta/);
+    } finally {
+      window.matchMedia = real;
+    }
+  });
+
   it('the help no longer speaks of a console, nor of weapons and corvettes', () => {
     const div = document.createElement('div');
     div.innerHTML = SCREENS.help(state()).value;

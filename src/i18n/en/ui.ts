@@ -315,4 +315,15 @@ export const UI: Readonly<Record<string, string>> = {
   '+1 knop': '+1 knot',
   'Fartmål 1 knop högre': 'Speed target 1 knot higher',
   'Propellervarv 0': 'Shaft speed 0',
+  // src/ui/helm/index.ts, src/ui/views.ts: the upright phone's chips, tab bar and view sheet
+  'Djup: visa eller dölj djupskalan': 'Depth: show or hide the depth scale',
+  'Kurs: visa eller dölj kompassen': 'Course: show or hide the compass',
+  'Fart: visa eller dölj maskintelegrafen': 'Speed: show or hide the engine telegraph',
+  'Djup, kurs och fart': 'Depth, course and speed',
+  Styr: 'Steer',
+  Karta: 'Chart',
+  'Styrning, sjökort, sonar och vyer': 'Steering, chart, sonar and views',
+  Vy: 'View',
+  Radarmast: 'Radar mast',
+  'back {} kn': 'ast. {} kn',
 };

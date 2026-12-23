@@ -23,7 +23,8 @@ import { SUBMARINE } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { tr, shown } from '../i18n/lang';
 import { T } from '../i18n/mark';
-import { COMPACT_QUERY, isCompact } from './compact';
+import { COMPACT_QUERY, PORTRAIT_QUERY, isCompact, isPortrait } from './compact';
+import { h } from './dom';
 
 export type ViewMode = 'external' | 'bridge' | 'periscope' | 'control' | 'cutaway';
 
@@ -556,11 +557,14 @@ const ICONS = {
 const icon = (k: keyof typeof ICONS) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg>`;
 /** The buttons that move to the dock on computers (`dock`, a column at the right edge), in their order there. */
 const DOCKED = ['view', 'chart', 'sonar', 'periscope', 'snorkel', 'radar'] as const;
+/** The buttons in the dock on an upright phone, where it is the sheet under the Vyer tab (the tab bar has Karta and Sonar). */
+const SHEET = ['view', 'periscope', 'snorkel', 'radar'] as const;
 
 /**
  * Buttons for the views next to the menu button (mouse and touch), and Karta
- * and Sonar. On phones (style.css) only "Vyer ▾" shows; it folds the others
- * out, and a choice folds them in. On computers Vy, Per, Snork, the radar mast, Karta and
+ * and Sonar. On phones held sideways (style.css) only "Vyer ▾" shows; it folds the others
+ * out, and a choice folds them in. On upright phones Vy and the masts go to `dock`, which the
+ * screen controls show as a sheet under the Vyer tab, with their names. On computers Vy, Per, Snork, the radar mast, Karta and
  * Sonar (icons) go to `dock`, between the telegraph and the course; Zoom,
  * Brg, Ovan and Hela stay at the top right, where they follow the view.
  */
@@ -584,6 +588,9 @@ export function bindViewButtons(
     <button type="button" data-v="station" title="${tr`Nästa plats i manöverrummet (←/→)`}" aria-label="${tr`Nästa plats i manöverrummet`}">${tr`Plats`}</button>
     <button type="button" data-v="chart" class="icon" title="${tr`Sjökortet (K)`}" aria-label="${tr`Sjökortet`}">${icon('chart')}</button>
     <button type="button" data-v="sonar" class="icon" title="${tr`Sonaren (H)`}" aria-label="${tr`Sonaren`}">${icon('sonar')}</button>`;
+  // The names under the icons, shown in the sheet under the Vyer tab on an upright phone (style.css).
+  const names = { view: tr`Vy`, periscope: tr`Periskop`, snorkel: tr`Snorkel`, radar: tr`Radarmast` };
+  for (const [v, name] of Object.entries(names)) root.querySelector(`[data-v="${v}"]`)?.append(h('span', { class: 'vb-label' }, name));
   const all = [...root.querySelectorAll<HTMLButtonElement>('button')];
   const view = root.querySelector<HTMLButtonElement>('[data-v="view"]')!;
   const per = root.querySelector<HTMLButtonElement>('[data-v="periscope"]')!;
@@ -622,15 +629,17 @@ export function bindViewButtons(
     menu.setAttribute('aria-expanded', String(open));
     menu.textContent = open ? tr`Vyer ▴` : tr`Vyer ▾`;
   };
-  // Computers: the view buttons in the column at the right edge; phones: all under Vyer ▾, in their order.
+  // Computers: the view buttons in the column at the right edge; phones held sideways: all under Vyer ▾, in
+  // their order; upright phones: Vy and the masts in the dock (the sheet under the Vyer tab).
   const place = () => {
     if (!dock) return;
     if (isCompact()) root.append(...all);
-    else for (const v of DOCKED) dock.append(all.find((b) => b.dataset.v === v)!);
+    for (const v of isPortrait() ? SHEET : isCompact() ? [] : DOCKED) dock.append(all.find((b) => b.dataset.v === v)!);
   };
   place();
   try {
     window.matchMedia?.(COMPACT_QUERY).addEventListener?.('change', place);
+    window.matchMedia?.(PORTRAIT_QUERY).addEventListener?.('change', place);
   } catch {
     // No media queries (tests): the first placement stays.
   }

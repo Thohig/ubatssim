@@ -7,6 +7,9 @@ const PANELS = ['#instruments', '#top-center', '#view-btns', '#helm', '#mode', '
 for (const size of [
   { name: 'desktop', width: 1280, height: 800 },
   { name: 'phone', width: 375, height: 812 },
+  // Short phones: in the periscope the plan line gives its room to the sheet, and the depth scale is lower.
+  { name: 'small phone', width: 360, height: 640 },
+  { name: 'smallest phone', width: 320, height: 568 },
   { name: 'phone, landscape', width: 812, height: 375 },
 ]) {
   test(`nothing covers the periscope's cross hair (${size.name})`, async ({ page }) => {
@@ -24,6 +27,23 @@ for (const size of [
       if (!b) continue;
       const coversCentre = b.x <= cx && cx <= b.x + b.width && b.y <= cy && cy <= b.y + b.height;
       expect(coversCentre, p).toBe(false);
+    }
+    // An upright phone with a sheet open: whichever it is, the controls stay under the cross hair (the depth scale
+    // is lower in the periscope, and on a short screen the plan line gives the sheet its room).
+    if (size.height > size.width) {
+      for (const axis of ['depth', 'course', 'speed']) {
+        await page.locator(`.helm-axis[data-axis="${axis}"]`).click();
+        await expect(page.locator(`.helm-sheet[data-axis="${axis}"]`)).toBeVisible();
+        const b = (await box(page, '#helm'))!;
+        expect(b.y, axis).toBeGreaterThan(cy);
+        // Still something to aim on and to press.
+        if (axis === 'depth') expect((await box(page, '.helm-depth-scale'))!.height).toBeGreaterThanOrEqual(140);
+        const small = await page.locator(`.helm-sheet[data-axis="${axis}"] button:not([hidden])`).evaluateAll((bs) => bs.map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && (r.height < 44 || r.width < 44)).length);
+        expect(small, axis).toBe(0);
+      }
+      await page.locator('.tabbar-tab[data-tab="views"]').click();
+      await expect(page.locator('#helm > .helm-views')).toBeVisible();
+      expect((await box(page, '#helm'))!.y, 'views').toBeGreaterThan(cy);
     }
     errors.check();
   });

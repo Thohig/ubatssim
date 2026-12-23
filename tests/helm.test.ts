@@ -4,7 +4,7 @@ import { Controller, SPEED_DUTY } from '../src/control/controller';
 import { LOCK_TEXT, PERISCOPE_DEPTH, TELEGRAPH, telegraphStep } from '../src/control/crew';
 import { LIMITS } from '../src/control/parser';
 import { Simulation, type InitialConditions } from '../src/sim/simulation';
-import { BAND_HALF_WIDTH, bandBearing, bandFraction, createHelm, depthToFraction, fractionToDepth, gaugeAngle, telegraphIndex, type HelmContext } from '../src/ui/helm';
+import { BAND_HALF_WIDTH, FINE_BLEND, FINE_DEPTH, FINE_RANGE, bandBearing, bandFraction, createHelm, depthToFraction, fineDepth, fractionToDepth, gaugeAngle, telegraphCell, telegraphGrid, telegraphIndex, type HelmContext, type HelmNav } from '../src/ui/helm';
 import { bindLog, bindLogToggle, lineLife, LIVE_LINES } from '../src/ui/log';
 import { statusFields } from '../src/ui/statusBar';
 import { bindKeyboard } from '../src/ui/keyboard';
@@ -21,22 +21,23 @@ function crewGame(initial: InitialConditions = { depth: 30, designTrim: true }) 
 }
 
 /** A helm bound to a controller, with its root, the update function and a way to refresh it. */
-function helm(c: Controller, waypoint: [number, number] | null = null) {
+function helm(c: Controller, waypoint: [number, number] | null = null, nav?: HelmNav) {
   const root = document.createElement('div');
   document.body.append(root);
   const ctx: HelmContext = { ctrl: c, waypoint };
-  const update = createHelm(root, () => ctx);
+  const update = createHelm(root, () => ctx, undefined, nav);
   const refresh = () => update(c.sim.telemetry(), ctx);
   refresh();
-  return { root, refresh };
+  return { root, refresh, update };
 }
 
 /** Pointer events at a fraction of an element's box (the box is stubbed: happy-dom has no layout). */
-function drag(el: Element, from: [number, number], to: [number, number]) {
+function drag(el: Element, from: [number, number], ...path: [number, number][]) {
+  const to = path[path.length - 1]!;
   el.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 200, right: 100, bottom: 200, x: 0, y: 0, toJSON: () => ({}) });
   const ev = (type: string, [fx, fy]: [number, number]) => el.dispatchEvent(new MouseEvent(type, { clientX: fx * 100, clientY: fy * 200, bubbles: true }));
   ev('pointerdown', from);
-  ev('pointermove', to);
+  for (const p of path) ev('pointermove', p);
   ev('pointerup', to);
 }
 
@@ -555,9 +556,9 @@ describe('view buttons follow the situation', () => {
   });
 });
 
-/** Pretends the screen is a phone (compact.ts reads the media query). */
-function phone(on: boolean) {
-  window.matchMedia = ((q: string) => ({ matches: on, media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+/** Pretends the screen is a phone, held sideways or upright (compact.ts reads the media queries). */
+function phone(on: boolean, upright = false) {
+  window.matchMedia = ((q: string) => ({ matches: on && (upright || !q.includes('portrait')), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
 }
 
 describe('the phone layout', () => {
@@ -566,7 +567,7 @@ describe('the phone layout', () => {
     window.matchMedia = realMatchMedia;
   });
 
-  it('the telegraph is a lever: a tap or a drag along it orders the position on release', () => {
+  it('held sideways the telegraph is a lever: a tap or a drag along it orders the position on release', () => {
     expect(telegraphIndex(0)).toBe(0);
     const stop = TELEGRAPH.findIndex((b) => b.knots === 0);
     expect(telegraphIndex((stop + 0.5) / TELEGRAPH.length)).toBe(stop);
@@ -663,6 +664,288 @@ describe('the phone layout', () => {
     expect(f.trim).toBe('Neutral');
     expect(statusFields({ ...c.sim.telemetry(), u: -2 * KN }).speed).toBe('back 2,0 kn');
     expect(statusFields({ ...c.sim.telemetry(), grounded: true }).keelAlarm).toBe(true);
+  });
+});
+
+describe('the upright phone', () => {
+  const realMatchMedia = window.matchMedia;
+  afterEach(() => {
+    window.matchMedia = realMatchMedia;
+  });
+  const chip = (root: Element, axis: string) => root.querySelector<HTMLButtonElement>(`.helm-axis[data-axis="${axis}"]`)!;
+  const part = (root: Element, axis: string, what: string) => chip(root, axis).querySelector(`.helm-axis-${what}`)!.textContent;
+  const tabBtn = (root: Element, id: string) => root.querySelector<HTMLButtonElement>(`.tabbar-tab[data-tab="${id}"]`)!;
+  const navStub = () => {
+    const nav = { now: null as 'chart' | 'sonar' | null, mode: () => nav.now, toggle: (m: 'chart' | 'sonar') => void (nav.now = nav.now === m ? null : m) };
+    return nav;
+  };
+
+  it('the telegraph as a grid: ahead in the upper row, Stopp and astern under it, slow to full in both', () => {
+    const { cols, cells } = telegraphGrid();
+    expect(cols).toBe(4);
+    const at = (row: number, col: number) => TELEGRAPH[cells.findIndex((c) => c.row === row && c.col === col)]?.knots;
+    expect([0, 1, 2, 3].map((col) => at(0, col))).toEqual([4, 8, 12, 19]);
+    expect([0, 1, 2, 3].map((col) => at(1, col))).toEqual([0, -2, -4, -7]);
+    // Every position has a cell of its own, and the point in the middle of the cell finds it.
+    expect(new Set(cells.map((c) => `${c.row},${c.col}`)).size).toBe(TELEGRAPH.length);
+    cells.forEach((c, i) => expect(telegraphCell((c.col + 0.5) / cols, (c.row + 0.5) / 2)).toBe(i));
+    // The corners are in the grid; beyond the edges there is no position (a finger let go there gives no order).
+    expect(TELEGRAPH[telegraphCell(0, 1)!]!.knots).toBe(0);
+    expect(TELEGRAPH[telegraphCell(1, 0)!]!.knots).toBe(19);
+    expect(telegraphCell(1.2, 0.2)).toBeNull();
+    expect(telegraphCell(-0.01, 0.49)).toBeNull();
+    expect(telegraphCell(0.5, -0.05)).toBeNull();
+    expect(telegraphCell(0.9, 1.1)).toBeNull();
+    // The gaps between the cells belong to no position: 6 px of a 341 x 110 px grid.
+    const gx = 6 / 341;
+    const gy = 6 / 110;
+    cells.forEach((c, i) => expect(telegraphCell((c.col + 0.5) / cols, (c.row + 0.5) / 2, gx, gy)).toBe(i));
+    expect(telegraphCell(0.5, 0.5, gx, gy)).toBeNull(); // between the rows, and between Halv and Marsch
+    expect(telegraphCell(0.125, 0.5, gx, gy)).toBeNull(); // between Sakta fram and Stopp
+    expect(telegraphCell(0.25, 0.75, gx, gy)).toBeNull(); // between Stopp and Sakta back
+    expect(TELEGRAPH[telegraphCell(0.25 - gx, 0.75, gx, gy)!]!.knots).toBe(0);
+    expect(TELEGRAPH[telegraphCell(0.25 + gx, 0.75, gx, gy)!]!.knots).toBe(-2);
+    expect(TELEGRAPH[telegraphCell(1, 1, gx, gy)!]!.knots).toBe(-7);
+  });
+
+  it('a finger let go outside the grid orders nothing, also just over or under it', () => {
+    phone(true, true);
+    const c = crewGame({ designTrim: true });
+    const { root } = helm(c);
+    const grid = root.querySelector('.helm-bells')!;
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    c.step();
+    // From Full back down onto the chips, from Marsch up onto the plan line, and from Stopp out to the left.
+    drag(grid, [0.9, 0.75], [0.9, 1.25]);
+    drag(grid, [0.6, 0.25], [0.6, -0.25]);
+    drag(grid, [0.1, 0.75], [-0.05, 0.75]);
+    c.step();
+    expect(c.setpoints.speed).toBe(8);
+    // Back inside before it lifts, it orders the position it is on.
+    drag(grid, [0.9, 0.75], [0.9, 1.25], [0.6, 0.75]);
+    c.step();
+    expect(c.setpoints.speed).toBe(-4);
+  });
+
+  it('a tap on a position orders it on release, and a finger that slides on orders the one it lifts from', () => {
+    phone(true, true);
+    const c = crewGame({ designTrim: true });
+    const { root, refresh } = helm(c);
+    const grid = root.querySelector('.helm-bells')!;
+    drag(grid, [0.9, 0.25], [0.9, 0.25]);
+    c.step();
+    expect(c.setpoints.speed).toBe(19);
+    drag(grid, [0.1, 0.75], [0.6, 0.75]);
+    c.step();
+    expect(c.setpoints.speed).toBe(-4);
+    refresh();
+    expect(root.querySelector('.helm-bell.on')?.getAttribute('title')).toBe('Halv back');
+    // Each position says its speed under the name; Stopp needs none.
+    expect(byTitle(root, 'Halv fram').textContent).toBe('Halv8 kn');
+    expect(byTitle(root, 'Halv back').textContent).toBe('Halvback 4 kn');
+    expect(byTitle(root, 'Stopp').textContent).toBe('Stopp');
+  });
+
+  it('a drag on the tall depth scale is fine: a tap is the scale\'s own depth, a drag never moves faster than the scale or FINE_DEPTH', () => {
+    const H = 320;
+    for (const f of [0, 0.1, 0.21, 0.4, 0.58, 0.9, 1]) expect(fineDepth(f, f, H)).toBe(fractionToDepth(f));
+    // From 100 m, 20 px down: 5 m deeper, where the scale itself would jump 25 m.
+    const f100 = depthToFraction(100);
+    expect(fineDepth(f100, f100, H)).toBe(100);
+    expect(fineDepth(f100, f100 + 20 / H, H)).toBe(100 + 20 * FINE_DEPTH);
+    expect(fractionToDepth(f100 + 20 / H)).toBe(125);
+    expect(fineDepth(f100, f100 - 40 / H, H)).toBe(100 - 40 * FINE_DEPTH);
+    // Near the surface the scale is the finer one, and the drag follows it.
+    const f2 = depthToFraction(2);
+    expect(fineDepth(f2, f2 + 12 / H, H)).toBe(fractionToDepth(f2 + 12 / H));
+    // The same steps as a tap, periscope depth too, and the ends hold.
+    expect(fineDepth(depthToFraction(20), depthToFraction(20) - 28 / H, H)).toBe(PERISCOPE_DEPTH);
+    expect(fineDepth(1, 1.4, H)).toBe(fractionToDepth(1));
+    expect(fineDepth(f2, -1, H)).toBe(0);
+    // Near where the finger went down the drag is fine …
+    for (let px = -FINE_RANGE; px <= FINE_RANGE; px += 7) {
+      const d = fineDepth(f100, f100 + px / H, H);
+      expect(Math.abs(d - 100)).toBeLessThanOrEqual(Math.abs(px) * FINE_DEPTH + 2.5);
+    }
+    // … and a long drag ends at the depth under the finger, as a tap there: from the surface to the foot of the
+    // scale, and from deep down up to the surface.
+    for (const [f0, f] of [[0.03, 0.95], [0.4, 0.95], [0.9, 0.1], [0.95, 0], [0.2, 0.75], [0.6, 0.2]] as const) {
+      expect(Math.abs(f - f0) * H).toBeGreaterThanOrEqual(FINE_RANGE + FINE_BLEND);
+      expect(fineDepth(f0, f, H), `${f0} → ${f}`).toBe(fractionToDepth(f));
+    }
+    // In between it goes over from the one to the other without a jump or a step back: every pixel moves the
+    // target on, or leaves it.
+    for (const from of [f2, depthToFraction(30), f100, depthToFraction(200)]) {
+      for (const dir of [1, -1]) {
+        let before = fineDepth(from, from, H);
+        for (let px = 1; px <= 320; px++) {
+          const d = fineDepth(from, from + (dir * px) / H, H);
+          expect(d % 5 === 0 || d === PERISCOPE_DEPTH).toBe(true);
+          expect((d - before) * dir, `${px} px ${dir > 0 ? 'down' : 'up'} from ${before} m`).toBeGreaterThanOrEqual(0);
+          expect(Math.abs(d - before)).toBeLessThanOrEqual(15);
+          before = d;
+        }
+      }
+    }
+  });
+
+  it('the chips say the reading and where it goes; Hand, the crew\'s own speed and its reason', () => {
+    const c = crewGame({ depth: 60, designTrim: true });
+    const { root, refresh } = helm(c);
+    expect(part(root, 'depth', 'value')).toBe('60 m');
+    expect(part(root, 'depth', 'target')).toBe('→ 60 m');
+    expect(part(root, 'course', 'value')).toBe('000°');
+    expect(part(root, 'course', 'target')).toBe('→ 000°');
+    expect(part(root, 'speed', 'value')).toBe('0 kn');
+    expect(part(root, 'speed', 'target')).toBe('→ Stopp');
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'touch');
+    c.submit({ kind: 'setHeading', heading: 95 }, 'touch');
+    c.step();
+    refresh();
+    expect(part(root, 'speed', 'target')).toBe('→ Halv fram');
+    expect(part(root, 'course', 'target')).toBe('→ 095°');
+    // The crew runs a speed of its own: the reason under the reading, its speed beside the label.
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'touch');
+    c.submit({ kind: 'setDepth', depth: 13 }, 'touch');
+    for (let i = 0; i < 200 && !c.crewSpeed(); i++) c.step();
+    const crew = c.crewSpeed()!;
+    refresh();
+    expect(part(root, 'speed', 'target')).toBe(crew.reason);
+    expect(part(root, 'speed', 'note')).toBe(`${crew.knots} kn`);
+    expect(chip(root, 'speed').classList.contains('crew')).toBe(true);
+    // On Hand (expert mode) the chip says so, with the ordered angle.
+    c.submit({ kind: 'crew', system: 'depth', crew: false }, 'touch');
+    c.step();
+    refresh();
+    expect(part(root, 'depth', 'target')).toMatch(/^Hand /);
+    expect(chip(root, 'depth').classList.contains('hand')).toBe(true);
+    expect(chip(root, 'course').classList.contains('hand')).toBe(false);
+  });
+
+  it('a chip opens its sheet, one at a time; the chip again, the plan line or Esc closes it', () => {
+    phone(true, true);
+    const c = crewGame();
+    const { root, update } = helm(c);
+    expect(root.dataset.sheet ?? '').toBe('');
+    chip(root, 'depth').click();
+    expect(root.dataset.sheet).toBe('depth');
+    expect(chip(root, 'depth').getAttribute('aria-expanded')).toBe('true');
+    expect(root.querySelector('.helm-sheet[data-axis="depth"]')).toBe(root.querySelector('.helm-depth'));
+    chip(root, 'speed').click();
+    expect(root.dataset.sheet).toBe('speed');
+    expect(chip(root, 'depth').classList.contains('open')).toBe(false);
+    expect(chip(root, 'speed').classList.contains('open')).toBe(true);
+    // An order leaves it open.
+    drag(root.querySelector('.helm-bells')!, [0.4, 0.25], [0.4, 0.25]);
+    c.step();
+    expect(c.setpoints.speed).toBe(8);
+    expect(update.sheet()).toBe('speed');
+    chip(root, 'speed').click();
+    expect(update.sheet()).toBeNull();
+    // The plan line's panel takes the sheet's place, and a chip the panel's.
+    chip(root, 'course').click();
+    root.querySelector<HTMLButtonElement>('.helm-plan')!.click();
+    expect(update.sheet()).toBeNull();
+    expect(root.querySelector<HTMLElement>('.helm-panel')!.hidden).toBe(false);
+    chip(root, 'course').click();
+    expect(root.querySelector<HTMLElement>('.helm-panel')!.hidden).toBe(true);
+    expect(update.sheet()).toBe('course');
+    // Esc (app.ts) closes the sheet first.
+    expect(update.close()).toBe(true);
+    expect(update.sheet()).toBeNull();
+    expect(update.close()).toBe(false);
+    // Turned on its side no sheet shows: nothing to close.
+    update.setSheet('depth');
+    phone(true, false);
+    expect(update.close()).toBe(false);
+  });
+
+  it('a tap on the picture closes the sheet; a drag there turns the camera and leaves it open', () => {
+    phone(true, true);
+    const c = crewGame();
+    const { root, update } = helm(c);
+    const app = document.createElement('div');
+    app.id = 'app';
+    const canvas = app.appendChild(document.createElement('canvas'));
+    document.body.append(app);
+    const ev = (type: string, x: number, y: number) => canvas.dispatchEvent(new MouseEvent(type, { clientX: x, clientY: y, bubbles: true }));
+    try {
+      chip(root, 'depth').click();
+      ev('pointerdown', 120, 120);
+      ev('pointermove', 200, 160);
+      ev('pointerup', 260, 200);
+      expect(update.sheet()).toBe('depth');
+      ev('pointerdown', 120, 120);
+      ev('pointerup', 123, 118);
+      expect(update.sheet()).toBeNull();
+      // A press that began on a control and ends over the picture is no tap on the picture.
+      chip(root, 'course').click();
+      root.dispatchEvent(new MouseEvent('pointerdown', { clientX: 50, clientY: 50, bubbles: true }));
+      ev('pointerup', 50, 50);
+      expect(update.sheet()).toBe('course');
+    } finally {
+      app.remove();
+    }
+  });
+
+  it('the tab bar: Karta and Sonar open and close the chart and the sonar, Vyer the view buttons, Styr goes back', () => {
+    phone(true, true);
+    const nav = navStub();
+    const c = crewGame();
+    const { root, refresh, update } = helm(c, null, nav);
+    const lit = () => [...root.querySelectorAll('.tabbar-tab.on')].map((t) => (t as HTMLElement).dataset.tab);
+    expect([...root.querySelectorAll('.tabbar-tab')].map((t) => t.textContent)).toEqual(['Styr', 'Karta', 'Sonar', 'Vyer']);
+    expect(lit()).toEqual(['steer']);
+    chip(root, 'depth').click();
+    tabBtn(root, 'chart').click();
+    expect(nav.now).toBe('chart');
+    expect(update.sheet()).toBeNull();
+    expect(lit()).toEqual(['chart']);
+    tabBtn(root, 'sonar').click();
+    expect(nav.now).toBe('sonar');
+    expect(lit()).toEqual(['sonar']);
+    tabBtn(root, 'sonar').click();
+    expect(nav.now).toBeNull();
+    expect(lit()).toEqual(['steer']);
+    tabBtn(root, 'chart').click();
+    tabBtn(root, 'steer').click();
+    expect(nav.now).toBeNull();
+    // Vyer is a sheet as the others; a chip, or Styr, takes its place.
+    tabBtn(root, 'views').click();
+    expect(root.dataset.sheet).toBe('views');
+    expect(lit()).toEqual(['views']);
+    tabBtn(root, 'steer').click();
+    expect(update.sheet()).toBeNull();
+    // A sheet or a panel closes the chart, and the chart opened from elsewhere (K, a screen in the control room) closes them.
+    tabBtn(root, 'chart').click();
+    chip(root, 'course').click();
+    expect(nav.now).toBeNull();
+    expect(lit()).toEqual(['steer']);
+    nav.now = 'sonar';
+    refresh();
+    expect(update.sheet()).toBeNull();
+    expect(lit()).toEqual(['sonar']);
+    update.open('ballast');
+    expect(nav.now).toBeNull();
+    expect(root.querySelector<HTMLElement>('.helm-panel')!.hidden).toBe(false);
+  });
+
+  it('Vy and the masts go to the dock (the sheet under Vyer) with their names; Karta and Sonar are the tab bar\'s', () => {
+    phone(true, true);
+    const root = document.createElement('div');
+    const dock = document.createElement('div');
+    const c = crewGame({ depth: PERISCOPE_DEPTH, designTrim: true });
+    bindViewButtons(root, () => c, new ViewState(), { mode: () => null, toggle: () => {} }, dock)(c);
+    expect([...dock.querySelectorAll<HTMLButtonElement>('button')].map((b) => b.dataset.v)).toEqual(['view', 'periscope', 'snorkel', 'radar']);
+    expect([...dock.querySelectorAll('.vb-label')].map((l) => l.textContent)).toEqual(['Vy', 'Periskop', 'Snorkel', 'Radarmast']);
+    expect(root.querySelector('[data-v="chart"]')).not.toBeNull();
+    expect(root.querySelector('[data-v="zoom"]')).not.toBeNull();
+    // Held sideways they are all under Vyer ▾ again.
+    phone(true, false);
+    const side = document.createElement('div');
+    const sideDock = document.createElement('div');
+    bindViewButtons(side, () => c, new ViewState(), { mode: () => null, toggle: () => {} }, sideDock)(c);
+    expect(sideDock.children.length).toBe(0);
   });
 });
 
