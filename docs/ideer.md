@@ -126,3 +126,19 @@ Kvar att pröva:
 
 - **Drift utan styrning i trånga farvatten:** står ubåten still med strömmen tvärs mot en vägg (Fjordinloppet utan kursorder) räcker inte fram och back; då återstår varningen. En gir med fart bort från väggen svänger aktern in i den.
 - **Nödblåsning från djupet:** fören går fortfarande ned ~17° i slutet av stigningen.
+
+## Från genomgången (december 2026)
+
+Koden och fysikmodellen gicks igenom efter fel, med provkörda manövrer, och fynden är rättade: fartygens utkik, vågornas kraft i ytläge, djuprodrens omslagsfart, Stopp, drivvakten, kollisionens energi och den stående mobilvyn (en låda med flikar). Kvar att pröva:
+
+- **Kollision för om midskepps:** skyddsnätet blåser först vid 15 ton vatten, 1,5–3,5 minuter efter stöten, och ubåten går ned till 74–108 m innan den kommer upp. Med 30 % tryckluft går den förlorad. Spelarens nödblåsning efter 30 s håller den på 13 m. Besättningen kunde blåsa tidigare efter en stöt.
+- **Kollision i ytläge och i kustvatten:** att ubåten går förlorad när ingenting görs gäller bara neddykt över djupt vatten. I ytläge är läckan ofarlig, och på grunt vatten lägger sig ubåten på botten utan att räknas som förlorad.
+- **Tröskeln för att ett litet fartyg sjunker** (`COLLISION.sinkEnergy`, 5 J/kg) är svagt provad.
+- **Drivning i sidled mot en rak strand** slutar fortfarande på grund, och i en helt sluten ficka går besättningen åt det håll som är fritt längst, vilket kan ge en beröring i under 2 knop. När drivvakten har gått sina 240 s utan att komma fri låter den maskinen gå 2 knop back.
+- **Stopp för en bank:** besättningen stoppar ibland för en bank som ubåten förut gick över utan grundstötning (14 m, grov sjö), och en ny kurs som ges medan ubåten pekar rakt mot grundet nära inpå spärras igen.
+- **Fartyg utan väg runt en ubåt** väntar hur länge som helst och vänder aldrig.
+- **Back runt 3 knop i ytläge** håller fortfarande inte kursen; besättningen undviker farten i stiltje.
+- **Yttervyn på en stående mobil:** kameran använder inte den fria ytan, så ubåten hamnar bakom en hög låda eller sjökortet (kräver en ändring i `scene.ts`).
+- **Mobilvyn i övrigt:** djuplådan i expertläge når ~16 px över periskopets mitt på 360×640, engelskan klipper statusraden och radbryter "Radar mast" på 320 px, och kontrollbordet för den delade skärmen är bara provat med en låtsad `controller`-klass.
+- **Inte provat på riktigt:** mobilvyn på en telefon, och kollisionens ljud och raden "Smäll mot skrovet!" i en webbläsare.
+- **Testtider:** `tests/durations.json` mättes på en belastad dator; sex filer ligger över 60 s där (längst `newScenarios`), och `asternBand` simulerar 1460 s i ett test.
