@@ -37,6 +37,13 @@ export type WorldEvent =
    * compartment, and whether the ship sinks.
    */
   | { kind: 'collision'; vesselId: string; vessel: string; energy: number; hole: number; compartment: string | null; sinks: boolean }
+  /**
+   * The first touch of a new blow against a ship or another boat, in the step the hulls meet: `energy` is about the
+   * kinetic energy in the closing motion [J], ½·m·v² with the reduced mass (no added mass) and the speed the hulls
+   * close at along the normal; against another boat this hull's half. The blow's own event ('collision',
+   * 'subCollision') follows when its energy is counted.
+   */
+  | { kind: 'struck'; energy: number }
   /** A blow between this boat and another: the other's id and name, this hull's half of the energy [J], and this boat's hole [m²] and compartment. */
   | { kind: 'subCollision'; subId: string; name: string; energy: number; hole: number; compartment: string | null };
 
@@ -440,6 +447,8 @@ export class World {
       if (fresh && !s.blows.has(key)) {
         // A new blow: the ship's crew stops at once; the energy is counted while the hulls close.
         s.blows.set(key, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x, vessel: v });
+        // Told at once (the sound, the first shake): the reduced mass is the boat's times m_v/(m_s + m_v).
+        s.events.push({ kind: 'struck', energy: 0.5 * s.sim.massProperties.mass * o.scale * r.closing * r.closing });
         v.collided();
         // It knows the boat is there now, also when it has gone under again.
         v.wary.set(s.id, this.t + COLLISION.remember);
@@ -624,7 +633,12 @@ export class World {
       const last = s.lastTouch.get(o.id);
       const fresh = last === undefined || s.sim.t - last > COLLISION.episodeGap;
       s.lastTouch.set(o.id, s.sim.t);
-      if (fresh && !s.blows.has(o.id)) s.blows.set(o.id, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x });
+      if (fresh && !s.blows.has(o.id)) {
+        s.blows.set(o.id, { start: s.sim.t, active: s.sim.t, work: 0, moment: 0, x: r.x });
+        // Told at once, as against a ship; each hull takes half of the energy.
+        const m = s.sim.massProperties.mass;
+        s.events.push({ kind: 'struck', energy: (0.5 * ((m * o.mass) / (m + o.mass)) * r.closing * r.closing) / 2 });
+      }
       const b = s.blows.get(o.id);
       if (b) countBlow(b, r.work, r.x, s.sim.t);
     });

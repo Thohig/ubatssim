@@ -100,9 +100,15 @@ export interface LogEntry {
   text: string;
   kind: LogKind;
   source?: OrderSource;
-  /** A collision's energy [J] (the control room shakes by it). */
+  /** A collision's energy [J] (the control room shakes by it); on the first touch's line (`STRUCK`) about what the closing motion holds. */
   energy?: number;
 }
+
+/**
+ * The log line at the first touch of a blow against a ship or another boat (`WorldEvent` 'struck'); its `energy` is
+ * about the kinetic energy in the closing motion. "Kollision med …!" follows when the blow's energy is counted.
+ */
+export const STRUCK = T`Smäll mot skrovet!`;
 
 /** Formats simulation time as [hh:mm:ss]. */
 export function formatSimTime(t: number): string {
@@ -488,6 +494,10 @@ export class Controller {
           this.addLog(T`Maskin back för att komma loss.`, 'info');
           this.submit({ kind: 'setSpeed', knots: -3 }, 'assist');
         }
+      } else if (e.kind === 'struck') {
+        // The first touch of a blow, told in the same step (the sound and a first shake follow the line); the line
+        // with the blow's energy comes when it is counted. Not an alarm of its own: it is not read out.
+        this.addLog(STRUCK, 'info', undefined, e.energy);
       } else if (e.kind === 'collision') {
         // One line per blow, and what it did.
         this.collidedWith ??= e.vessel;

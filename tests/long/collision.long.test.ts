@@ -214,6 +214,48 @@ describe('the damage', () => {
   });
 });
 
+describe('the threshold for a small ship to sink (COLLISION.sinkEnergy, 5 J per kg of its mass)', () => {
+  // The area's real small ships (src/control/areas.ts): the fishing boat 18 × 6 × 3 m (183 t) and the sailing yacht
+  // 11 × 3.6 × 1.9 m (29 t), lying still across the boat's course. Measured: the fishing boat takes 4.6 J/kg at
+  // 2.4 m/s and 5.4 at 2.6; the yacht 4.5 at 2.0 and 5.4 at 2.2.
+  const rammed = (def: VesselDef, depth: number, speed: number) => {
+    const c = new Controller(new Simulation({ depth, heading: 0, speed, neutral: true, current: noCurrent }));
+    c.sim.commands.rps = 0;
+    c.world.add([def]);
+    for (let i = 0; i < steps(14); i++) c.step();
+    const blow = c.log.find((e) => e.text.startsWith('Kollision med'));
+    const v = c.world.vessels[0]!;
+    return { c, v, perKg: (blow?.energy ?? 0) / v.physics.mass };
+  };
+  const cases: [string, () => VesselDef, number, number, number][] = [
+    ['fiskebåten', () => ship('fishing', 18, 6, 3, [[45, 0], [45, 3000]], 0, 'f', 'fiskebåten'), 4, 2.4, 2.6],
+    ['segelbåten', () => ship('sail', 11, 3.6, 1.9, [[45, 0], [45, 3000]], 0, 's', 'segelbåten'), 2.5, 2.0, 2.2],
+  ];
+  for (const [name, def, depth, under, over] of cases) {
+    it(`${name}: a blow just under the threshold and it backs and stops; just over and it sinks`, () => {
+      const a = rammed(def(), depth, under);
+      expect(a.v.physics.mass).toBeLessThan(COLLISION.sinkableMass);
+      expect(a.perKg).toBeGreaterThan(0.85 * COLLISION.sinkEnergy);
+      expect(a.perKg).toBeLessThan(COLLISION.sinkEnergy);
+      expect(a.v.state.sinking).toBe(false);
+      expect(a.v.stop).not.toBeNull();
+      const Name = `${name[0]!.toUpperCase()}${name.slice(1)}`;
+      expect(logged(a.c, `${Name} backar och stannar.`)).toBe(true);
+      expect(logged(a.c, 'sjunker')).toBe(false);
+      const b = rammed(def(), depth, over);
+      expect(b.perKg).toBeGreaterThan(COLLISION.sinkEnergy);
+      expect(b.perKg).toBeLessThan(1.15 * COLLISION.sinkEnergy);
+      expect(b.v.state.sinking).toBe(true);
+      expect(logged(b.c, `${Name} tar in vatten och sjunker.`)).toBe(true);
+      expect(logged(b.c, 'backar och stannar')).toBe(false);
+    });
+  }
+
+  it('the threshold is 5 J/kg', () => {
+    expect(COLLISION.sinkEnergy).toBe(5);
+  });
+});
+
 /** The controller with the boat at 4 m going north at `speed` m/s, against `defs`. */
 function control(speed: number, defs: VesselDef[]): Controller {
   const c = new Controller(new Simulation({ depth: 4, heading: 0, speed, neutral: true, current: noCurrent }));

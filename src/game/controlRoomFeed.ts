@@ -7,7 +7,7 @@
  * screens' contents. Reads the session; no DOM, no Three.js.
  */
 import { CRUSH_WARNING_DEPTH } from '../audio/levels';
-import { ALARM_TIME, SHAKE_DECAY, alarmFor, collisionShake, shakeFor } from '../render/controlRoom.data';
+import { ALARM_TIME, SHAKE_DECAY, alarmFor, blowShake, shakeFor } from '../render/controlRoom.data';
 import type { ControlRoomFrame, ControlLighting } from '../render/controlRoom';
 import type { ControlScreensState } from '../render/controlScreens';
 import type { SessionView } from '../control/boatView';
@@ -31,10 +31,9 @@ export class ControlRoomFeed {
     this.screens = null;
   }
 
-  /** A log line at simulation time t [s]. */
-  /** A log line at time t; `energy` [J] for a collision, which shakes the room by it (`collisionShake`). */
+  /** A log line at time t; `energy` [J] for a collision, which shakes the room by it (`blowShake`: the first touch's line by a share of it). */
   onLog(text: string, t: number, energy?: number): void {
-    const k = energy !== undefined ? collisionShake(energy) : shakeFor(text);
+    const k = energy !== undefined ? blowShake(text, energy) : shakeFor(text);
     if (k > 0 && k >= this.shakeNow(t)) {
       this.shake = k;
       this.shakeAt = t;

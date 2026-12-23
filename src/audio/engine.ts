@@ -17,6 +17,7 @@ import { MenuMusic } from './menuMusic';
 
 export type Cue =
   | 'grounding'
+  | 'collision'
   | 'alarm'
   | 'splash'
   | 'clonk'
@@ -239,6 +240,12 @@ export class AudioEngine {
         this.burst(t, 1.2, 0.9, 180, 'lowpass', this.outside);
         this.tone(45, t, 0.8, 0.6, 'sine', this.inside);
         for (let i = 0; i < 6; i++) this.tone(i % 2 ? 660 : 880, t + 0.6 + i * 0.25, 0.2, 0.18, 'square', this.inside);
+        break;
+      case 'collision':
+        // A hull against the hull: the grounding's thud and a short ring in the plating. No alarm: the leak's line sounds it.
+        this.burst(t, 0.9, 0.9, 220, 'lowpass', this.outside);
+        this.tone(55, t, 0.7, 0.6, 'sine', this.inside);
+        this.burst(t, 0.12, 0.35, 900, 'bandpass', this.inside);
         break;
       case 'splash':
         this.burst(t, 0.7, 0.6, 2500, 'lowpass', this.outside);
