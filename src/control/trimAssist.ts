@@ -37,6 +37,11 @@ export const ASSIST = {
   onTheWaySpeed: 1.5,
   onTheWayLeft: 20,
   onTheWayInterval: 30,
+  /**
+   * …and this far from it [m] while the safety net takes the target up over rising ground (`climbing`): there the
+   * target is only ever 10–20 m above the boat, a few metres at a time, although the climb is a large one.
+   */
+  onTheWayClimb: 5,
   /** …and a new order only when it differs this much [l] from the one under way. */
   onTheWayDeadband: 90,
   /** Time between evaluations [s]. */
@@ -1422,7 +1427,13 @@ export class TrimAssist {
     if (!ctrl.ap.depth || this.hover.active) return false;
     const k = sim.kinematics();
     const goal = ctrl.conn.depthGoal;
-    if (k.u < ASSIST.onTheWaySpeed || Math.abs(goal - k.depth) < ASSIST.onTheWayLeft || k.depth < ASSIST.minDepth || goal < ASSIST.minDepth) return false;
+    // Over rising ground the safety net lifts the target a few metres at a time, never `onTheWayLeft` above the
+    // boat, and the boat is never steady for the ordinary compensation: on the West Coast it climbed 30 m through
+    // the halocline, 500 kg heavier, without a litre pumped. Stopped for the land at the end of the slope it then
+    // sank to the bottom 7 m below before the pump had it neutral.
+    const climbing = this.limitedFrom !== null && goal < k.depth;
+    const left = climbing ? ASSIST.onTheWayClimb : ASSIST.onTheWayLeft;
+    if (k.u < ASSIST.onTheWaySpeed || Math.abs(goal - k.depth) < left || k.depth < ASSIST.minDepth || goal < ASSIST.minDepth) return false;
     // On the way there: not a boat sinking away from its target ("Nödblåsning", where the player must act).
     if ((goal - k.depth) * k.depthRate <= 0) return false;
     if (!ctrl.mainBallastFull()) return false;

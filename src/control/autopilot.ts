@@ -164,6 +164,27 @@ export const AUTOPILOT_TUNING = {
    * way back to zero at the end of the stop, which `CONN.stopEase` is tuned for. APPROX.
    */
   rpsSlewStop: 0.5,
+  /**
+   * …but not with the bow more than this far up [rad] close over the bottom (`rpsSlewStopKeel`): the screw going
+   * astern pushes along the hull, and with the bow 10° up, climbing over rising ground when the crew stops for
+   * land, the fast reversal took the boat from rising 0,17 m/s to sinking 0,1 m/s in 15 s, whatever it weighed,
+   * and it settled on the bottom 5–7 m below (7 of 12 runs east on the West Coast at 5–10 knots; none with this,
+   * least water under the keel 3,0–8,2 m). The safety net's stopping distances are still those of the slower
+   * reversal. 8° measured the same. APPROX.
+   */
+  rpsSlewStopPitch: 5 * (Math.PI / 180),
+  /**
+   * …the pitch smoothed over this [s]: at periscope depth in a rough sea the waves pitch the boat more than that
+   * every few seconds, and a stop there is not a stop in a climb (taken as it was, the crew's stop before a bank
+   * ran on 90 m further).
+   */
+  rpsSlewStopPitchTau: 10,
+  /**
+   * …and only with less water than this under the keel [m]: twice what the boat sank after those stops, and then
+   * some. With water under it the push down costs nothing, and the shorter stop is worth more (climbing towards a
+   * bank from periscope depth, the slower stop left the boat 90 m nearer it, with no room to turn away). APPROX.
+   */
+  rpsSlewStopKeel: 15,
 } as const;
 
 export interface AutopilotInput {

@@ -105,6 +105,68 @@ describe('Stopp', () => {
     expect(stop.up).toBeGreaterThan(0.1);
   });
 
+  // With the bow well up the screw going astern pushes the boat down as hard as it brakes it: stopped for land at
+  // the top of a climb over rising ground it sank to the bottom. There the stop is the ordinary one.
+  // Here the bottom rises 0,12 m per metre north from 95 m, and the safety net takes the boat up over it.
+  function climbing(ground: (n: number) => number) {
+    const c = new Controller(new Simulation({ area: 'atlantic', current: { speed: 0, toward: 0, decay: 50 }, depth: 70, neutral: true, speed: 6 * KN, ground }));
+    c.crewTakesAll();
+    c.submit({ kind: 'setSpeed', knots: 6 }, 'keyboard');
+    c.submit({ kind: 'setDepth', depth: 70 }, 'keyboard');
+    const DEG = Math.PI / 180;
+    // Until the bow has been more than 7° up for 30 s (the pitch is smoothed over 10 s).
+    let up = 0;
+    for (let i = 0; i < 40000 && up < 3000; i++) {
+      c.step();
+      up = c.sim.kinematics().pitch > 7 * DEG ? up + 1 : 0;
+    }
+    expect(up).toBe(3000);
+    const keel = c.sim.leastUnderKeel();
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
+    // The first two seconds of the stop: the bow stays up, and the command goes astern all the while.
+    let rate = 0;
+    let last = c.sim.commands.rps;
+    for (let i = 0; i < 200; i++) {
+      c.step();
+      if (i > 0) rate = Math.max(rate, (last - c.sim.commands.rps) / 0.01);
+      last = c.sim.commands.rps;
+    }
+    expect(c.sim.kinematics().pitch).toBeGreaterThan(6 * DEG);
+    return { rate, keel };
+  }
+
+  it('…nor with the bow more than 5° up close over the bottom: the stop reverses at 0,15 rev/s²', () => {
+    const r = climbing((n) => 95 - 0.12 * n);
+    expect(r.keel).toBeLessThan(13);
+    expect(r.rate).toBeGreaterThan(0.1);
+    expect(r.rate).toBeLessThanOrEqual(0.15 + 1e-9);
+  });
+
+  it('…but with water under the keel the same climb is stopped with the fast reversal', () => {
+    // The same climb, by order, over 300 m of water.
+    const c = new Controller(new Simulation({ area: 'atlantic', depth: 120, designTrim: true, speed: 8 * KN }));
+    c.crewTakesAll();
+    c.submit({ kind: 'setSpeed', knots: 8 }, 'keyboard');
+    c.submit({ kind: 'setDepth', depth: 50 }, 'keyboard');
+    const DEG = Math.PI / 180;
+    let up = 0;
+    for (let i = 0; i < 20000 && up < 3000; i++) {
+      c.step();
+      up = c.sim.kinematics().pitch > 7 * DEG ? up + 1 : 0;
+    }
+    expect(up).toBe(3000);
+    expect(c.sim.leastUnderKeel()).toBeGreaterThan(30);
+    c.submit({ kind: 'setSpeed', knots: 0 }, 'keyboard');
+    let rate = 0;
+    let last = c.sim.commands.rps;
+    for (let i = 0; i < 200; i++) {
+      c.step();
+      if (i > 0) rate = Math.max(rate, (last - c.sim.commands.rps) / 0.01);
+      last = c.sim.commands.rps;
+    }
+    expect(rate).toBeCloseTo(0.5, 6);
+  });
+
   it.each([
     ['a lower bell ahead (8 → 4 knots)', 8, 4],
     ['a higher one (4 → 12 knots)', 4, 12],
