@@ -1063,6 +1063,19 @@ export class TrimAssist {
   }
 
   /**
+   * The player gave a course, a speed or a depth, or took the shaft (`Conn.onPlayerOrder`). After the crew has said
+   * that it cannot get the boat clear of the ground it drifts onto, that is the answer it asked for: the drift
+   * watch starts afresh. Left spent, it said nothing more however the order turned out: with the engine that held
+   * the boat stopped by the player, it was ashore at 2 knots two minutes later without a word.
+   */
+  onPlayerOrder(): void {
+    if (!this.driftSpent) return;
+    this.forgetTries();
+    this.driftArmed = true;
+    this.driftBlocked = false;
+  }
+
+  /**
    * How far off [m] the ground the boat drifts onto is along the course `cog` [rad], from the middle, the bow and
    * the stern as the drift watch looks, every `ASSIST.driftFine` m out to `reach`; `Infinity` with none there.
    */
@@ -1183,7 +1196,8 @@ export class TrimAssist {
     // The crew's own way off the ground, which it watches every second (above): not a drift to warn of.
     if (o) return;
     const drift = String(Math.round(t.courseOverGround / (Math.PI / 180)) % 360).padStart(3, '0');
-    // Given up (below): nothing more until the danger has been gone for `shoalRearm` s (above).
+    // Given up (below): nothing more until the danger has been gone for `shoalRearm` s (above), or the player
+    // gives an order (`onPlayerOrder`).
     if (this.driftSpent) return;
     if (this.driftTries > 0) {
       if (sim.t < this.driftRetryAt) return;
