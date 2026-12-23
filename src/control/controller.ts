@@ -166,6 +166,8 @@ export class Controller {
   manual = { rudder: 0, planes: 0, rpm: 0 };
   /** @internal For the order registry (orderRegistry.ts). */
   rpsCmd = 0;
+  /** The pitch smoothed over `rpsSlewStopPitchTau` [rad]: only for the choice of the shaft's rate in a stop. */
+  private pitchMean = 0;
 
   /**
    * The submarine and the other vessels. With a world of its own (the demo, the scenarios, the tests) `step()`
@@ -364,7 +366,14 @@ export class Controller {
     this.watchAscent(tel);
     this.watchStoppedBelow(tel);
     const target = this.conn.drive(tel, input);
-    const slew = this.autopilot.tuning.rpsSlew * DT;
+    // A stop from headway reverses the shaft faster than other speed changes (`rpsSlewStop`), but not with the bow
+    // well up (`rpsSlewStopPitch`) close over the bottom (`rpsSlewStopKeel`), where the screw going astern drives
+    // the boat down onto it. The pitch of a climb, not of a wave: smoothed over `rpsSlewStopPitchTau`.
+    const tuning = this.autopilot.tuning;
+    this.pitchMean += (tel.pitch - this.pitchMean) * (DT / tuning.rpsSlewStopPitchTau);
+    const stopping = this.conn.crashStopping && tel.u > 0 && target < this.rpsCmd;
+    const reversing = stopping && !(this.pitchMean > tuning.rpsSlewStopPitch && sim.leastUnderKeel() < tuning.rpsSlewStopKeel);
+    const slew = (reversing ? tuning.rpsSlewStop : tuning.rpsSlew) * DT;
     this.rpsCmd += Math.max(-slew, Math.min(slew, target - this.rpsCmd));
     sim.commands.rps = this.rpsCmd;
 

@@ -34,10 +34,10 @@ export const FORECAST = {
  */
 export const STOPPING: readonly (readonly [number, number])[] = [
   [0, 0],
-  [4, 55],
-  [8, 147],
-  [12, 256],
-  [19, 461],
+  [4, 32],
+  [8, 93],
+  [12, 170],
+  [19, 313],
 ];
 
 /** The distance to a stop [m] from a speed ahead [knots]; 0 astern. */

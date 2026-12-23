@@ -917,10 +917,13 @@ export class Conn {
   /**
    * An order from the player (not the crew's own; a bot's driver calls it for a new leg): a new course, speed or
    * depth ends `seawayBarred`. The last look goes with it, since it was along the old course (the bar came back in
-   * the same step, and the new course was not turned to): the assistant looks again within a second.
+   * the same step, and the new course was not turned to): the assistant looks again within a second. Those orders,
+   * and a shaft speed, also start a drift watch afresh that had given up (`TrimAssist.onPlayerOrder`).
    */
   onPlayerOrder(kind: string): void {
-    if (!PLAYER_GOALS.includes(kind)) return;
+    if (kind !== 'setRpm' && !PLAYER_GOALS.includes(kind)) return;
+    this.ctrl.assist.onPlayerOrder();
+    if (kind === 'setRpm') return;
     this.seawayBarred = false;
     this.ctrl.assist.seawayLand = this.ctrl.assist.seawayShoal = false;
   }

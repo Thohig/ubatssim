@@ -17,7 +17,7 @@ const SURFACED = {
   8: { steadyDiameter: 3.84, speedLoss: 0.114, time180: 105, heelIn: 0.42 },
   11: { steadyDiameter: 3.79, speedLoss: 0.054, time180: 73.6, heelIn: 0.34 },
 } as const;
-const STOP = { 4: [55, 40], 8: [147, 58], 12: [256, 72], 19: [461, 90] } as const;
+const STOP = { 4: [32, 27], 8: [93, 43], 12: [170, 55], 19: [313, 71] } as const;
 
 /** How far a value may move before the record counts as changed, where 5 % is less. */
 const ABS: Record<string, number> = { advance: 0.1, tacticalDiameter: 0.1, steadyDiameter: 0.1, speedLoss: 0.01, time180: 2, heelIn: 0.2, depthLoss: 0.3 };

@@ -37,6 +37,11 @@ export const ASSIST = {
   onTheWaySpeed: 1.5,
   onTheWayLeft: 20,
   onTheWayInterval: 30,
+  /**
+   * …and this far from it [m] while the safety net takes the target up over rising ground (`climbing`): there the
+   * target is only ever 10–20 m above the boat, a few metres at a time, although the climb is a large one.
+   */
+  onTheWayClimb: 5,
   /** …and a new order only when it differs this much [l] from the one under way. */
   onTheWayDeadband: 90,
   /** Time between evaluations [s]. */
@@ -128,9 +133,19 @@ export const ASSIST = {
    */
   wallTime: 50,
   wallMargin: 80,
-  /** Measured stopping distance ≈ `wallTime`·(u − `stopOffset`) [m]; with `bowAhead` [m] for the bow. */
+  /**
+   * The stopping distance the crew stops for land by ≈ `wallTime`·(u − `stopOffset`) [m]; with `bowAhead` [m] for
+   * the bow. It was the measured stop while the shaft reversed slowly (55, 147, 256 and 461 m from 4, 8, 12 and 19
+   * knots) and is kept as the margin now that the stop is shorter.
+   */
   stopOffset: 1,
   bowAhead: 60,
+  /**
+   * Where the boat comes to lie after a stop: the measured stopping distance ≈ `stopTime`·(u − `stopFrom`) [m]
+   * (32, 93, 170 and 313 m from 4, 8, 12 and 19 knots; the line gives 31, 105, 179 and 309).
+   */
+  stopTime: 36,
+  stopFrom: 1.2,
   /**
    * A boat with (almost) no way through the water drifting with the current: the ground along its drift
    * over the ground, `driftTime` s of it (at least `driftLook` m), is checked for less than `keelMargin`
@@ -163,8 +178,18 @@ export const ASSIST = {
   driftStep: 10,
   /** The crew goes ahead or astern away from the drift at this speed [knots] if it handles the speed and has it stopped. */
   driftStem: 2,
-  /** …for this long [s], then stops again (re-armed at once: it drifts back, it goes again). */
+  /**
+   * …until the ground it was drifting onto is `driftFree` times the watch's own look away along that drift
+   * (`groundAlong`; the look is `driftTime` s of the drift, `driftLook` m at least), so that it lies clear for
+   * about `driftTime` s once stopped; `driftAwayMost` s at most, if it has come further from the ground by then
+   * (if not, see `watchDrift`). Then it stops again (re-armed at once: it drifts back, it goes again). It used
+   * to go for 60 s whatever that gave, and say that the boat was clear. Measured against a set of 0,2, 0,4 and
+   * 0,6 m/s onto a shore the boat is clear after 100, 130 and 225 s.
+   * `driftAway` [s] is the run the choice of the way to go reckons with (`escapeClear`).
+   */
   driftAway: 60,
+  driftFree: 2,
+  driftAwayMost: 240,
   /** …only where the way it goes is clear this far beyond the distance [m], on a path this far to each side of the centre line [m]. */
   driftClear: 40,
   driftSide: 8,
@@ -178,12 +203,25 @@ export const ASSIST = {
    * and must lie clear for `escapeLie` s after it has stopped again (the time it takes to get way on once more).
    */
   escapeAccel: 0.03,
+  /** …and stopped again from `driftStem` knots it glides on this far [m]: ahead (measured 12–13 m) and astern (23–25 m). */
+  escapeGlide: [13, 25],
   escapeStep: 5,
   escapeLie: 60,
   /** With neither way clear the crew looks again after this [s]. */
   driftRetry: 10,
   /** …and stops when less than this is clear ahead of it [m] (it glides on). */
   driftStop: 30,
+  /**
+   * After a grounding on its way off the crew tries again, this many attempts in a row at most, and not after an
+   * attempt that had the time to make its way back against the set and still left the boat nearer the ground it
+   * drifts onto (`driftProgress`). The distance to that ground is measured every `driftFine` m along the drift.
+   * From rest at `driftStem` knots the boat is first set nearer and is back where it started after about
+   * `driftBack` s per m/s of set (measured astern on the surface: 28, 52 and 85 s against 0,2, 0,4 and 0,6 m/s;
+   * ahead 23, 41 and 66 s; submerged 31, 58 and 94 s astern).
+   */
+  driftTries: 3,
+  driftFine: 2,
+  driftBack: 140, // APPROX
   /** The crew turns away from it this much [deg], to the side with the deeper water (`turnAway`). */
   wallTurn: 60,
   /** …but not to a side where the stern, swinging the other way, has ground within this beyond the hull [m]. */
@@ -293,11 +331,18 @@ export class TrimAssist {
   /** The deepest that clears the ground the boat drifts onto [m], and when it was last seen. */
   private driftClears = { limit: Infinity, at: -Infinity };
   private driftRetryAt = 0;
-  /** The speed the drift watch ordered and when, to stop again after `ASSIST.driftAway` s. */
-  private driftOrder: { knots: number; at: number; lastCheck: number } | null = null;
-  /** The boat touched the ground while the crew worked it off, and the crew has tried once more (`watchDrift`). */
-  private driftTouched = false;
-  private driftRetried = false;
+  /** The speed the drift watch ordered and when; `late` once `ASSIST.driftAwayMost` s have passed without getting clear. */
+  private driftOrder: { knots: number; at: number; lastCheck: number; late: boolean } | null = null;
+  /** The attempts in a row to work the boat off that ended in a grounding, and whether the crew has given up (`watchDrift`). */
+  private driftTries = 0;
+  private driftSpent = false;
+  /** When the crew itself last ended an attempt (the time was up, or ground the way it went). */
+  private driftStopAt = -Infinity;
+  /**
+   * The last attempt: the drift over the ground when it started (course [rad] and speed [m/s]), how far off the
+   * ground was along it [m], and, once it has ended in a grounding, for how long it ran [s].
+   */
+  private driftAttempt: { cog: number; set: number; look: number; ground: number; at: number; ran: number } | null = null;
   private wallSince = -Infinity;
   /** Land dead ahead and astern within the short stopping distance at the last look (`watchLandClose`). */
   private landClose = { ahead: false, astern: false, aheadFar: false, asternFar: false };
@@ -753,7 +798,7 @@ export class TrimAssist {
     this.landBySet[i] = false;
     let setAt = Infinity;
     if (set && k.u * sign > 0.5) {
-      const stop = Math.max(0, ASSIST.wallTime * (u - ASSIST.stopOffset));
+      const stop = Math.max(0, ASSIST.stopTime * (u - ASSIST.stopFrom));
       const goes = k.heading + Math.atan2(k.v, k.u);
       if (this.setsOnto(n + stop * (Math.cos(goes) + set[0]), e + stop * (Math.sin(goes) + set[1]), k.heading, land)) setAt = stop;
     }
@@ -945,13 +990,15 @@ export class TrimAssist {
     const half = sim.cfg.hull.length / 2;
     const v = ASSIST.driftStem * KNOT;
     const tUp = v / ASSIST.escapeAccel;
+    // The way comes off faster from headway (the shaft reverses fast for a stop from ahead) than from sternway.
+    const brake = (v * v) / (2 * ASSIST.escapeGlide[sign > 0 ? 0 : 1]!);
     // The distance made good through the water after `t` s: gathering way, running, gliding to a stop.
     const run = (t: number): number => {
       const on = Math.min(t, ASSIST.driftAway);
       const made = on < tUp ? 0.5 * ASSIST.escapeAccel * on * on : 0.5 * v * tUp + v * (on - tUp);
       const vEnd = Math.min(v, ASSIST.escapeAccel * ASSIST.driftAway);
-      const off = Math.min(Math.max(0, t - ASSIST.driftAway), vEnd / ASSIST.escapeAccel);
-      return made + vEnd * off - 0.5 * ASSIST.escapeAccel * off * off;
+      const off = Math.min(Math.max(0, t - ASSIST.driftAway), vEnd / brake);
+      return made + vEnd * off - 0.5 * brake * off * off;
     };
     const foul = (n: number, e: number): boolean => {
       const seabed = sim.ground(n, e);
@@ -964,7 +1011,7 @@ export class TrimAssist {
         if (!foul(sim.y[0]! + p[0], sim.y[1]! + p[1])) points.push(p);
       }
     }
-    const end = ASSIST.driftAway + tUp + ASSIST.escapeLie;
+    const end = ASSIST.driftAway + v / brake + ASSIST.escapeLie;
     for (let t = ASSIST.escapeStep; t <= end + 1e-9; t += ASSIST.escapeStep) {
       const d = sign * run(t);
       const n = sim.y[0]! + d * c + set[0] * t;
@@ -999,6 +1046,66 @@ export class TrimAssist {
     return held ? this.driftClears.limit : Infinity;
   }
 
+  /** An attempt to work the boat off, ended at `endedAt` [s], ended in a grounding: the next comes `driftRetry` s on. */
+  private attemptTouched(endedAt: number): void {
+    const sim = this.ctrl.sim;
+    this.driftTries++;
+    if (this.driftAttempt) this.driftAttempt.ran = endedAt - this.driftAttempt.at;
+    this.driftStopAt = -Infinity;
+    this.driftArmed = false;
+    this.driftBlocked = true;
+    this.driftRetryAt = sim.t + ASSIST.driftRetry;
+  }
+
+  private forgetTries(): void {
+    this.driftTries = 0;
+    this.driftSpent = false;
+  }
+
+  /**
+   * The player gave a course, a speed or a depth, or took the shaft (`Conn.onPlayerOrder`). After the crew has said
+   * that it cannot get the boat clear of the ground it drifts onto, that is the answer it asked for: the drift
+   * watch starts afresh. Left spent, it said nothing more however the order turned out: with the engine that held
+   * the boat stopped by the player, it was ashore at 2 knots two minutes later without a word.
+   */
+  onPlayerOrder(): void {
+    if (!this.driftSpent) return;
+    this.forgetTries();
+    this.driftArmed = true;
+    this.driftBlocked = false;
+  }
+
+  /**
+   * How far off [m] the ground the boat drifts onto is along the course `cog` [rad], from the middle, the bow and
+   * the stern as the drift watch looks, every `ASSIST.driftFine` m out to `reach`; `Infinity` with none there.
+   */
+  private groundAlong(cog: number, reach: number, depth: number): number {
+    const sim = this.ctrl.sim;
+    const heading = sim.kinematics().heading;
+    const keel = depth + sim.cfg.hull.radius;
+    const shore = this.shoreDepth();
+    const half = sim.cfg.hull.length / 2;
+    for (let d = ASSIST.driftFine; d <= reach + 1e-9; d += ASSIST.driftFine) {
+      for (const along of [0, half, -half]) {
+        const seabed = sim.ground(sim.y[0]! + along * Math.cos(heading) + d * Math.cos(cog), sim.y[1]! + along * Math.sin(heading) + d * Math.sin(cog));
+        if (depth >= ASSIST.minDepth ? seabed - keel < ASSIST.keelMargin / 2 : seabed < shore) return d;
+      }
+    }
+    return Infinity;
+  }
+
+  /**
+   * False when the last attempt to work the boat off (`driftAttempt`), ended by a grounding, left it nearer the
+   * ground it was drifting onto than it was when the attempt started, measured along the drift as it was then.
+   * An attempt cut short before the boat could have made its way back (`ASSIST.driftBack`) tells nothing of
+   * that, and does not end the attempts (their number does, `ASSIST.driftTries`).
+   */
+  private driftProgress(depth: number): boolean {
+    const a = this.driftAttempt;
+    if (!a || a.ground === Infinity || a.ran < ASSIST.driftBack * a.set) return true;
+    return this.groundAlong(a.cog, a.ground, depth) === Infinity;
+  }
+
   private watchDrift(depth: number): void {
     const ctrl = this.ctrl;
     const sim = ctrl.sim;
@@ -1008,19 +1115,11 @@ export class TrimAssist {
       this.driftOrder = null; // a new speed order
       // The crew's own stop when the boat touched the ground on the way off: it tries again shortly, the way that
       // is clear then. Left stopped it lay on the ground it drifted onto, with the watch spent.
-      // Once: where it touches again there is no room to work the boat off, and every touch can hole it.
-      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry && !this.driftTouched) {
-        this.driftTouched = true;
-        this.driftBlocked = true;
-        this.driftRetryAt = sim.t + ASSIST.driftRetry;
-      }
-    }
-    else if (o && sim.t - o.at >= ASSIST.driftAway) {
-      this.driftOrder = null;
-      this.driftArmed = true;
-      ctrl.addLog(T`Ubåten är fri från grundet. Stopp i maskin.`, 'info', 'assist');
-      ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
-      return;
+      // As long as there is a way that is clear and the attempts help, three in a row at most (below).
+      if (ctrl.ap.speed && ctrl.setpoints.speed === 0 && sim.t - ctrl.lastGroundedAt < ASSIST.driftRetry) this.attemptTouched(sim.t);
+    } else if (!o && sim.t - this.driftStopAt < ASSIST.driftRetry && ctrl.lastGroundedAt >= this.driftStopAt) {
+      // …and the same when it touches just after the crew's own stop on the way off, gliding on.
+      this.attemptTouched(this.driftStopAt);
     } else if (o && sim.t - o.lastCheck >= 1) {
       // Going ahead or astern away from the drift: stop before the end that leads meets ground.
       o.lastCheck = sim.t;
@@ -1028,9 +1127,32 @@ export class TrimAssist {
         this.driftOrder = null;
         this.driftArmed = true;
         this.driftSince = sim.t;
+        this.driftStopAt = sim.t;
         ctrl.addLog(T`Grund ${o.knots < 0 ? T`akter` : T`för`} om ubåten. Stopp i maskin.`, 'error', 'assist');
         ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
         return;
+      }
+      // …and when the ground it was drifting onto is far enough off, or the time is up and it has at least come
+      // further from it (it goes again when it has drifted back). With the time up and the boat no further off,
+      // the engine is all that holds it: stopped there against a current of 1 m/s it was ashore two minutes
+      // later at 2 knots, where the 2 knots astern let it close at 0,07 m/s. The crew says, once, that it does
+      // not get the boat clear, and keeps the engine going.
+      const a = this.driftAttempt;
+      const free = !a || this.groundAlong(a.cog, ASSIST.driftFree * a.look, depth) === Infinity;
+      if (free || (!o.late && sim.t - o.at >= ASSIST.driftAwayMost)) {
+        if (a) a.ran = sim.t - a.at;
+        if (free || this.driftProgress(depth)) {
+          this.driftOrder = null;
+          this.driftArmed = true;
+          this.driftStopAt = sim.t;
+          if (free) ctrl.addLog(T`Ubåten är fri från grundet. Stopp i maskin.`, 'info', 'assist');
+          ctrl.submit({ kind: 'setSpeed', knots: 0 }, 'assist');
+          return;
+        }
+        o.late = true;
+        this.driftSpent = true;
+        const drift = String(Math.round(a!.cog / (Math.PI / 180)) % 360).padStart(3, '0');
+        ctrl.addLog(T`Varning: besättningen får inte ubåten fri från grundet i ${drift}°. Ge själv fart och kurs bort från det.`, 'error', 'assist');
       }
     }
     if (Math.abs(k.u) > ASSIST.driftSpeed) {
@@ -1064,7 +1186,7 @@ export class TrimAssist {
       if (sim.t - this.driftSince > ASSIST.shoalRearm) {
         this.driftArmed = true;
         this.driftBlocked = false;
-        if (!touchedLately) this.driftTouched = false;
+        if (!touchedLately) this.forgetTries();
       }
       return;
     }
@@ -1073,11 +1195,23 @@ export class TrimAssist {
     if (!this.driftArmed && !(this.driftBlocked && !o && sim.t >= this.driftRetryAt)) return;
     // The crew's own way off the ground, which it watches every second (above): not a drift to warn of.
     if (o) return;
-    if (this.driftTouched && touchedLately && sim.t < this.driftRetryAt) return;
-    if (this.driftTouched && touchedLately && this.driftRetried) return;
-    this.driftRetried = this.driftTouched;
-    this.driftArmed = false;
     const drift = String(Math.round(t.courseOverGround / (Math.PI / 180)) % 360).padStart(3, '0');
+    // Given up (below): nothing more until the danger has been gone for `shoalRearm` s (above), or the player
+    // gives an order (`onPlayerOrder`).
+    if (this.driftSpent) return;
+    if (this.driftTries > 0) {
+      if (sim.t < this.driftRetryAt) return;
+      // A new attempt only while they help, and not for ever: where the boat touches time after time there is no
+      // room to work it off, and every touch can hole it.
+      if (this.driftTries >= ASSIST.driftTries || !this.driftProgress(depth)) {
+        this.driftSpent = true;
+        this.driftArmed = false;
+        this.driftBlocked = false;
+        ctrl.addLog(T`Varning: besättningen får inte ubåten fri från grundet i ${drift}°. Ge själv fart och kurs bort från det.`, 'error', 'assist');
+        return;
+      }
+    }
+    this.driftArmed = false;
     const stopped = ctrl.ap.speed && ctrl.setpoints.speed >= 0 && ctrl.setpoints.speed <= HOVER.maxOrderedSpeed;
     if (stopped) {
       // Ahead or astern, away from the ground it drifts onto, without turning: turned into the current in a
@@ -1109,7 +1243,9 @@ export class TrimAssist {
       const knots = dir * ASSIST.driftStem;
       ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Besättningen går ${knots < 0 ? T`back` : T`fram`} ${ASSIST.driftStem} knop.`, 'error', 'assist');
       ctrl.submit({ kind: 'setSpeed', knots }, 'assist');
-      this.driftOrder = { knots, at: sim.t, lastCheck: sim.t };
+      this.driftOrder = { knots, at: sim.t, lastCheck: sim.t, late: false };
+      const look = Math.max(ASSIST.driftLook, sog * ASSIST.driftTime);
+      this.driftAttempt = { cog: t.courseOverGround, set: sog, look, ground: this.groundAlong(t.courseOverGround, look, depth), at: sim.t, ran: 0 };
     } else {
       ctrl.addLog(T`Varning: ubåten driver mot grundet i ${drift}°. Ge fart bort från det.`, 'error', 'assist');
     }
@@ -1305,7 +1441,13 @@ export class TrimAssist {
     if (!ctrl.ap.depth || this.hover.active) return false;
     const k = sim.kinematics();
     const goal = ctrl.conn.depthGoal;
-    if (k.u < ASSIST.onTheWaySpeed || Math.abs(goal - k.depth) < ASSIST.onTheWayLeft || k.depth < ASSIST.minDepth || goal < ASSIST.minDepth) return false;
+    // Over rising ground the safety net lifts the target a few metres at a time, never `onTheWayLeft` above the
+    // boat, and the boat is never steady for the ordinary compensation: on the West Coast it climbed 30 m through
+    // the halocline, 500 kg heavier, without a litre pumped. Stopped for the land at the end of the slope it then
+    // sank to the bottom 7 m below before the pump had it neutral.
+    const climbing = this.limitedFrom !== null && goal < k.depth;
+    const left = climbing ? ASSIST.onTheWayClimb : ASSIST.onTheWayLeft;
+    if (k.u < ASSIST.onTheWaySpeed || Math.abs(goal - k.depth) < left || k.depth < ASSIST.minDepth || goal < ASSIST.minDepth) return false;
     // On the way there: not a boat sinking away from its target ("Nödblåsning", where the player must act).
     if ((goal - k.depth) * k.depthRate <= 0) return false;
     if (!ctrl.mainBallastFull()) return false;

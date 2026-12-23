@@ -42,13 +42,27 @@ describe('on the surface and stopped near land', () => {
   });
 
   // Stopped in the sound the boat drifted with the current onto the rocks and nobody said a word.
+  // (It got there by a dive to 30 m from the archipelago start: stopped for land at 823 m north, with the last of
+  // its way taking it on towards the rocks. With the shaft reversing faster for a stop it lies at 800 m, clear of
+  // them, comes up and drifts north along the sound. The same is asked 300 m further up the sound now, where the
+  // current, 0,23 m/s north, sets a boat lying stopped on the surface onto the ground at its end.)
   it('stopped in a sound, drifting with the current towards the shore: the crew moves away, then stops', () => {
-    const { c, send, run } = play('westCoast', 'archipelago');
-    send({ kind: 'setDepth', depth: 30 });
-    run(700);
-    expect(logged(c, /ubåten driver mot grundet i \d{3}°\. Besättningen går (back|fram) 2 knop\./)).toBe(true);
-    expect(logged(c, /Ubåten är fri från grundet\. Stopp i maskin\./)).toBe(true);
+    const s = new GameSession({ initial: { area: 'westCoast', north: 1100, east: 2855, speed: 0 }, intro: '', conditions: 'day', helpHint: '' });
+    const c = s.ctrl;
+    let warnedAt: number | null = null;
+    let freeAt: number | null = null;
+    for (let i = 0; i < 600 * 100; i++) {
+      s.step();
+      if (warnedAt === null && logged(c, /ubåten driver mot grundet i \d{3}°\. Besättningen går (back|fram) 2 knop\./)) warnedAt = c.sim.y[0]!;
+      if (freeAt === null && logged(c, /Ubåten är fri från grundet\. Stopp i maskin\./)) freeAt = c.sim.y[0]!;
+    }
+    expect(warnedAt).not.toBeNull();
+    expect(freeAt).not.toBeNull();
     expect(logged(c, /Grundstötning/)).toBe(false);
+    // Free is said when the ground is twice the watch's look away (100 m here): the boat has backed 50 m by then.
+    // After 60 s, as it was, it had made 21 m, and went again two minutes later.
+    expect(warnedAt! - freeAt!).toBeGreaterThan(40);
+    expect(c.log.filter((e) => /ubåten driver mot grundet/.test(e.text))).toHaveLength(1);
   });
 });
 

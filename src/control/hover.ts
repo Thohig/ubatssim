@@ -31,8 +31,6 @@ import { T } from '../i18n/mark';
 const KNOT = 1852 / 3600;
 /** The crew's speed for the planes [knots] (`CONN.planesSpeed`; conn.ts imports this file). */
 const CONN_PLANES_SPEED = 4;
-/** Depth targets shallower than this [m] are the surface (`CONN.diveTargetDepth`). */
-const SURFACE_TARGET = 5;
 
 export const HOVER = {
   /** The crew hovers when the speed order is at most this [knots]… */
@@ -136,9 +134,10 @@ export class Hover {
     const noDrive = c.sim.systems.electrics.powerLimit < HOVER.noDrivePower;
     if (c.ap.speed && !noDrive) {
       if (c.setpoints.speed > HOVER.maxOrderedSpeed || c.setpoints.speed < 0) return false;
-      // …but with the surface as the target and land ahead there is no speed for the planes (conn.ts): it hovers
-      // up to where the main ballast is blown (controller.ts, `watchStoppedBelow`).
-      if (c.setpoints.depth < HOVER.minDepth && !this.surfaceWithoutWay()) return false;
+      // …but with a target shallower than it hovers to and land ahead there is no speed for the planes (conn.ts):
+      // it hovers up to `minDepth`, where with the surface as the target the main ballast is blown (controller.ts,
+      // `watchStoppedBelow`).
+      if (c.setpoints.depth < HOVER.minDepth && !this.shallowWithoutWay()) return false;
     }
     const t = c.sim.telemetry();
     if (t.grounded || t.submergedFraction < 0.999 || t.depth < (this.active ? HOVER.endDepth : HOVER.minDepth)) return false;
@@ -146,10 +145,14 @@ export class Hover {
     return Math.abs(t.u) < (this.active ? HOVER.endSpeed : HOVER.startSpeed);
   }
 
-  /** The target is the surface, but land ahead keeps the crew from running the engine up for the planes. */
-  private surfaceWithoutWay(): boolean {
+  /**
+   * The target is shallower than the crew hovers to, but land ahead keeps it from running the engine up for the
+   * planes. The surface, and a target the safety net has limited to between that and `minDepth`: stopped for land
+   * with the depth limited to 7 m, the boat was left to sink, 20 m in five minutes and on to the bottom.
+   */
+  private shallowWithoutWay(): boolean {
     const c = this.ctrl;
-    return c.setpoints.depth < SURFACE_TARGET && c.options.crew.safetyNet && c.sim.y[2]! > HOVER.minDepth && c.assist.landAheadAt(CONN_PLANES_SPEED);
+    return c.setpoints.depth < HOVER.minDepth && c.options.crew.safetyNet && c.sim.y[2]! > HOVER.minDepth && c.assist.landAheadAt(CONN_PLANES_SPEED);
   }
 
   /**
