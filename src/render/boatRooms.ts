@@ -1,8 +1,10 @@
 /**
  * The other rooms seen from inside: the fore room, the living spaces, the engine room and the motor room, in the
  * control room's scene (controlRoom.ts), so that one looks and walks from room to room through the open doors.
+ * And the pump room under its deck, shown while the player is down there.
  * Built from interior.ts and boatPlan.ts, each room one mesh with its light baked in (roomShade.ts), and apart from
- * them only what moves: the doors, the diesels and the shaft. Only reads from the simulation.
+ * them only what moves: the doors, the diesels and the shaft; replaced by the modelled rooms (public/models/rum.glb,
+ * assets/blender/rooms_build.py) when they have loaded. Only reads from the simulation.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -31,8 +33,18 @@ const FRAME = 0x7d8a92;
 /** The bulkheads' thickness each way from their place: a room's own face of it stands this far in [m]. */
 const HALF = 0.05;
 
+/** The objects of rum.glb: the rooms, what moves in them, and the doors in the two after bulkheads. */
+export const BOAT_PARTS = ['fore', 'living', 'engine', 'motor', 'pump', 'diesels', 'shaft', 'doorEngine', 'doorMotor'] as const;
+type Part = (typeof BOAT_PARTS)[number];
+/** The doors' parts by their number from forward (the first two are the control room's). */
+const DOOR_PARTS: Partial<Record<number, Part>> = { 2: 'doorEngine', 3: 'doorMotor' };
+
 export interface BoatRooms {
   meshes: THREE.Mesh[];
+  /** Puts the modelled rooms in the primitives' place (the file's axes are the local frame's); nothing if a part is missing. */
+  applyModel(parts: THREE.Object3D): void;
+  /** Shows the pump room (the player is in it or on its ladder). */
+  showPump(on: boolean): void;
   /** The doors from forward (0 open … 1 shut), whether the diesels run, the shaft's angle [rad], the time [s]. */
   update(doors: readonly number[], diesels: boolean, shaftAngle: number, t: number): void;
 }
@@ -49,9 +61,7 @@ export function createBoatRooms(cfg: SubmarineConfig, surface: THREE.Material, l
   };
   const doors = doorways(cfg);
   const items = interiorItems(cfg);
-  const shut: (THREE.Mesh | null)[] = doors.map(() => null);
-  let diesels: THREE.Mesh | null = null;
-  let shaft: THREE.Mesh | null = null;
+  const made = new Map<Part, THREE.Mesh>();
 
   for (const c of cfg.compartments) {
     if (c.id === 'control') continue;
@@ -117,25 +127,73 @@ export function createBoatRooms(cfg: SubmarineConfig, surface: THREE.Material, l
       piece([xc, d.y, d.sill + 0.02], { type: 'box', size: [0.13, DOOR.width, 0.05] }, FRAME);
       // The control room has its own two doors.
       const i = doors.indexOf(d);
-      if (d.fore === 'control' || d.aft === 'control' || shut[i]) continue;
+      if (d.fore === 'control' || d.aft === 'control' || made.has(DOOR_PARTS[i]!)) continue;
       const slab: THREE.BufferGeometry[] = [];
       put(slab, itemGeometry({ at: [x, d.y, zc], shape: { type: 'box', size: [0.06, DOOR.width - 0.02, DOOR.height - 0.02] } }), FRAME);
       for (const s of [-1, 1]) put(slab, itemGeometry({ at: [x + s * 0.08, d.y, zc], shape: { type: 'cylinder', radius: 0.15, length: 0.03, axis: 'x' } }), COLORS.steel);
-      shut[i] = add(slab, surface);
+      made.set(DOOR_PARTS[i]!, add(slab, surface));
     }
 
-    add(still, surface);
+    made.set(c.id as Part, add(still, surface));
     add(lamps, lamp);
-    if (engines.length) diesels = add(engines, surface);
-    if (turning.length) shaft = add(turning, surface);
+    if (engines.length) made.set('diesels', add(engines, surface));
+    if (turning.length) made.set('shaft', add(turning, surface));
   }
+
+  // The pump room under the control room's deck.
+  let pumpLamps: THREE.Mesh;
+  {
+    const c = cfg.compartments.find((q) => q.id === 'control')!;
+    const [x0, x1] = c.xRange;
+    const up = c.decks[0]!.floor;
+    const low = c.decks[1]!.floor;
+    const parts: THREE.BufferGeometry[] = [];
+    const put = (g: THREE.BufferGeometry, color: number, inside = false) => {
+      const flat = g.index ? g.toNonIndexed() : g;
+      bakeShade(flat, color, inside, low, -up);
+      parts.push(flat);
+    };
+    for (const item of items) if (item.space === 'control' && item.at[2] > up + 0.2) put(itemGeometry(item), COLORS[item.material]);
+    const hull = new THREE.CylinderGeometry(R - 0.03, R - 0.03, x1 - x0, 48, 1, true);
+    hull.rotateX(-Math.PI / 2);
+    hull.translate(0, 0, -(x0 + x1) / 2);
+    put(hull, HULL, true);
+    for (const x of [x0 + HALF, x1 - HALF]) {
+      const r = R - 0.03;
+      // The part of the bulkhead under the deck.
+      const a = Math.asin(-up / r) - 0.02;
+      const g = new THREE.ShapeGeometry(new THREE.Shape().absarc(0, 0, r, Math.PI - a, 2 * Math.PI + a, false), 48);
+      g.translate(0, 0, -x);
+      put(g, BULKHEAD);
+    }
+    made.set('pump', add(parts, surface));
+    pumpLamps = add([5, 8, 11].map((x) => new THREE.BoxGeometry(0.3, 0.04, 0.9).translate(-0.1, -up - 0.15, -x)), lamp);
+  }
+  const showPump = (on: boolean) => {
+    made.get('pump')!.visible = pumpLamps.visible = on;
+  };
+  showPump(false);
 
   return {
     meshes,
+    showPump,
+    applyModel(parts) {
+      const found = BOAT_PARTS.map((n) => parts.getObjectByName(n));
+      if (found.some((o) => !(o instanceof THREE.Mesh))) return;
+      (found as THREE.Mesh[]).forEach((src, i) => {
+        const mesh = made.get(BOAT_PARTS[i]!)!;
+        src.updateWorldMatrix(true, false);
+        mesh.geometry.dispose();
+        mesh.geometry = src.geometry.clone().applyMatrix4(src.matrixWorld);
+      });
+    },
     update(state, running, angle, t) {
-      shut.forEach((m, i) => {
+      doors.forEach((_, i) => {
+        const m = DOOR_PARTS[i] && made.get(DOOR_PARTS[i]);
         if (m) m.visible = (state[i] ?? 0) > 0.5;
       });
+      const diesels = made.get('diesels');
+      const shaft = made.get('shaft');
       // Running, the diesels shake on their mounts (as in the cutaway).
       if (diesels) diesels.position.copy(running ? bodyToLocal([0, 0.008 * Math.sin(t * 70), 0.008 * Math.sin(t * 53)]) : bodyToLocal([0, 0, 0]));
       if (shaft) shaft.rotation.z = angle;

@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { SUBMARINE } from '../src/sim/config/submarine';
 import { AT_BULKHEAD, DOOR, PUMP_HATCH, doorways, ladders } from '../src/render/boatPlan';
-import { boatWalk, canStand, controlStations, eyeHeight, floorAt, walkPath, walkSpace } from '../src/render/controlRoom.data';
+import { STATION_ORDER, boatWalk, canStand, controlStations, eyeHeight, floorAt, walkPath, walkSpace } from '../src/render/controlRoom.data';
 import * as THREE from 'three';
 import { createControlRoom } from '../src/render/controlRoom';
 import { bodyToLocal } from '../src/render/coords';
@@ -148,7 +148,7 @@ describe('walking through the whole boat', () => {
     expect(v.stationName()).toBe('Periskopet');
     // Plats goes past the rooms that cannot be reached.
     v.nextStation(-1);
-    expect(v.stationName()).toBe('Sonarhytten');
+    expect(v.stationName()).toBe('Pumparna');
     run(v, 20);
     v.setDoors([0, 0, 0, 0]);
     expect(v.goToStation('motor')).toBe(true);
@@ -183,9 +183,12 @@ describe('walking through the whole boat', () => {
     const down = new THREE.Vector3(0, -1, 0);
     const places: [number, number][] = [...stations.map((s): [number, number] => [s.eye[0], s.eye[1]]), ...stairs.filter((l) => l.kind === 'steps').map((l): [number, number] => [(l.top[0] + l.foot[0]) / 2, l.top[1]])];
     for (const [x, y] of places) {
-      const at = r.deckAt(new THREE.Raycaster(bodyToLocal([x, y, eyeHeight(cfg, x, y)]), down));
+      const pump = stations.some((s) => s.deck === 1 && s.eye[0] === x && s.eye[1] === y) ? 1 : 0;
+      r.setHatch(pump === 1);
+      const at = r.deckAt(new THREE.Raycaster(bodyToLocal([x, y, eyeHeight(cfg, x, y, pump)]), down));
       expect(at, `${x}, ${y} (floor ${floorAt(cfg, x, y)})`).not.toBeNull();
       expect(at![0]).toBeCloseTo(x, 3);
+      expect(at![2]).toBe(pump);
     }
     // Aft through each door, at the height of its middle.
     for (const d of doors) {
@@ -234,3 +237,81 @@ describe('the hull in glass', () => {
     expect(r.scene.background).not.toBeNull();
   });
 });
+
+describe('the pump room under the deck', () => {
+  const run = (v: ViewState, seconds: number, each?: () => void) => {
+    for (let t = 0; t < seconds && v.moving; t += 1 / 60) {
+      v.update(1 / 60);
+      each?.();
+    }
+  };
+  const low = floorAt(cfg, 7, 0, 1);
+
+  it('its station is reached down the ladder and left up it, the eye never through the deck beside the hatch', () => {
+    const v = new ViewState();
+    v.set('control');
+    expect(v.roomId()).toBe('control');
+    for (const [id, room] of [['pumps', 'pumps'], ['motor', 'motor'], ['pumps', 'pumps'], ['fore', 'fore']] as const) {
+      expect(v.goToStation(id)).toBe(true);
+      let last = v.eyeNow();
+      run(v, 30, () => {
+        const e = v.eyeNow();
+        // Down or up only on the hatch.
+        if (last[0] > 3.4 && last[0] < 12 && Math.abs(e[2] - last[2]) > 0.05) expect(Math.hypot(e[0] - PUMP_HATCH.x, e[1] - PUMP_HATCH.y), `${id} at ${e.join(', ')}`).toBeLessThan(0.4);
+        last = e;
+      });
+      expect(v.moving, id).toBe(false);
+      expect(v.roomId(), id).toBe(room);
+      const s = controlStations(cfg)[STATION_ORDER.indexOf(id)]!;
+      expect(v.eyeNow()).toEqual(s.eye);
+    }
+  });
+
+  it('a new order or the keys on the ladder wait until one is off it', () => {
+    const v = new ViewState();
+    v.set('control');
+    v.goToStation('pumps');
+    while (v.moving && v.eyeNow()[2] < -1) v.update(1 / 60);
+    const [x, y] = v.eyeNow();
+    expect([x, y]).toEqual([PUMP_HATCH.x, PUMP_HATCH.y]);
+    v.walkDir = 1;
+    v.update(1 / 60);
+    expect(v.eyeNow()[0]).toBe(x);
+    v.walkDir = 0;
+    expect(v.goToStation('helm')).toBe(true);
+    let deepest = -9;
+    run(v, 30, () => (deepest = Math.max(deepest, v.eyeNow()[2])));
+    // To the foot first, then up again.
+    expect(deepest).toBeCloseTo(eyeHeight(cfg, 7, 0, 1), 1);
+    expect(v.roomId()).toBe('control');
+    expect(v.stationName()).toBe('Pulpeten');
+  });
+
+  it('shut doors do not close it, and the keys walk its own floor', () => {
+    const v = new ViewState();
+    v.set('control');
+    v.setDoors([1, 1, 1, 1]);
+    expect(v.goToStation('pumps')).toBe(true);
+    run(v, 30);
+    v.walkDir = 1;
+    for (let i = 0; i < 300; i++) v.update(1 / 60);
+    const e = v.eyeNow();
+    expect(v.roomId()).toBe('pumps');
+    expect(canStand(walkSpace(cfg, 'control', 1), e[0], e[1])).toBe(true);
+    expect(low - e[2]).toBeCloseTo(floorAt(cfg, 7, 0) - eyeHeight(cfg, 7, 0), 2);
+  });
+
+  it('a tap on the hatch leads down, and one on the ladder up again', () => {
+    const r = createControlRoom(cfg);
+    r.update({ lighting: 'white', alarm: false, shake: 0, water: [], diesels: false, doors: [0, 0, 0, 0], screens: null }, [0, 0, -1], 1);
+    r.scene.updateMatrixWorld(true);
+    const to = (from: [number, number, number], at: [number, number, number]) => {
+      const o = bodyToLocal(from);
+      return r.deckAt(new THREE.Raycaster(o, bodyToLocal(at).sub(o).normalize()));
+    };
+    expect(to([7, 0.4, eyeHeight(cfg, 7, 0.4)], [PUMP_HATCH.x, PUMP_HATCH.y, floorAt(cfg, 7, 0.4)])?.[2]).toBe(1);
+    r.setHatch(true);
+    expect(to([7, 0.3, eyeHeight(cfg, 7, 0.3, 1)], [PUMP_HATCH.x, PUMP_HATCH.y, floorAt(cfg, 7, 0.3)])?.[2]).toBe(0);
+  });
+});
+

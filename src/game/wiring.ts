@@ -20,7 +20,7 @@ export function nearestShip(world: World, from: Simulation): { range: number; bl
   return k ? { range: k.range, bladeRate: k.vessel.def.propellerRps * k.vessel.def.blades } : undefined;
 }
 
-export function audioInput(s: SessionView, view: ViewMode, cameraUnderwater: boolean): AudioInput {
+export function audioInput(s: SessionView, view: ViewMode, cameraUnderwater: boolean, room?: string): AudioInput {
   const sim = s.sim;
   return {
     t: sim.telemetry(),
@@ -34,6 +34,7 @@ export function audioInput(s: SessionView, view: ViewMode, cameraUnderwater: boo
     coastal: sim.areaId !== 'atlantic',
     ship: nearestShip(s.ctrl.world, sim),
     bio: nearestCall(s),
+    room: view === 'control' ? room : undefined,
   };
 }
 

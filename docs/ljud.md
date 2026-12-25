@@ -41,8 +41,14 @@ Ljud utifrån går genom ett lågpassfilter (700 Hz) när kameran är under vatt
 | Läcka | Vatten strömmar in genom ett hål | Ett hårt väsande, starkare med inflödet |
 | Länspumpen | Går när det finns vatten i en avdelning | Ett lågt surr |
 | Lågtrycksblåsaren | Går när bryggan är bemannad | Ett fläktljud |
+| Ventilationen | Manöverrummets vy, efter rummet | Ett svagt fläktbrus med en låg ton |
+| Kompressorerna | Fyller tryckluften, bara i manöverrummets vy | Ett dunkande brummande, starkast i pumprummet |
 | Andra fartyg | Närmaste fartygets avstånd och bladfrekvens | Ett lågt brus som pulserar i fartygets bladtakt. Hörs inom 4 km, starkast nära och när ubåten är under vattnet |
 | Skrovet | Djupändring, djup och krossdjup | Knakningar och dova smällar. De kommer tätare ju fortare och djupare ubåten går, och oavbrutet under 250 m |
+
+### Rummen
+
+När spelaren går omkring i ubåten (manöverrummets vy) beror maskinernas styrka på rummet (`AudioInput.room`, tabellen `ROOMS` i `levels.ts`). I manöverrummet, och i alla andra vyer, är faktorn 1. Dieslarna är starkast i maskinrummet, huvudmotorn, propellern och rodermaskinen i elmotorrummet, pumparna i pumprummet och strömningen längst förut. En läcka hörs med 40 % styrka från ett annat rum. Faktorerna är valda, inte uppmätta.
 
 ## Larm och signaler
 

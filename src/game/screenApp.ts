@@ -476,7 +476,7 @@ export function startScreen(): void {
     if (mode === 'control') half.feed.sample(s, half.tick++ % 2 === 0);
     // The screen hears what the camera of its half hears.
     const viewer = merged ? halves[0].view : half.view;
-    half.audio.update(audioInput(s, mode, viewer.cameraDepth() > 0));
+    half.audio.update(audioInput(s, mode, viewer.cameraDepth() > 0, half.views.roomId()));
   };
 
   requestAnimationFrame(frame);

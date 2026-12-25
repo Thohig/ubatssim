@@ -30,7 +30,7 @@ describe('control room stations', () => {
     const R = cfg.hull.pressureHullRadius;
     for (const s of stations) {
       const room = cfg.compartments.find((c) => c.id === s.space)!;
-      const floor = room.decks[0]!.floor;
+      const floor = room.decks[s.deck ?? 0]!.floor;
       const items = interiorItems(cfg).filter((i) => i.space === s.space && !i.climb);
       const [x, y, z] = s.eye;
       expect(x, s.id).toBeGreaterThan(room.xRange[0] + 0.3);
@@ -223,9 +223,11 @@ describe('the deck to walk on', () => {
 
   it('every station stands on it, and each can be walked to from every other', () => {
     const walk = boatWalk(cfg);
-    for (const s of stations) expect(canStand(walk, s.eye[0], s.eye[1]), s.id).toBe(true);
-    for (const a of stations) {
-      for (const b of stations) {
+    // The main decks; the pump room is under them (tests/boatPlan.test.ts).
+    const upper = stations.filter((s) => !s.deck);
+    for (const s of upper) expect(canStand(walk, s.eye[0], s.eye[1]), s.id).toBe(true);
+    for (const a of upper) {
+      for (const b of upper) {
         if (a === b) continue;
         const path = walkPath(walk, [a.eye[0], a.eye[1]], [b.eye[0], b.eye[1]])!;
         expect(path, `${a.id} → ${b.id}`).not.toBeNull();

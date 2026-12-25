@@ -384,6 +384,7 @@ export const OTHER: Readonly<Record<string, string>> = {
   'Ballastpanelen': 'The ballast panel',
   'Plottbordet': 'The plot table',
   'Sonarhytten': 'The sonar room',
+  'Pumparna': 'The pumps',
   'Mässen': 'The mess',
   'Dieslarna': 'The diesels',
   'Huvudmotorn': 'The main motor',

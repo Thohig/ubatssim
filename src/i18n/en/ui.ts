@@ -112,6 +112,7 @@ export const UI: Readonly<Record<string, string>> = {
   'Nästa plats i ubåten (←/→)': 'Next station in the boat (←/→)',
   'Nästa plats i ubåten': 'Next station in the boat',
   Skrov: 'Hull',
+  Pumprum: 'Pump room',
   'Skrovet i glas eller som vanligt (Z)': 'The hull in glass or as usual (Z)',
   'Skrovet i glas eller som vanligt': 'The hull in glass or as usual',
   Plats: 'Station',

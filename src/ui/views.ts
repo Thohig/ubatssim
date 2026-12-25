@@ -19,7 +19,7 @@ import type { OrderSource } from '../control/orders';
 import type { CameraView } from '../render/scene';
 import { AT_BULKHEAD, doorways } from '../render/boatPlan';
 import type { CutPlan } from '../render/cutaway';
-import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, boatWalk, canStand, controlStations, eyeHeight, walkPath, walkStep, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
+import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, boatWalk, EYE, canStand, controlStations, floorAt, hatchLegs, underDeck, walkPath, walkSpace, walkStep, type Leg, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
 import { SUBMARINE } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { tr, shown } from '../i18n/lang';
@@ -114,12 +114,15 @@ export class ViewState {
   /** Control room: −1, 0 or +1 while a walking key is held (back, still, ahead). */
   walkDir = 0;
   /** Control room: the corners left on the way (to the station when `toStation`, else to a tapped place). */
-  private path: [number, number][] = [];
+  private path: Leg[] = [];
+  /** The deck the eye is on: 0 the main decks, 1 the pump room; and on the ladder between them the height under foot (body z [m]). */
+  private deck = 0;
+  private climbing: number | null = null;
   private toStation = false;
   /** How far the eye has walked [m], and its bob now [m] (up positive). */
   private walked = 0;
   private bob = 0;
-  private room: { stations: Station[]; walk: WalkSpace } | null = null;
+  private room: { stations: Station[]; walk: WalkSpace; pump: WalkSpace } | null = null;
   /** Which watertight doors are shut, from forward (`setDoors`). */
   private shut: readonly boolean[] = [];
   /** The pace of the way under foot [m/s]. */
@@ -152,8 +155,8 @@ export class ViewState {
   }
 
   /** The stations and the decks of the whole boat (built on first use). */
-  private get layout(): { stations: Station[]; walk: WalkSpace } {
-    this.room ??= { stations: controlStations(SUBMARINE), walk: boatWalk(SUBMARINE, this.shut) };
+  private get layout(): { stations: Station[]; walk: WalkSpace; pump: WalkSpace } {
+    this.room ??= { stations: controlStations(SUBMARINE), walk: boatWalk(SUBMARINE, this.shut), pump: walkSpace(SUBMARINE, 'control', 1) };
     return this.room;
   }
 
@@ -164,24 +167,58 @@ export class ViewState {
     this.shut = shut;
     if (!this.room) return;
     this.room.walk = boatWalk(SUBMARINE, shut);
-    const eye = this.eyeNow();
-    const at: [number, number] = [eye[0], eye[1]];
     const goal = this.path[this.path.length - 1];
     if (goal) {
-      const path = walkPath(this.room.walk, at, goal);
+      const path = this.route(goal);
       if (path) this.path = path;
       else {
-        this.path = [];
+        // As far as the hatch if on it, else stop here.
+        this.path = this.toFoothold();
         this.toStation = false;
         this.notify();
       }
     }
     // Shut on someone in the doorway: out of it, to the nearer side.
-    if (this.path.length === 0 && this.controlEye && !canStand(this.room.walk, ...at)) {
-      const d = doorways(SUBMARINE).reduce((a, b) => (Math.abs(b.x - at[0]) < Math.abs(a.x - at[0]) ? b : a));
-      const side = d.x + (at[0] < d.x ? -1 : 1) * (AT_BULKHEAD + 0.02);
-      this.path = [[side, d.y]];
+    const [x, y] = this.eyeNow();
+    if (this.path.length === 0 && this.deck === 0 && this.controlEye && !canStand(this.room.walk, x, y)) {
+      const d = doorways(SUBMARINE).reduce((a, b) => (Math.abs(b.x - x) < Math.abs(a.x - x) ? b : a));
+      this.path = [{ x: d.x + (x < d.x ? -1 : 1) * (AT_BULKHEAD + 0.02), y: d.y, deck: 0 }];
     }
+  }
+
+  /** The rest of the ladder and off it, when the eye is on it: a way cannot turn there. Empty on a deck. */
+  private toFoothold(): Leg[] {
+    const [x, y] = this.eyeNow();
+    const next = this.path[0];
+    if (this.climbing === null && (this.deck === 0 || canStand(this.layout.pump, x, y))) return [];
+    const at = this.climbing === null ? this.deck : (next?.deck ?? this.deck);
+    const [, , on, off] = hatchLegs(SUBMARINE, 1 - at);
+    return this.climbing === null ? [off!] : [on!, off!];
+  }
+
+  /** The way from where the eye is to a place, through the hatch when it is on the other deck; null when there is none. */
+  private route(to: Leg): Leg[] | null {
+    const first = this.toFoothold();
+    const last = first[first.length - 1];
+    const eye = this.eyeNow();
+    const from: Leg = last ?? { x: eye[0], y: eye[1], deck: this.deck };
+    const on = (deck: number, a: Leg, b: Leg): Leg[] | null => {
+      const path = walkPath(deck === 1 ? this.layout.pump : this.layout.walk, [a.x, a.y], [b.x, b.y]);
+      return path && path.map(([x, y]) => ({ x, y, deck }));
+    };
+    if (from.deck === to.deck) {
+      const path = on(to.deck, from, to);
+      return path && [...first, ...path];
+    }
+    const hatch = hatchLegs(SUBMARINE, from.deck);
+    const there = on(from.deck, from, hatch[0]!);
+    const after = there && on(to.deck, hatch[3]!, to);
+    return after && [...first, ...there!, ...hatch.slice(1), ...after];
+  }
+
+  /** The room the eye is in, for its name and its sound: a compartment's id, or the pump room under the control room. */
+  roomId(): string {
+    return this.space() === 'control' && underDeck(SUBMARINE, this.eyeNow()) ? 'pumps' : this.space();
   }
 
   /** The compartment the eye is in. */
@@ -198,6 +235,8 @@ export class ViewState {
     this.path = [];
     this.toStation = false;
     this.bob = 0;
+    this.deck = this.layout.stations[this.station]!.deck ?? 0;
+    this.climbing = null;
   }
 
   /** Control room: on the way to a station or to a tapped place. */
@@ -234,7 +273,7 @@ export class ViewState {
    * shut door is in the way.
    */
   goToStation(id: StationId): boolean {
-    const { stations, walk } = this.layout;
+    const { stations } = this.layout;
     const from = stations[this.station]!;
     const eye = this.eyeNow();
     const next = Math.max(0, STATION_ORDER.indexOf(id));
@@ -246,7 +285,7 @@ export class ViewState {
       this.notify();
       return true;
     }
-    const path = walkPath(walk, [eye[0], eye[1]], [to.eye[0], to.eye[1]]);
+    const path = this.route({ x: to.eye[0], y: to.eye[1], deck: to.deck ?? 0 });
     if (!path) return false;
     this.station = next;
     // The look as it is, now counted from the new station's direction.
@@ -259,11 +298,11 @@ export class ViewState {
     return true;
   }
 
-  /** Control room: walk to a place on the deck (a tap there), round the furniture; nothing if there is no way. */
-  walkTo(x: number, y: number): void {
+  /** Control room: walk to a place on a deck (a tap there), round the furniture; nothing if there is no way. */
+  walkTo(x: number, y: number, deck = 0): void {
     if (this.mode !== 'control') return;
     const eye = this.eyeNow();
-    const path = walkPath(this.layout.walk, [eye[0], eye[1]], [x, y]);
+    const path = this.route({ x, y, deck });
     if (!path || path.length === 0) return;
     this.controlEye = [eye[0], eye[1], eye[2]];
     this.setPath(path);
@@ -272,45 +311,57 @@ export class ViewState {
   }
 
   /** The way to go, at the usual pace, or faster when it leads far through the boat. */
-  private setPath(path: [number, number][]): void {
-    let length = 0;
-    let p: readonly [number, number] = [this.eyeNow()[0], this.eyeNow()[1]];
-    for (const c of path) {
-      length += Math.hypot(c[0] - p[0], c[1] - p[1]);
-      p = c;
-    }
+  private setPath(path: Leg[]): void {
     this.path = path;
-    this.pace = Math.max(WALK.glide, length / WALK.longest);
+    this.pace = Math.max(WALK.glide, this.wayLeft() / WALK.longest);
+  }
+
+  /** The floor under the eye (body z [m]): the deck's, or the rung on the ladder. */
+  private foot(x: number, y: number): number {
+    return this.climbing ?? floorAt(SUBMARINE, x, y, this.deck);
+  }
+
+  /** How far it is along the way under foot [m], the ladder counted by its height. */
+  private wayLeft(): number {
+    const eye = this.eyeNow();
+    let at: Leg = { x: eye[0], y: eye[1], deck: this.deck };
+    let z = this.foot(at.x, at.y);
+    let length = 0;
+    for (const c of this.path) {
+      const to = floorAt(SUBMARINE, c.x, c.y, c.deck);
+      length += c.deck === at.deck ? Math.hypot(c.x - at.x, c.y - at.y) : Math.abs(to - z);
+      at = c;
+      z = to;
+    }
+    return length;
   }
 
   /** Control room: `dt` s of walking with the keys, or on along the way to a station or a tapped place. */
   private walk(dt: number): void {
-    const { stations, walk } = this.layout;
+    const { stations, walk, pump } = this.layout;
     const st = stations[this.station]!;
-    const before = this.space();
+    const before = this.roomId();
     /** How far the eye is from the walker's height there (a station may have its own). */
-    const off = (e: Vec3) => e[2] - eyeHeight(SUBMARINE, e[0], e[1]);
+    const off = (e: Vec3) => e[2] - (this.foot(e[0], e[1]) - EYE);
     let moved = 0;
-    if (this.walkDir !== 0) {
+    // On the ladder one goes on to its end.
+    const onLadder = this.path.length > 0 && (this.path[0]!.deck !== this.deck || this.toFoothold().length > 0);
+    if (this.walkDir !== 0 && !onLadder) {
       // The keys take over from a way under foot.
       this.path = [];
       this.toStation = false;
       const eye = this.eyeNow();
       const yaw = st.yaw + this.controlYaw;
       const d = this.walkDir * WALK.speed * dt;
-      const [x, y] = walkStep(walk, [eye[0], eye[1]], Math.cos(yaw) * d, Math.sin(yaw) * d);
+      const [x, y] = walkStep(this.deck === 1 ? pump : walk, [eye[0], eye[1]], Math.cos(yaw) * d, Math.sin(yaw) * d);
       moved = Math.hypot(x - eye[0], y - eye[1]);
-      this.controlEye = [x, y, eyeHeight(SUBMARINE, x, y) + off(eye) * Math.exp(-dt / 0.2)];
+      this.controlEye = [x, y, this.foot(x, y) - EYE + off(eye) * Math.exp(-dt / 0.2)];
     } else if (this.moving && this.controlEye) {
       const eye = this.controlEye;
-      let left = 0;
-      let p: readonly [number, number] = [eye[0], eye[1]];
-      for (const c of this.path) {
-        left += Math.hypot(c[0] - p[0], c[1] - p[1]);
-        p = c;
-      }
+      const left = this.wayLeft();
       // To a station the look turns and the eye's height changes on the way: all three arrive together.
-      const goal = this.toStation ? off(st.eye) : 0;
+      const goal = this.toStation ? st.eye[2] - (floorAt(SUBMARINE, st.eye[0], st.eye[1], st.deck) - EYE) : 0;
+      const above = off(eye);
       const turn = this.toStation ? WALK.turn * (Math.abs(this.controlYaw) + Math.abs(this.controlPitch)) : 0;
       const f = Math.min(1, (this.pace * dt) / Math.max(1e-6, left + turn));
       let go = left * f;
@@ -319,17 +370,31 @@ export class ViewState {
       let y = eye[1];
       while (this.path.length > 0) {
         const c = this.path[0]!;
-        const d = Math.hypot(c[0] - x, c[1] - y);
+        if (c.deck !== this.deck) {
+          // The ladder.
+          const z = this.foot(x, y);
+          const to = floorAt(SUBMARINE, c.x, c.y, c.deck);
+          if (Math.abs(to - z) > go) {
+            this.climbing = z + Math.sign(to - z) * go;
+            break;
+          }
+          go -= Math.abs(to - z);
+          this.climbing = null;
+          this.deck = c.deck;
+          this.path.shift();
+          continue;
+        }
+        const d = Math.hypot(c.x - x, c.y - y);
         if (d > go) {
-          x += ((c[0] - x) * go) / d;
-          y += ((c[1] - y) * go) / d;
+          x += ((c.x - x) * go) / d;
+          y += ((c.y - y) * go) / d;
           break;
         }
         go -= d;
-        [x, y] = c;
+        ({ x, y } = c);
         this.path.shift();
       }
-      this.controlEye = [x, y, eyeHeight(SUBMARINE, x, y) + off(eye) + (goal - off(eye)) * f];
+      this.controlEye = [x, y, this.foot(x, y) - EYE + above + (goal - above) * f];
       if (this.toStation) {
         this.controlYaw *= 1 - f;
         this.controlPitch *= 1 - f;
@@ -341,7 +406,7 @@ export class ViewState {
       }
     }
     // Into another room: its name is shown.
-    if (this.space() !== before) this.notify();
+    if (this.roomId() !== before) this.notify();
     // The eye bobs with the steps and settles when it stands.
     this.walked += moved;
     this.bob = moved > 0 ? WALK.bob * Math.sin((this.walked / WALK.stride) * 2 * Math.PI) : this.bob * Math.exp(-dt / 0.12);

@@ -508,7 +508,7 @@ export function startApp(): void {
       if (!panel) {
         // The deck: walk there.
         const deck = view.pickControlDeck(x, y);
-        if (deck) views.walkTo(deck[0], deck[1]);
+        if (deck) views.walkTo(deck[0], deck[1], deck[2]);
         return;
       }
       if (flow.state !== 'playing') return;
@@ -823,7 +823,7 @@ export function startApp(): void {
       // The control room ten times a second, its screens five.
       views.setDoors(s.sim.telemetry().doors);
       if (views.mode === 'control') controlFeed.sample(s, controlTick++ % 2 === 0);
-      audio.update(audioInput(s, views.mode, view.cameraDepth() > 0));
+      audio.update(audioInput(s, views.mode, view.cameraDepth() > 0, views.roomId()));
       lastUi = now;
     }
     perf.mark('ui');

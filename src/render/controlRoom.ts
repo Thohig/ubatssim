@@ -24,10 +24,10 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SubmarineConfig, TankDef } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
-import { DOOR, doorways } from './boatPlan';
+import { DOOR, doorways, PUMP_HATCH } from './boatPlan';
 import { bodyToLocal } from './coords';
 import { loadModel } from './hullParts';
-import { controlStations, floorAt, screenFaces, type Station, type StationPanel } from './controlRoom.data';
+import { atHatch, controlStations, floorAt, hatchLegs, screenFaces, underDeck, type Station, type StationPanel } from './controlRoom.data';
 import { ControlScreens, type ControlScreensState } from './controlScreens';
 import { interiorItems, type Material } from './interior';
 import { createBoatRooms, type BoatRooms } from './boatRooms';
@@ -85,10 +85,15 @@ export interface ControlRoom {
   update(frame: ControlRoomFrame, up: Vec3, t: number, shaftAngle?: number): void;
   /** The pressure hull in glass: nothing is drawn where its skin is, so what was drawn before the rooms shows through. */
   setGlass(on: boolean): void;
+  /** The hatch to the pump room open, and the pump room drawn. */
+  setHatch(open: boolean): void;
   /** The screen under a ray (from the camera through a tapped point), or null. */
   pick(ray: THREE.Raycaster): StationPanel | null;
-  /** Where a ray meets a room's deck or the steps (body x and y [m]), or null: something else is there. */
-  deckAt(ray: THREE.Raycaster): [number, number] | null;
+  /**
+   * Where a ray meets a room's deck or the steps (body x and y [m], and the deck: 1 in the pump room), or null:
+   * something else is there. The hatch, and its ladder from below, give the place on the other side of it.
+   */
+  deckAt(ray: THREE.Raycaster): [number, number, number] | null;
 }
 
 export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
@@ -115,6 +120,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
   let rooms: BoatRooms | null = null;
   /** The glass hull: on or off for every surface, and the faint sheen where the skin was. */
   const glassOn = { value: 0 };
+  const hatchOpen = { value: 0 };
   let sheen: THREE.Mesh | null = null;
   const bow = cfg.compartments[0]!.xRange[1];
   const stern = cfg.compartments[cfg.compartments.length - 1]!.xRange[0];
@@ -132,11 +138,13 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     // Local x and y are across the boat, z aft (coords.ts).
     m.onBeforeCompile = (s) => {
       s.uniforms.glassOn = glassOn;
+      s.uniforms.hatchOpen = hatchOpen;
+      s.uniforms.hatch = { value: new THREE.Vector4(PUMP_HATCH.y, -up, -PUMP_HATCH.x, PUMP_HATCH.size / 2) };
       s.uniforms.glassSkin = { value: new THREE.Vector3(R - GLASS_SKIN, GLASS_SKIN - bow, -stern - GLASS_SKIN) };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = position;');
       s.fragmentShader = s.fragmentShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vRoom;\nuniform float glassOn;\nuniform vec3 glassSkin;')
-        .replace('void main() {', 'void main() {\nif (glassOn > 0.5 && (length(vRoom.xy) > glassSkin.x || vRoom.z < glassSkin.y || vRoom.z > glassSkin.z)) discard;');
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRoom;\nuniform float glassOn;\nuniform vec3 glassSkin;\nuniform float hatchOpen;\nuniform vec4 hatch;')
+        .replace('void main() {', 'void main() {\nif (glassOn > 0.5 && (length(vRoom.xy) > glassSkin.x || vRoom.z < glassSkin.y || vRoom.z > glassSkin.z)) discard;\nif (hatchOpen > 0.5 && abs(vRoom.x - hatch.x) < hatch.w && abs(vRoom.z - hatch.z) < hatch.w && abs(vRoom.y - hatch.y) < 0.09) discard;');
     };
     tinted.push(m);
     return m;
@@ -243,6 +251,8 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     // The other rooms.
     rooms = createBoatRooms(cfg, material(0xffffff), lampMat);
     for (const m of rooms.meshes) scene.add(m);
+    rooms.showPump(hatchOpen.value > 0.5);
+    void loadModel('rum').then((m) => m && rooms?.applyModel(m));
     // Water on the decks: a level surface in each compartment, hidden by the decks and the hull where it should not show.
     water = cfg.compartments.map((c) => {
       const [a, b] = c.xRange;
@@ -340,12 +350,22 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     return hit ? (screenMeshes.get(hit.object) ?? null) : null;
   }
 
-  function deckAt(ray: THREE.Raycaster): [number, number] | null {
+  function deckAt(ray: THREE.Raycaster): [number, number, number] | null {
     const hit = firstHit(ray);
     if (!hit) return null;
     // Local (x, y, z) = body (y, −z, −x).
     const [x, y, z] = [-hit.point.z, hit.point.x, -hit.point.y];
-    return Math.abs(z - floorAt(cfg, x, y)) < DECK_REACH ? [x, y] : null;
+    const o = ray.ray.origin;
+    const below = underDeck(cfg, [-o.z, o.x, -o.y]) ? 1 : 0;
+    if (Math.abs(z - floorAt(cfg, x, y, below)) < DECK_REACH && !(below === 0 && atHatch(x, y))) return [x, y, below];
+    if (!atHatch(x, y) || (below === 0 && Math.abs(z - up) > DECK_REACH)) return null;
+    const end = hatchLegs(cfg, below)[3]!;
+    return [end.x, end.y, end.deck];
+  }
+
+  function setHatch(open: boolean): void {
+    hatchOpen.value = open ? 1 : 0;
+    rooms?.showPump(open);
   }
 
   function setGlass(on: boolean): void {
@@ -355,5 +375,5 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     if (sheen) sheen.visible = on;
   }
 
-  return { scene, stations, update, setGlass, pick, deckAt };
+  return { scene, stations, update, setGlass, setHatch, pick, deckAt };
 }

@@ -19,8 +19,8 @@ export function bindModeIndicator(el: HTMLElement, touch = false, views?: ViewSt
     }
     if (view === 'control') {
       // The room, and in the control room the station there.
-      const space = views?.space() ?? 'control';
-      const room = shown(SUBMARINE.compartments.find((c) => c.id === space)!.name).toUpperCase();
+      const space = views?.roomId() ?? 'control';
+      const room = (space === 'pumps' ? tr`Pumprum` : shown(SUBMARINE.compartments.find((c) => c.id === space)!.name)).toUpperCase();
       const where = views && space === 'control' ? ` · ${shown(views.stationName())}` : '';
       mount(
         el,

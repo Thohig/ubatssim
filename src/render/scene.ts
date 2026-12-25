@@ -16,6 +16,7 @@ import { modelHull } from './hullParts';
 import { buildSubmarineModel, updateSubmarineModel, type SubmarineModel } from './submarineModel';
 import { createEffects, type EffectsInput } from './effects';
 import { createCutaway, type CutawayState, type CutPlan } from './cutaway';
+import { underDeck } from './controlRoom.data';
 import { createControlRoom, type ControlRoomFrame } from './controlRoom';
 import type { StationPanel } from './controlRoom.data';
 import { spaceAlong, spaceAt } from './interior';
@@ -136,7 +137,7 @@ export interface SceneView {
   /** Control room: the screen under a screen point (what a tap on it opens), or null. */
   pickControl(clientX: number, clientY: number): StationPanel | null;
   /** Control room: the place on the deck under a screen point (body x and y [m]), or null. */
-  pickControlDeck(clientX: number, clientY: number): [number, number] | null;
+  pickControlDeck(clientX: number, clientY: number): [number, number, number] | null;
   /** The container changed size (the window, or the shared screen's halves). */
   resize(): void;
   /** Where the camera is and what it looks at (NED, after the last render). */
@@ -352,6 +353,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     const Rm = state.rotation;
     controlRoom.update(f, [-Rm[6]!, -Rm[7]!, -Rm[8]!], state.t, state.propellerAngle);
     controlRoom.setGlass(!!v.glass);
+    controlRoom.setHatch(underDeck(cfg, v.eye ?? st.eye));
     if (!v.glass) {
       renderer.render(controlRoom.scene, camera);
       // Effects run on simulation time: none pile up while only the rooms are shown.

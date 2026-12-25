@@ -46,9 +46,9 @@ Därutöver:
 | **Startsidan** | Klar | Ubåten glider förbi under vattnet i dagsljus, lugn musik, menyn som en färdorder. Se `docs/ljud.md` och `docs/grafik.md`. |
 | **Skärmkontrollerna** | Klar | Yta / Periskop / Djup, planraden med detaljerna och expertläget. Vyknapparna med ikoner står i en kolumn mitt i högerkanten på dator. |
 | **Manöverrummet** | Klar | Vyn inifrån med fem platser, skärmar som visar simuleringen, rött ljus, larmlampa, skakningar och vatten. Se README (Vyer) och `docs/grafik.md`. |
-| **Manöverrummet: ljud och fler skärmar** | Förslag | Ljuden inne i rummet (fläktar, reläer, rodermaskinen när rodren slår, klickande ekolod) styrda av samma telemetri. Navigationspulpeten på styrbordssidan får en egen skärm, till exempel radarn eller ekolodet. Kortare övergång (en snabb tonad växling) mellan platserna. |
+| **Manöverrummet: ljud och fler skärmar** | Förslag | Ljuden inne i rummet (reläer, klickande ekolod; fläktarna och styrkan per rum är klara) styrda av samma telemetri. Navigationspulpeten på styrbordssidan får en egen skärm, till exempel radarn eller ekolodet. Kortare övergång (en snabb tonad växling) mellan platserna. |
 | **Fler rum inifrån** | Klar | Spelaren går genom hela ubåten på huvuddäcken, från förrummet till elmotorrummet, och kan göra skrovet till glas (Z). Se `docs/grafik.md`. |
-| **Rummen: pumprummet, ljud och modeller** | Förslag | Gå ned genom luckan till pumprummet, ljud per rum (dieslarna, huvudmotorn, fläktarna) och detaljerade Blender-modeller av de fyra rummen som ännu är enkla former. |
+| **Rummen: pumprummet, ljud och modeller** | Klar | Ned genom luckan till pumprummet, ljud efter rummet och Blender-modeller av alla rum. Se `docs/grafik.md` och `docs/ljud.md`. Inte provat på en telefon. |
 | **Scenariolistan** | Borttagen | Med scenarierna. |
 | **Ytan underifrån** | Klar | Snells fönster i havsytans shader. Se `docs/grafik.md`. |
 

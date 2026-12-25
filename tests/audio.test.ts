@@ -28,6 +28,23 @@ describe('sound levels', () => {
     expect(l.vent + l.flood + l.blow + l.pump + l.hydraulics).toBe(0);
   });
 
+  it('inside the boat each room has its own sound; elsewhere, and in the control room, the machinery is as before', () => {
+    const sim = new Simulation({ depth: 50, speed: 8 * KN, designTrim: true });
+    const at = (room?: string) => soundLevels(input(sim, { view: 'periscope', room }));
+    const plain = at();
+    expect(plain.fan + plain.compressor).toBe(0);
+    expect(at('control')).toEqual({ ...plain, fan: at('control').fan });
+    expect(at('control').fan).toBeGreaterThan(0);
+    expect(at('motor').motor.gain).toBeGreaterThan(at('engine').motor.gain);
+    expect(at('engine').motor.gain).toBeGreaterThan(at('fore').motor.gain);
+    const running = (room: string) => soundLevels(input(sim, { room, t: { ...sim.telemetry(), dieselRunning: true, compressor: true, trimRemaining: 100 } }));
+    for (const other of ['fore', 'control', 'pumps', 'living', 'motor']) expect(running('engine').diesel.gain).toBeGreaterThan(running(other).diesel.gain);
+    for (const other of ['fore', 'control', 'living', 'engine', 'motor']) {
+      expect(running('pumps').pump).toBeGreaterThan(running(other).pump);
+      expect(running('pumps').compressor).toBeGreaterThan(running(other).compressor);
+    }
+  });
+
   it('the motor, propeller and flow follow the shaft speed and the speed through the water', () => {
     const slow = soundLevels(input(new Simulation({ depth: 50, speed: 4 * KN, designTrim: true })));
     const fast = soundLevels(input(new Simulation({ depth: 50, speed: 15 * KN, designTrim: true })));

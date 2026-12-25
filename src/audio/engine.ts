@@ -421,6 +421,25 @@ export class AudioEngine {
       this.noiseSource(this.filter('bandpass', 650, 1.5, g));
       this.osc('triangle', 92, g);
     }
+    // Inside the boat: the ventilation, and the compressors' beat.
+    {
+      const g = this.channel('fan', B, (l) => l.fan, true);
+      this.noiseSource(this.filter('bandpass', 420, 0.8, g));
+      this.osc('sine', 118, g);
+    }
+    {
+      const g = this.channel('compressor', B, (l) => l.compressor);
+      const am = ctx.createGain();
+      am.gain.value = 0.6;
+      am.connect(g);
+      const beat = this.osc('sine', 9, null);
+      const depth = ctx.createGain();
+      depth.gain.value = 0.4;
+      beat.connect(depth);
+      depth.connect(am.gain);
+      this.noiseSource(this.filter('bandpass', 300, 1.2, am));
+      this.osc('triangle', 54, am);
+    }
     // Surroundings: wind and waves, swelling slowly.
     {
       const g = this.channel('wind', O, (l) => l.wind, true);

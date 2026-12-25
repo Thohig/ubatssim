@@ -12,21 +12,22 @@
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { T } from '../i18n/mark';
-import { AT_BULKHEAD, DOOR, STEPS, doorways, ladders } from './boatPlan';
+import { AT_BULKHEAD, DOOR, PUMP_HATCH, STEPS, doorways, ladders } from './boatPlan';
 import { interiorItems } from './interior';
 
-export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar' | 'living' | 'engine' | 'motor' | 'fore';
+export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar' | 'pumps' | 'living' | 'engine' | 'motor' | 'fore';
 /** The stations in the order ←/→ and the Plats button go through them, with their names. */
-export const STATION_ORDER: readonly StationId[] = ['periscope', 'helm', 'ballast', 'plot', 'sonar', 'living', 'engine', 'motor', 'fore'];
-export const STATION_NAME: Record<StationId, string> = { periscope: T`Periskopet`, helm: T`Pulpeten`, ballast: T`Ballastpanelen`, plot: T`Plottbordet`, sonar: T`Sonarhytten`, living: T`Mässen`, engine: T`Dieslarna`, motor: T`Huvudmotorn`, fore: T`Förrådet` };
+export const STATION_ORDER: readonly StationId[] = ['periscope', 'helm', 'ballast', 'plot', 'sonar', 'pumps', 'living', 'engine', 'motor', 'fore'];
+export const STATION_NAME: Record<StationId, string> = { periscope: T`Periskopet`, helm: T`Pulpeten`, ballast: T`Ballastpanelen`, plot: T`Plottbordet`, sonar: T`Sonarhytten`, pumps: T`Pumparna`, living: T`Mässen`, engine: T`Dieslarna`, motor: T`Huvudmotorn`, fore: T`Förrådet` };
 /** What a tap on a station's screen opens: a helm panel, or the chart or the sonar. */
 export type StationPanel = 'manoeuvre' | 'ballast' | 'chart' | 'sonar';
 
 export interface Station {
   id: StationId;
   name: string;
-  /** The compartment it is in. */
+  /** The compartment it is in, and its deck there (0 when not said, 1 the pump room). */
   space: string;
+  deck?: number;
   eye: Vec3;
   yaw: number;
   pitch: number;
@@ -35,7 +36,7 @@ export interface Station {
 }
 
 /** Eye height above the deck [m]. */
-const EYE = 1.62;
+export const EYE = 1.62;
 
 /** The stations, in `STATION_ORDER`: the control room's, then one in each of the other rooms. */
 export function controlStations(cfg: SubmarineConfig): Station[] {
@@ -60,6 +61,8 @@ export function controlStations(cfg: SubmarineConfig): Station[] {
     { id: 'plot', name: STATION_NAME.plot, space: 'control', eye: [x0 + 4.8, 0.75, z - 0.08], yaw: -Math.PI / 2, pitch: -0.5, panel: 'chart' },
     // In the door of the sonar cabin.
     { id: 'sonar', name: STATION_NAME.sonar, space: 'control', eye: [x0 + 0.9, 0.25, z + 0.07], yaw: -Math.PI / 2, pitch: -0.08, panel: 'sonar' },
+    // Down in the pump room by the ladder, looking forward at the pumps.
+    { id: 'pumps', name: STATION_NAME.pumps, space: 'control', deck: 1, eye: [PUMP_HATCH.x + 1.2, 0.35, c.decks[1]!.floor - EYE], yaw: -0.35, pitch: -0.25, panel: null },
     // Just inside the door from the control room, looking aft through the living spaces.
     inRoom('living', 'fwd', 0.6, 0.5, Math.PI, -0.12),
     // At the after end of the engine room, looking forward between the diesels.
@@ -165,8 +168,10 @@ export function walkSpace(cfg: SubmarineConfig, space = 'control', deck = 0): Wa
 
 /**
  * The deck under a place (body z [m]): each room's upper floor, the sill in a door, and down the steps from it.
+ * With `deck` 1 the pump room's.
  */
-export function floorAt(cfg: SubmarineConfig, x: number, y: number): number {
+export function floorAt(cfg: SubmarineConfig, x: number, y: number, deck = 0): number {
+  if (deck === 1) return cfg.compartments.find((q) => q.id === 'control')!.decks[1]!.floor;
   for (const l of ladders(cfg)) {
     if (l.kind !== 'steps') continue;
     const along = (x - l.top[0]) * Math.sign(l.foot[0] - l.top[0]);
@@ -177,7 +182,33 @@ export function floorAt(cfg: SubmarineConfig, x: number, y: number): number {
 }
 
 /** An eye's height (body z [m]) while walking at a place. */
-export const eyeHeight = (cfg: SubmarineConfig, x: number, y: number): number => floorAt(cfg, x, y) - EYE;
+export const eyeHeight = (cfg: SubmarineConfig, x: number, y: number, deck = 0): number => floorAt(cfg, x, y, deck) - EYE;
+
+/** A place on the way through the boat: on the main decks (0) or in the pump room (1). */
+export interface Leg {
+  x: number;
+  y: number;
+  deck: number;
+}
+
+/**
+ * Whether an eye is under the control room's deck, or on its way through the hatch: the pump room is shown and the
+ * hatch stands open.
+ */
+export function underDeck(cfg: SubmarineConfig, eye: Vec3): boolean {
+  const c = cfg.compartments.find((q) => q.id === 'control')!;
+  return eye[0] > c.xRange[0] && eye[0] < c.xRange[1] && eye[2] > c.decks[0]!.floor - EYE + 0.15;
+}
+
+/** Whether a place is on the hatch to the pump room (or at the ladder under it). */
+export const atHatch = (x: number, y: number): boolean => Math.abs(x - PUMP_HATCH.x) < PUMP_HATCH.size / 2 && Math.abs(y - PUMP_HATCH.y) < PUMP_HATCH.size / 2;
+
+/** The way through the hatch from a deck to the other one: beside it, on to it, down or up the ladder, and off it. */
+export function hatchLegs(cfg: SubmarineConfig, from: number): Leg[] {
+  const l = ladders(cfg).find((q) => q.kind === 'hatch')!;
+  const { x, y } = PUMP_HATCH;
+  return [{ x: l.top[0], y: l.top[1], deck: from }, { x, y, deck: from }, { x, y, deck: 1 - from }, { x: l.foot[0], y: l.foot[1], deck: 1 - from }];
+}
 
 /**
  * Where an eye may stand in the whole boat, from the fore room to the motor room: every compartment's upper deck,

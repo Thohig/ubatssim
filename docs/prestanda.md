@@ -63,6 +63,8 @@ Manöverrummet är en egen liten scen som ritas i stället för världen, med ob
 
 De andra rummen (`boatRooms.ts`) ligger i samma scen: cirka 12 500 trianglar i 12 nät, byggda på ~45 ms när vyn öppnas första gången (Node). Den längsta vägen, från förrummet till elmotorrummet, söks på ~55 ms, en gång per order.
 
+När `rum.glb` (195 kB) har laddats är rummen cirka 35 000 trianglar i stället, i lika många nät, varav pumprummets 5 800 bara ritas där nere. Det är inte mätt på en telefon.
+
 **Med glasskrovet** ritas världen också, så bilden kostar den yttre vyns grafik (utan den egna ubåten) och rummens. Mät med `?perf` på en telefon; det är inte gjort.
 
 ## Genomskärningen

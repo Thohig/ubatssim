@@ -53,7 +53,7 @@ test('the control room: V goes in, ←/→ go round the stations, a click on the
   errors.check();
 });
 
-test('the whole boat: ← from the periscope goes to the fore room through its door, and on to the motor room', async ({ page }) => {
+test('the whole boat: ← from the periscope goes to the fore room through its door, on to the motor room, and down to the pump room', async ({ page }) => {
   test.setTimeout(180_000);
   const errors = watchErrors(page);
   await page.setViewportSize({ width: 900, height: 600 });
@@ -67,5 +67,8 @@ test('the whole boat: ← from the periscope goes to the fore room through its d
   await expect(page.locator('body')).not.toHaveClass(/\bwalking\b/, { timeout: 60_000 });
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#mode')).toContainText('ELMOTORRUM', { timeout: 60_000 });
+  // Forward again, past the diesels and the mess, down the hatch to the pump room.
+  for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#mode')).toContainText('PUMPRUM', { timeout: 60_000 });
   errors.check();
 });
