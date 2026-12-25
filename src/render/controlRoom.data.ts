@@ -106,7 +106,7 @@ export const WALK = {
 } as const;
 
 /**
- * Where an eye may stand on the upper deck (body x and y [m]): within the room and the hull, and clear of the
+ * Where an eye may stand on a deck (body x and y [m]): within the room and the hull, and clear of the
  * furniture by `WALK.margin`. From the same items the room is drawn from (interior.ts), so that new furniture is
  * in the way without more data.
  */
@@ -122,16 +122,17 @@ export interface WalkSpace {
   circles: readonly (readonly [number, number, number])[];
 }
 
-export function walkSpace(cfg: SubmarineConfig): WalkSpace {
-  const c = cfg.compartments.find((x) => x.id === 'control')!;
-  const floor = c.decks[0]!.floor;
+/** The walking on a compartment's deck (0 the upper one): the control room's upper deck unless said otherwise. */
+export function walkSpace(cfg: SubmarineConfig, space = 'control', deck = 0): WalkSpace {
+  const c = cfg.compartments.find((x) => x.id === space)!;
+  const floor = c.decks[deck]!.floor;
   const z = floor - EYE;
   const reach = cfg.hull.pressureHullRadius - 0.4;
   const m = WALK.margin;
   const boxes: [number, number, number, number][] = [];
   const circles: [number, number, number][] = [];
   for (const it of interiorItems(cfg)) {
-    if (it.space !== 'control' || it.material === 'deck') continue;
+    if (it.space !== space || it.material === 'deck' || it.climb) continue;
     const [x, y, at] = it.at;
     const s = it.shape;
     const half = s.type === 'box' ? s.size[2] / 2 : s.axis === 'z' ? s.length / 2 : s.radius;

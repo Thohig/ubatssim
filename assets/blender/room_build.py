@@ -223,11 +223,16 @@ def shell(b):
             b.box(sx * 0.14, sx * 0.17, y - 0.5, y + 0.5, 2.74, 2.80, mul(STEEL, 0.7))
 
 
+def door_x(fwd):
+    """The door's opening, X from and to: starboard of the helm forward, on the port side aft (src/render/boatPlan.ts)."""
+    return (0.4, 1.1) if fwd else (-1.1, -0.4)
+
+
 def bulkhead(b, y, fwd):
-    """A bulkhead with the door's opening on the port side, its coaming, stiffeners and what hangs on it."""
+    """A bulkhead with the door's opening (`door_x`), its coaming, stiffeners and what hangs on it."""
     s = -1 if fwd else 1  # which way the room is
     y_in = y + s * 0.03
-    D0, D1, DT = -1.1, -0.4, ZD + 1.7
+    (D0, D1), DT = door_x(fwd), ZD + 1.7
     edges = sorted(set([-hull_z(ZD) + 0.001, D0, D1, hull_z(ZD) - 0.001] + [-2.4 + 0.4 * i for i in range(13)]))
     for i in range(len(edges) - 1):
         xa, xb = edges[i], edges[i + 1]
@@ -245,7 +250,7 @@ def bulkhead(b, y, fwd):
     b.box(D1, D1 + t, yc0, yc1, ZD, DT + t, mul(STEEL, 0.85))
     b.box(D0, D1, yc0, yc1, DT, DT + t, mul(STEEL, 0.85))
     b.box(D0, D1, yc0, yc1, ZD, ZD + 0.12, mul(STEEL, 0.85))  # sill
-    for x in (-2.0, 0.2, 1.0, 1.8):
+    for x in ((-2.0, -0.35, 0.2, 1.3, 1.8) if fwd else (-2.0, 0.2, 1.0, 1.8)):
         b.box(x - 0.03, x + 0.03, y_in, y_in + s * 0.08, ZD, hull_z(abs(x) + 0.03) - 0.02, mul(BULKHEAD, 0.85))
     return y_in, s
 
@@ -255,7 +260,7 @@ def door(name, y, fwd):
     b = Build()
     s = -1 if fwd else 1
     yi = y + s * 0.05
-    D0, D1, DT = -1.1, -0.4, ZD + 1.7
+    (D0, D1), DT = door_x(fwd), ZD + 1.7
     b.box(D0 + 0.01, D1 - 0.01, yi, yi + s * 0.06, ZD + 0.13, DT - 0.01, DOOR)
     b.box(D0 + 0.08, D1 - 0.08, yi + s * 0.06, yi + s * 0.075, ZD + 0.25, DT - 0.1, mul(DOOR, 0.88))
     cx, cz = (D0 + D1) / 2, ZD + 0.95
@@ -424,11 +429,11 @@ def centre(b):
 
 
 def walls(b):
-    # On the forward bulkhead, starboard of the helm: a clock, a depth gauge and an extinguisher.
+    # On the forward bulkhead, on both sides of the door: a clock, a depth gauge and an extinguisher.
     yf = Y1 - 0.03
-    b.dial((0.6, yf, ZD + 1.75), (0, -1, 0), 0.16, 16)
-    b.dial((1.15, yf, ZD + 1.75), (0, -1, 0), 0.12, 14)
-    b.dial((1.55, yf, ZD + 1.6), (0, -1, 0), 0.09, 12)
+    b.dial((-0.08, yf, ZD + 1.75), (0, -1, 0), 0.16, 16)
+    b.dial((1.55, yf, ZD + 1.75), (0, -1, 0), 0.12, 14)
+    b.dial((1.55, yf, ZD + 1.48), (0, -1, 0), 0.09, 12)
     b.tube((1.9, yf - 0.1, ZD + 0.5), (1.9, yf - 0.1, ZD + 1.0), 0.07, RED, 10)
     b.tube((1.9, yf - 0.1, ZD + 1.0), (1.9, yf - 0.1, ZD + 1.08), 0.03, BLACK, 6)
     # On the after bulkhead: a first-aid locker and a fuse board.
@@ -453,6 +458,16 @@ def walls(b):
         b.wheel((-2.36, y, ZD + 1.0), (1, 0, 0), 0.06)
 
 
+def hatch(b):
+    """The hatch to the pump room, flush in the deck (PUMP_HATCH in src/render/boatPlan.ts): Y 7, X 1.25."""
+    x, y, h = 1.25, Y0 + 4.0, 0.35
+    b.box(x - h, x + h, y - h, y + h, ZD, ZD + 0.02, mul(STEEL, 0.7))
+    b.box(x - h + 0.05, x + h - 0.05, y - h + 0.05, y + h - 0.05, ZD + 0.02, ZD + 0.03, mul(DECK, 1.15))
+    b.tube((x - 0.1, y - 0.2, ZD + 0.045), (x + 0.1, y - 0.2, ZD + 0.045), 0.012, BRASS, 6)
+    for dx in (-0.2, 0.2):
+        b.box(x + dx - 0.05, x + dx + 0.05, y + h - 0.06, y + h + 0.02, ZD + 0.02, ZD + 0.05, mul(STEEL, 0.55))
+
+
 def build_room():
     b = Build()
     shell(b)
@@ -465,6 +480,7 @@ def build_room():
     starboard(b)
     centre(b)
     walls(b)
+    hatch(b)
     return b.finish('room')
 
 

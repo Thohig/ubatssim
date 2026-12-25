@@ -419,10 +419,10 @@ export const OTHER: Readonly<Record<string, string>> = {
     'Free-flooding stern with the steering gear for the rudder and the stern planes, and the shaft seal.',
   'Bogsonarens elektronik i skåp längs sidorna, förråd och lastlucka. Trimtanken för ligger under durken.':
     'The bow sonar’s electronics in cabinets along the sides, stores and the loading hatch. The forward trim tank lies under the deck.',
-  'Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, sonar- och radiohytt. Nedre däck: pumprummet och HP-luftflaskorna.':
-    'Upper deck: the periscope well, the helm and planes console, the ballast panel, the plot table, the sonar and radio rooms. Lower deck: the pump room and the HP air bottles.',
-  'Övre däck: mäss, kabyss och kojer. Nedre däck: batterirummet med cellerna som driver huvudmotorn. Kompenseringstanken ligger under.':
-    'Upper deck: mess, galley and bunks. Lower deck: the battery room with the cells that drive the main motor. The compensating tank lies below.',
+  'Övre däck: periskopbrunn, roder- och djuproderpulpet, ballastpanel, plottbord, sonar- och radiohytt. Nedre däck, genom luckan i durken: pumprummet, HP-luftflaskorna och kompressorerna.':
+    'Upper deck: the periscope well, the helm and planes console, the ballast panel, the plot table, the sonar and radio rooms. Lower deck, through the hatch in the deck: the pump room, the HP air bottles and the compressors.',
+  'Övre däck: mäss, kabyss, gunrum, tvättrum och kojer. Nedre däck: batterirummet med cellerna som driver huvudmotorn. Kompenseringstanken ligger under.':
+    'Upper deck: mess, galley, wardroom, washroom and bunks. Lower deck: the battery room with the cells that drive the main motor. The compensating tank lies below.',
   'Två dieselmotorer med generatorer som laddar batteriet vid snorkling.': 'Two diesel engines with generators that charge the battery when snorkelling.',
   'Huvudmotorn (elmotor), ställverket och axeln akterut. Trimtanken akter ligger under durken.':
     'The main motor (electric), the switchboard and the shaft aft. The aft trim tank lies under the deck.',

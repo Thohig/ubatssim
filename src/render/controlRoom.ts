@@ -23,6 +23,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SubmarineConfig, TankDef } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
+import { DOOR, doorways } from './boatPlan';
 import { bodyToLocal } from './coords';
 import { loadModel } from './hullParts';
 import { controlStations, screenFaces, type Station, type StationPanel } from './controlRoom.data';
@@ -167,13 +168,14 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     const hullG = hull.toNonIndexed();
     bake(hullG, 0xc3ccd2, true);
     still(hullG, material(0xc3ccd2, { side: THREE.BackSide }));
-    // The bulkheads with a door on the port side; behind an open door the next room is dark.
+    // The bulkheads with their doors (boatPlan.ts); behind an open door the next room is dark.
     doorMeshes = [];
-    for (const x of [x1, x0]) {
+    for (const { x, y, sill } of doorways(cfg).filter((d) => d.fore === 'control' || d.aft === 'control')) {
       const shape = new THREE.Shape().absarc(0, 0, R - 0.03, 0, Math.PI * 2, false);
-      const y0 = -1.1;
-      const w = 0.7;
-      const hole = new THREE.Path().moveTo(y0, -up).lineTo(y0 + w, -up).lineTo(y0 + w, -up + 1.7).lineTo(y0, -up + 1.7).lineTo(y0, -up);
+      const w = DOOR.width;
+      const h = DOOR.height;
+      const y0 = y - w / 2;
+      const hole = new THREE.Path().moveTo(y0, -sill).lineTo(y0 + w, -sill).lineTo(y0 + w, -sill + h).lineTo(y0, -sill + h).lineTo(y0, -sill);
       shape.holes.push(hole);
       const g = new THREE.ShapeGeometry(shape, 48).toNonIndexed();
       g.translate(0, 0, -x);
@@ -181,10 +183,10 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       still(g, material(0x8c979e));
       const beyond = x === x1 ? x + 0.4 : x - 0.4;
       const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), new THREE.MeshBasicMaterial({ color: 0x020405, side: THREE.DoubleSide }));
-      dark.position.set(y0 + w / 2, -up + 1.0, -beyond);
+      dark.position.set(y, -sill + 1.0, -beyond);
       scene.add(dark);
-      const doorG = new THREE.BoxGeometry(w - 0.02, 1.68, 0.06).toNonIndexed();
-      doorG.translate(y0 + w / 2, -up + 0.85, -x);
+      const doorG = new THREE.BoxGeometry(w - 0.02, h - 0.02, 0.06).toNonIndexed();
+      doorG.translate(y, -sill + h / 2, -x);
       bake(doorG, 0x7d8a92, false);
       doorMeshes.push(still(doorG, material(0x7d8a92)));
     }

@@ -5,6 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { SUBMARINE } from '../src/sim/config/submarine';
+import { DOOR, doorways } from '../src/render/boatPlan';
 import { ROOM_PARTS } from '../src/render/controlRoom';
 
 interface GltfJson {
@@ -66,16 +67,16 @@ describe('the modelled control room', () => {
     expect(max[1]).toBeLessThanOrEqual(half);
   });
 
-  it('has a door in each bulkhead, on the port side where the opening is', () => {
+  it('has a door in each bulkhead, where the opening is', () => {
     for (const [name, x] of [['doorFwd', x1], ['doorAft', x0]] as const) {
+      const { y, sill } = doorways(SUBMARINE).find((d) => d.x === x)!;
       const [min, max] = bounds(name);
       expect(Math.min(Math.abs(min[0] - x), Math.abs(max[0] - x)), name).toBeLessThan(0.1);
       expect(max[0] - min[0], name).toBeLessThan(0.25);
-      // The opening of controlRoom.ts: y −1.1 … −0.4, 1.7 m high from the deck.
-      expect(min[1], name).toBeGreaterThanOrEqual(-1.1);
-      expect(max[1], name).toBeLessThanOrEqual(-0.4);
-      expect(max[2], name).toBeLessThanOrEqual(floor);
-      expect(min[2], name).toBeGreaterThanOrEqual(floor - 1.7);
+      expect(min[1], name).toBeGreaterThanOrEqual(y - DOOR.width / 2);
+      expect(max[1], name).toBeLessThanOrEqual(y + DOOR.width / 2);
+      expect(max[2], name).toBeLessThanOrEqual(sill);
+      expect(min[2], name).toBeGreaterThanOrEqual(sill - DOOR.height);
     }
   });
 

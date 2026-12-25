@@ -16,6 +16,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { SubmarineConfig, TankDef } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
+import { DOOR, doorways } from './boatPlan';
 import { bodyToLocal } from './coords';
 import { interiorItems, type Item, type Material } from './interior';
 import type { SubmarineModel } from './submarineModel';
@@ -201,14 +202,11 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
     for (const x of xs) {
       const shape = new THREE.Shape().absarc(0, 0, R - 0.03, 0, Math.PI * 2, false);
       if (!ends.has(x)) {
-        // A door on the port side, from the higher of the two floors.
-        const floors = cfg.compartments.filter((c) => c.xRange.includes(x)).map((c) => c.decks[0]!.floor);
-        const floor = Math.min(...floors);
-        const door = new THREE.Path();
-        const y0 = -1.1;
-        const w = 0.7;
-        door.moveTo(y0, -floor).lineTo(y0 + w, -floor).lineTo(y0 + w, -floor + 1.7).lineTo(y0, -floor + 1.7).lineTo(y0, -floor);
-        shape.holes.push(door);
+        const { y, sill } = doorways(cfg).find((d) => d.x === x)!;
+        const y0 = y - DOOR.width / 2;
+        const y1 = y + DOOR.width / 2;
+        const top = -sill + DOOR.height;
+        shape.holes.push(new THREE.Path().moveTo(y0, -sill).lineTo(y1, -sill).lineTo(y1, top).lineTo(y0, top).lineTo(y0, -sill));
       }
       const g = new THREE.ShapeGeometry(shape, 48);
       // Shape XY = local X (starboard), local Y (up): the plane at local Z = −x.
