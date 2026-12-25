@@ -27,11 +27,12 @@ export function bindModeIndicator(el: HTMLElement, touch = false, views?: ViewSt
       return;
     }
     if (view === 'cutaway') {
+      const title = views?.cutPlan === 'clear' ? tr`GLAS` : tr`SNITT`;
       mount(
         el,
         touch
-          ? html`${tr`SNITT`}<small>${tr`tryck på ett rum · dra · nyp`}</small>`
-          : html`${tr`SNITT`}<small>${tr`klicka på ett rum · dra för att vrida · hjul eller +/− zoomar · Z ovan/sida · C eller Esc = yttre vy`}</small>`,
+          ? html`${title}<small>${tr`tryck på ett rum · dra · nyp`}</small>`
+          : html`${title}<small>${tr`klicka på ett rum · dra för att vrida · hjul eller +/− zoomar · Z byter snitt · C eller Esc = yttre vy`}</small>`,
       );
       return;
     }

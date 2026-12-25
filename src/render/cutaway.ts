@@ -9,7 +9,8 @@
  * Built on first use. Clipping planes (renderer.localClippingEnabled) cut
  * the hulls and everything inside; the cut objects are double-sided, so a
  * cut shows their inside rather than a hole. The interior is merged into
- * one mesh per material. Only read from the simulation, never written.
+ * one mesh per material. The clear plan cuts nothing: the hulls are glass
+ * and the boat is seen from all round. Only read from the simulation, never written.
  */
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -20,7 +21,8 @@ import { interiorItems, type Item, type Material } from './interior';
 import type { SubmarineModel } from './submarineModel';
 import { tankSamples, waterLevel } from './tankLevel';
 
-export type CutPlan = 'side' | 'top';
+/** The cut along the centre line, through the upper deck, or none: the whole boat with clear hulls. */
+export type CutPlan = 'side' | 'top' | 'clear';
 
 /** What the cutaway shows of the simulation, per frame. */
 export interface CutawayState {
@@ -64,12 +66,49 @@ const COLORS: Record<Material, number> = {
   fabric: 0x6b5d7a,
 };
 
+/** Further off than anything: the cut plane's distance when nothing is cut. */
+const NO_CUT = 1e6;
+/** The bulkheads' opacity in the clear boat. */
+const CLEAR_BULKHEAD = 0.3;
+
+/**
+ * The clear boat's hulls: glass that is nearly invisible seen straight on and lights up towards the outline, so
+ * that the boat's shape is seen against the water. Unlit, and only the faces towards the camera are drawn.
+ */
+function glass(color: number, face: number, edge: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { color: { value: new THREE.Color(color) }, face: { value: face }, edge: { value: edge } },
+    vertexShader: `
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        vec4 p = modelViewMatrix * vec4(position, 1.0);
+        vNormal = normalMatrix * normal;
+        vToEye = -p.xyz;
+        gl_Position = projectionMatrix * p;
+      }`,
+    fragmentShader: `
+      uniform vec3 color;
+      uniform float face;
+      uniform float edge;
+      varying vec3 vNormal;
+      varying vec3 vToEye;
+      void main() {
+        float grazing = 1.0 - abs(dot(normalize(vNormal), normalize(vToEye)));
+        gl_FragColor = vec4(color, face + (edge - face) * grazing * grazing * grazing);
+        #include <colorspace_fragment>
+      }`,
+    transparent: true,
+    depthWrite: false,
+  });
+}
+
 export interface Cutaway {
   group: THREE.Group;
   setActive(on: boolean): void;
   update(s: CutawayState): void;
-  /** The cut plane in world space (for picking). */
-  cutPlane(): THREE.Plane;
+  /** The cut plane in world space (for picking), or null: nothing is cut. */
+  cutPlane(): THREE.Plane | null;
 }
 
 export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cutaway {
@@ -90,6 +129,11 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
 
   const mat = (color: number, extra: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness: 0.75, metalness: 0.15, side: THREE.DoubleSide, clippingPlanes: clip, fog: false, ...extra });
+
+  // The clear boat: glass in the hulls' place, and what is drawn otherwise without the cut.
+  const shells: { mesh: THREE.Mesh; of: THREE.Mesh }[] = [];
+  let innerHull: THREE.Mesh | null = null;
+  const bulkheadMat = mat(0x8c979e);
 
   // Parts that change.
   const water = new Map<string, { mesh: THREE.Mesh; plane: THREE.Plane; samples: Vec3[]; key: string }>();
@@ -140,7 +184,18 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
     const innerMesh = new THREE.Mesh(inner, mat(0xc9d1d6, { side: THREE.BackSide }));
     innerMesh.position.copy(bodyToLocal([(px0 + px1) / 2, 0, 0]));
     group.add(innerMesh);
-    const bulkheadMat = mat(0x8c979e);
+    innerHull = innerMesh;
+    for (const [of, material] of [
+      [model.layers.outerHull.children[0], glass(0xbfe6f5, 0.07, 0.75)],
+      [model.sail, glass(0xbfe6f5, 0.07, 0.75)],
+      [model.layers.pressureHull.children[0], glass(0xffe2b0, 0.03, 0.3)],
+    ] as const) {
+      if (!(of instanceof THREE.Mesh)) continue;
+      const mesh = new THREE.Mesh(of.geometry, material);
+      mesh.visible = false;
+      group.add(mesh);
+      shells.push({ mesh, of });
+    }
     const ends = new Set([px0, px1]);
     const xs = [...new Set(cfg.compartments.flatMap((c) => c.xRange))];
     for (const x of xs) {
@@ -262,7 +317,6 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
     if (on && !built) build();
     active = on;
     group.visible = on;
-    model.layers.pressureHull.visible = on;
     model.layers.tanks.visible = on;
     for (const m of hullMaterials) {
       m.clippingPlanes = on ? clip : null;
@@ -274,8 +328,28 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
       tm.opacity = on ? 0.18 : 0.6;
       tm.depthWrite = !on;
     }
+    showPlan();
     if (on && !extraLight.parent) model.root.parent?.add(extraLight);
     if (!on) extraLight.removeFromParent();
+  }
+
+  /** Shows the hulls as they are, cut, or as glass. */
+  function showPlan(): void {
+    const clear = active && plan === 'clear';
+    model.layers.outerHull.visible = !clear;
+    model.sail.visible = !clear;
+    model.layers.pressureHull.visible = active && !clear;
+    for (const s of shells) s.mesh.visible = clear;
+    // Nothing cut shows the tanks' insides: one side is enough, and half the drawing.
+    for (const m of model.tankMeshes.values()) {
+      (m.material as THREE.Material).side = active && !clear ? THREE.DoubleSide : THREE.FrontSide;
+      (m.material as THREE.Material).needsUpdate = true;
+    }
+    if (innerHull) innerHull.visible = !clear;
+    bulkheadMat.transparent = clear;
+    bulkheadMat.opacity = clear ? CLEAR_BULKHEAD : 1;
+    bulkheadMat.depthWrite = !clear;
+    bulkheadMat.needsUpdate = true;
   }
 
   const n = new THREE.Vector3();
@@ -283,11 +357,22 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
 
   function update(s: CutawayState): void {
     if (!active) return;
-    plan = s.plan;
+    if (s.plan !== plan) {
+      plan = s.plan;
+      showPlan();
+    }
+    if (plan === 'clear') {
+      // The modelled hull may come in while the view is open (applyHullParts).
+      for (const { mesh, of } of shells) {
+        mesh.geometry = of.geometry;
+        mesh.position.copy(of.position);
+        mesh.scale.copy(of.scale);
+      }
+    }
     model.root.updateMatrixWorld();
     const world = model.root.matrixWorld;
     // The cut: keep the port half (side) or what lies below the top cut (top).
-    if (plan === 'side') {
+    if (plan !== 'top') {
       bodyToLocal([0, -1, 0], n);
       bodyToLocal([0, 0, 0], p);
     } else {
@@ -295,6 +380,7 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
       bodyToLocal([0, 0, TOP_CUT_Z], p);
     }
     cut.setFromNormalAndCoplanarPoint(n, p).applyMatrix4(world);
+    if (plan === 'clear') cut.constant = NO_CUT;
 
     // Water levels: recomputed only when the fill or the attitude has changed.
     const up = s.up;
@@ -396,7 +482,7 @@ export function createCutaway(model: SubmarineModel, cfg: SubmarineConfig): Cuta
     pos.needsUpdate = true;
   }
 
-  return { group, setActive, update, cutPlane: () => cut };
+  return { group, setActive, update, cutPlane: () => (plan === 'clear' ? null : cut) };
 }
 
 /** The geometry of an item in the model's local frame. */

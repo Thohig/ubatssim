@@ -177,7 +177,7 @@ Piltangenterna följer Auto / Hand (Hand bara i expertläge). Håll in en piltan
 | ← / → i manöverrummet | Nästa eller föregående plats (Shift + ←/→ styr) | Samma |
 | ↑ / ↓ i manöverrummet | Gå framåt eller bakåt dit du tittar | Samma |
 | P | Periskop upp / ned | Samma |
-| Z | Periskopets förstoring, 1,5× / 6× (i genomskärningen: ovanifrån / från sidan) | Samma |
+| Z | Periskopets förstoring, 1,5× / 6× (i genomskärningen: från sidan / ovanifrån / ubåten i glas) | Samma |
 | C | Genomskärning på / av | Samma |
 | + / − | Zooma genomskärningen | Samma |
 | B | Rapportera bäringen dit periskopet eller blicken pekar | Samma |
@@ -218,7 +218,7 @@ Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På
 | **Bryggan** | Överst i tornet. Dra för att titta runt. Kompassband med bäring och bojens riktning. | När bryggan är bemannad, i ytläge |
 | **Periskopet** | I periskophuvudet: hårkors, bäringsskala och förstoring 1,5× eller 6×. Vrid med ←/→ eller genom att dra. | När periskopet är uppe |
 | **Manöverrummet** | Inne i manöverrummet. Gå runt med ↑ / ↓ eller ett tryck på durken, eller gå till en av fem platser: periskopet, pulpeten, ballastpanelen, plottbordet och sonarhytten. Dra för att titta runt. | Alltid (Vy) |
-| **Genomskärning** | Utanför ubåten, som är uppskuren längs mittlinjen (från styrbord) eller genom övre däck (ovanifrån). | Alltid (Vy eller C) |
+| **Genomskärning** | Utanför ubåten, som är uppskuren längs mittlinjen (från styrbord) eller genom övre däck (ovanifrån), eller hel med genomskinliga skrov (Glas). | Alltid (Vy eller C) |
 
 - **Bryggan** är bemannad i ytläge. Den måste utrymmas innan ubåten dyker:
   - Sköter besättningen ballasten utryms bryggan automatiskt när du trycker Dyk (D).
@@ -227,7 +227,7 @@ Ubåten backar med telegrafen (Halv back) eller med Shift + ↓ förbi noll. På
 - **Lågtrycksblåsaren** går när bryggan är bemannad och håller huvudballasten torr i sjögång.
 - **Genomskärningen** visar alla avdelningar utan människor: förrummet (bogsonarens elektronik i skåp, förråd och lastluckan), manöverrummet (två däck: manövercentral med sonar och radio, pumprum och HP-luft), bostäder och batterirum (två däck), maskinrummet med två dieselgeneratorer och elmotorrummet med huvudmotorn. Utanför tryckskrovet syns sonardomen, huvudballasttankarna, tornet med masterna och bryggan, och akterpiken med styrmaskinerna.
   - **Det som rör sig:** vattnet i tankarna har en vågrät yta också när ubåten lutar. Bubblor syns när huvudballasten ventileras eller blåses, pilar när pumparna går, och HP-flaskorna lyser efter trycket. Axeln snurrar med propellern, och periskopmasten, rodren och djuprodren rör sig.
-  - **Så används den:** dra för att vrida, och scrolla, nyp eller tryck + / − för att zooma. **Ovan** (Z) byter till snittet ovanifrån och **Hela** visar hela ubåten igen. Tryck på ett rum, en tank eller tornet, så markeras det, vyn zoomar dit och en ruta visar vad som finns där och läget just nu, till exempel tanknivå, pumpar, tryck på skrovet, HP-luft och motorvarv.
+  - **Så används den:** dra för att vrida, och scrolla, nyp eller tryck + / − för att zooma. Z, eller knappen bredvid **Hela**, byter i tur och ordning mellan snittet från sidan, snittet ovanifrån (**Ovan**) och ubåten i glas (**Glas**): då är inget bortskuret, skroven är genomskinliga och ubåten går att vrida hela varvet. **Hela** visar hela ubåten igen. Tryck på ett rum, en tank eller tornet, så markeras det, vyn zoomar dit och en ruta visar vad som finns där och läget just nu, till exempel tanknivå, pumpar, tryck på skrovet, HP-luft och motorvarv.
   - **Det som lever:** vatten i en läckande avdelning (med vågrät yta), batterierna som lyser grönt när de laddas och gult och rött när de tar slut och dieslarna som skakar när de går.
   - **På små skärmar** döljs kontrollerna och instrumentpanelen medan snittet visas. Vy, C eller Esc går tillbaka.
 - **Manöverrummet** är vyn inifrån, den som djupt nere visar hur ubåten mår utan att se ut. Inga människor, samma inredning som i genomskärningen.

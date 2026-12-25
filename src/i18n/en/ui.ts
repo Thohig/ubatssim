@@ -66,9 +66,10 @@ export const UI: Readonly<Record<string, string>> = {
   '↑/↓ går · ←/→ byter plats · dra för att titta · klicka på durken eller en skärm · Shift+←/→ styr · Esc = yttre vy':
     '↑/↓ walk · ←/→ change station · drag to look · click the deck or a screen · Shift+←/→ steer · Esc = external view',
   SNITT: 'CUTAWAY',
+  GLAS: 'GLASS',
   'tryck på ett rum · dra · nyp': 'tap a space · drag · pinch',
-  'klicka på ett rum · dra för att vrida · hjul eller +/− zoomar · Z ovan/sida · C eller Esc = yttre vy':
-    'click a space · drag to turn · wheel or +/− zoom · Z top/side · C or Esc = external view',
+  'klicka på ett rum · dra för att vrida · hjul eller +/− zoomar · Z byter snitt · C eller Esc = yttre vy':
+    'click a space · drag to turn · wheel or +/− zoom · Z changes the cut · C or Esc = external view',
   BRYGGAN: 'BRIDGE',
   'dra för att titta runt': 'drag to look round',
   'dra för att titta runt · V byter vy · Esc = yttre vy': 'drag to look round · V changes view · Esc = external view',
@@ -101,10 +102,11 @@ export const UI: Readonly<Record<string, string>> = {
   'Rapportera bäringen (B)': 'Report the bearing (B)',
   'Rapportera bäringen': 'Report the bearing',
   Brg: 'Brg',
-  'Snittet från sidan eller ovanifrån (Z)': 'The cutaway from the side or from above (Z)',
-  'Snittet från sidan eller ovanifrån': 'The cutaway from the side or from above',
+  'Snittet från sidan, ovanifrån eller ubåten i glas (Z)': 'The cutaway from the side, from above or the boat in glass (Z)',
+  'Snittet från sidan, ovanifrån eller ubåten i glas': 'The cutaway from the side, from above or the boat in glass',
   Ovan: 'Top',
   Sida: 'Side',
+  Glas: 'Glass',
   'Hela ubåten': 'The whole boat',
   'Visa hela ubåten': 'Show the whole boat',
   Hela: 'Whole',

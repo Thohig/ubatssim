@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { SUBMARINE } from '../src/sim/config/submarine';
 import { hullRadius } from '../src/sim/hull';
 import type { Vec3 } from '../src/sim/math/vec3';
-import { OUTSIDE, interiorItems, itemExtremes, spaceAt, spaces } from '../src/render/interior';
+import { OUTSIDE, interiorItems, itemExtremes, spaceAlong, spaceAt, spaces } from '../src/render/interior';
 import { tankSamples, waterLevel } from '../src/render/tankLevel';
 
 const cfg = SUBMARINE;
@@ -64,6 +64,21 @@ describe('spaces', () => {
     expect(spaceAt(cfg, [cfg.hull.sail.position[0], 0, cfg.hull.sail.position[2]])).toBe('sail');
     expect(spaceAt(cfg, [0, 0, -6])).toBeNull();
     expect(spaceAt(cfg, [0, 10, 0])).toBeNull();
+  });
+
+  it('finds the space a line of sight means in the clear boat, from any side', () => {
+    const { position: sail } = cfg.hull.sail;
+    for (const c of cfg.compartments) {
+      const x = (c.xRange[0] + c.xRange[1]) / 2;
+      for (const y of [-60, 60]) expect(spaceAlong(cfg, [x, y, -1], [0, -Math.sign(y), 0]), `${c.id} from ${y}`).toBe(c.id);
+      expect(spaceAlong(cfg, [x, 40, -40], [0, -1, 1]), `${c.id} from above`).toBe(c.id);
+    }
+    expect(spaceAlong(cfg, [sail[0], 60, sail[2]], [0, -2, 0])).toBe('sail');
+    // Straight along the centre line, from ahead: the first thing met.
+    expect(spaceAlong(cfg, [60, 0, 0], [-1, 0, 0])).toBe('sonar');
+    // Past the boat, and away from it.
+    expect(spaceAlong(cfg, [0, 60, -20], [0, -1, 0])).toBeNull();
+    expect(spaceAlong(cfg, [0, 60, 0], [0, 1, 0])).toBeNull();
   });
 
   it('names and describes every space', () => {

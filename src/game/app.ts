@@ -14,7 +14,6 @@ import { createScene } from '../render/scene';
 import type { CutawayState } from '../render/cutaway';
 import { quatToMat3 } from '../sim/math/quat';
 import { getQuat } from '../sim/rigidBody';
-import { spaceAt } from '../render/interior';
 import { cutawayInfo, spaceCentre } from '../ui/cutawayInfo';
 import { h } from '../ui/dom';
 import { SUBMARINE } from '../sim/config/submarine';
@@ -520,8 +519,7 @@ export function startApp(): void {
       } else updateHelm.open(panel);
       return;
     }
-    const p = view.pickCut(x, y);
-    const id = p ? spaceAt(SUBMARINE, p) : null;
+    const id = view.pickSpace(x, y);
     views.select(id, id ? spaceCentre(SUBMARINE, id) : undefined);
   }, () => session.sim.kinematics().heading);
   // The cutaway frames the boat between the panels: measured when they change size, not every frame.

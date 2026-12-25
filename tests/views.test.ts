@@ -20,6 +20,28 @@ describe('views', () => {
     expect(v.mode).toBe('external');
   });
 
+  it('the cutaway goes side, top, clear, and only the clear boat turns all the way round', () => {
+    const v = new ViewState();
+    v.set('cutaway');
+    const turn = () => {
+      for (let i = 0; i < 10; i++) v.drag(-60, 60);
+      return [v.cutYaw, v.cutPitch] as const;
+    };
+    expect(v.cutPlan).toBe('side');
+    expect(turn()[0]).toBeCloseTo(Math.PI / 3);
+    v.toggleCutPlan();
+    expect(v.cutPlan).toBe('top');
+    v.toggleCutPlan();
+    expect(v.cutPlan).toBe('clear');
+    expect(v.cutYaw).toBe(0);
+    const [yaw, pitch] = turn();
+    expect(yaw).toBeCloseTo(3);
+    expect(pitch).toBeCloseTo((80 * Math.PI) / 180);
+    expect(v.camera(0, 5)).toMatchObject({ mode: 'cutaway', plan: 'clear', yaw });
+    v.toggleCutPlan();
+    expect([v.cutPlan, v.cutYaw, v.cutPitch]).toEqual(['side', 0, 0]);
+  });
+
   it('the bridge view needs a manned bridge, the periscope view a raised mast', () => {
     const surfaced = new Controller(new Simulation());
     expect(availableViews(surfaced)).toEqual({ external: true, bridge: true, periscope: false, control: true, cutaway: true });

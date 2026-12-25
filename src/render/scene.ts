@@ -18,6 +18,7 @@ import { createEffects, type EffectsInput } from './effects';
 import { createCutaway, type CutawayState, type CutPlan } from './cutaway';
 import { createControlRoom, type ControlRoomFrame } from './controlRoom';
 import type { StationPanel } from './controlRoom.data';
+import { spaceAlong, spaceAt } from './interior';
 
 export interface RenderState {
   t: number;
@@ -55,7 +56,7 @@ export interface RenderState {
  *   bridge    – eye of the officer of the watch on the open bridge
  *   periscope – in the periscope head; `shake` [m] adds vibration
  *   cutaway   – outside the boat looking at the cut: from starboard (side)
- *               or from above (top); `pan` [m] along the boat, `zoom` ≥ 1
+ *               or from above (top), or at the clear boat from all round; `pan` [m] along the boat, `zoom` ≥ 1
  */
 export type CameraView =
   /** With `orbit`, the camera is placed from outside (the shared screen's control desk, `ORBIT` in views.ts). */
@@ -129,8 +130,8 @@ export interface SceneView {
   setLife(creatures: readonly CreatureDef[], coast: readonly [number, number][]): void;
   /** Depth of the camera [m], negative above the water (after the last render). */
   cameraDepth(): number;
-  /** Cutaway view: the body-frame point [m] under a screen point on the cut, or null. */
-  pickCut(clientX: number, clientY: number): Vec3 | null;
+  /** Cutaway view: the space (interior.ts) under a screen point, on the cut or in the clear boat, or null. */
+  pickSpace(clientX: number, clientY: number): string | null;
   /** Control room: the screen under a screen point (what a tap on it opens), or null. */
   pickControl(clientX: number, clientY: number): StationPanel | null;
   /** Control room: the place on the deck under a screen point (body x and y [m]), or null. */
@@ -264,13 +265,13 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     camera.setViewOffset(W, H, -((insets.left - insets.right) / 2), -((insets.top - insets.bottom) / 2), W, H);
     const t = Math.tan((CUTAWAY_FOV * Math.PI) / 360);
     const L = cfg.hull.length + 4;
-    const tall = v.plan === 'side' ? 15 : 9; // keel to the top of the sail, or the beam
+    const tall = v.plan !== 'top' ? 15 : 9; // keel to the top of the sail, or the beam
     const fit = Math.max((L * H) / (2 * t * safeW), (tall * H) / (2 * t * safeH));
     const dist = fit / v.zoom;
-    const tBody: Vec3 = [v.pan, 0, v.plan === 'side' ? -1.2 : 0];
+    const tBody: Vec3 = [v.pan, 0, v.plan !== 'top' ? -1.2 : 0];
     let d: Vec3;
     let upBody: Vec3;
-    if (v.plan === 'side') {
+    if (v.plan !== 'top') {
       d = [Math.sin(v.yaw) * Math.cos(v.pitch), Math.cos(v.yaw) * Math.cos(v.pitch), -Math.sin(v.pitch)];
       upBody = [0, 0, -1];
     } else {
@@ -427,16 +428,21 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
       ray.setFromCamera(ndc, camera);
       return controlRoom.deckAt(ray);
     },
-    pickCut(clientX, clientY) {
+    pickSpace(clientX, clientY) {
       if (!cutawayOn) return null;
       const r = renderer.domElement.getBoundingClientRect();
       const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
       const ray = new THREE.Raycaster();
       ray.setFromCamera(ndc, camera);
-      const hit = ray.ray.intersectPlane(cutaway.cutPlane(), new THREE.Vector3());
-      if (!hit) return null;
-      const local = model.root.worldToLocal(hit);
-      return [-local.z, local.x, -local.y]; // model-local → body (see coords.ts)
+      // Model-local → body (see coords.ts).
+      const body = (v: THREE.Vector3): Vec3 => [-v.z, v.x, -v.y];
+      const plane = cutaway.cutPlane();
+      if (!plane) {
+        const local = ray.ray.clone().applyMatrix4(model.root.matrixWorld.clone().invert());
+        return spaceAlong(cfg, body(local.origin), body(local.direction));
+      }
+      const hit = ray.ray.intersectPlane(plane, new THREE.Vector3());
+      return hit ? spaceAt(cfg, body(model.root.worldToLocal(hit))) : null;
     },
     render(state) {
       nedToThree(state.position, subPos);

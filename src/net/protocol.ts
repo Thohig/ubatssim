@@ -67,7 +67,7 @@ export interface ViewInfo {
   controlX: number;
   controlY: number;
   controlZ: number;
-  cutPlan: 'side' | 'top';
+  cutPlan: 'side' | 'top' | 'clear';
   cutYaw: number;
   cutPitch: number;
   cutZoom: number;
@@ -285,7 +285,7 @@ const VIEW_NUMBERS = ['bridgeYaw', 'bridgePitch', 'periscopeBearing', 'zoom', 's
 export function parseView(x: unknown): ViewInfo | null {
   if (!isObject(x) || Object.keys(x).length !== VIEW_NUMBERS.length + 2) return null;
   if (typeof x.mode !== 'string' || !(VIEW_MODES as readonly string[]).includes(x.mode)) return null;
-  if (x.cutPlan !== 'side' && x.cutPlan !== 'top') return null;
+  if (x.cutPlan !== 'side' && x.cutPlan !== 'top' && x.cutPlan !== 'clear') return null;
   for (const k of VIEW_NUMBERS) if (!fieldOk('number', x[k])) return null;
   return x as unknown as ViewInfo;
 }

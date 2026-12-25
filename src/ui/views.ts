@@ -45,6 +45,11 @@ export const VIEW_NAME: Record<ViewMode, string> = { external: T`Yttre vy`, brid
 
 const CUT_YAW_LIMIT = 60 * DEG;
 const CUT_PITCH_LIMIT = 45 * DEG;
+/** The clear boat is seen from all round, and from nearly straight above or below. */
+const CLEAR_PITCH_LIMIT = 80 * DEG;
+/** The cutaway's plans in the order Z and the button go through them. */
+const CUT_PLANS: readonly CutPlan[] = ['side', 'top', 'clear'];
+const nextPlan = (p: CutPlan): CutPlan => CUT_PLANS[(CUT_PLANS.indexOf(p) + 1) % CUT_PLANS.length]!;
 /**
  * Held-key training starts slow and speeds up: a tap turns the periscope about half a degree (at 40°/s from the
  * start, the shortest tap turned it 4°, more than a ship 3 km off is wide), held a second it turns at full rate.
@@ -86,7 +91,7 @@ export class ViewState {
   trainDir = 0;
   /** Seconds the training key has been held (`trainRateFactor`). */
   private trainHeld = 0;
-  /** Cutaway: side or top, turned by yaw/pitch, zoomed, centred on `cutPan` [m] along the boat. */
+  /** Cutaway: side, top or the clear boat, turned by yaw/pitch, zoomed, centred on `cutPan` [m] along the boat. */
   cutPlan: CutPlan = 'side';
   cutYaw = 0;
   cutPitch = 0;
@@ -294,9 +299,9 @@ export class ViewState {
     this.notify();
   }
 
-  /** Cutaway: side ↔ top. */
+  /** Cutaway: side → top → the clear boat → side. */
   toggleCutPlan(): void {
-    this.cutPlan = this.cutPlan === 'side' ? 'top' : 'side';
+    this.cutPlan = nextPlan(this.cutPlan);
     this.cutYaw = 0;
     this.cutPitch = 0;
     this.notify();
@@ -362,8 +367,10 @@ export class ViewState {
       this.controlYaw = wrap(this.controlYaw - dx * 0.005);
       this.controlPitch = clamp(this.controlPitch + dy * 0.005, -LOOK_PITCH, LOOK_PITCH);
     } else if (this.mode === 'cutaway') {
-      this.cutYaw = clamp(this.cutYaw - dx * 0.005, -CUT_YAW_LIMIT, CUT_YAW_LIMIT);
-      this.cutPitch = clamp(this.cutPitch + dy * 0.005, -CUT_PITCH_LIMIT, CUT_PITCH_LIMIT);
+      const clear = this.cutPlan === 'clear';
+      const pitchLimit = clear ? CLEAR_PITCH_LIMIT : CUT_PITCH_LIMIT;
+      this.cutYaw = clear ? wrap(this.cutYaw - dx * 0.005) : clamp(this.cutYaw - dx * 0.005, -CUT_YAW_LIMIT, CUT_YAW_LIMIT);
+      this.cutPitch = clamp(this.cutPitch + dy * 0.005, -pitchLimit, pitchLimit);
     }
   }
 
@@ -583,7 +590,7 @@ export function bindViewButtons(
     <button type="button" data-v="radar" class="icon" title="${tr`Radarmast upp/ned (Y)`}" aria-label="${tr`Radarmast upp eller ned`}">${icon('radar')}</button>
     <button type="button" data-v="zoom" title="${tr`Förstoring (Z)`}" aria-label="${tr`Förstoring`}">${tr`Zoom`}</button>
     <button type="button" data-v="bearing" title="${tr`Rapportera bäringen (B)`}" aria-label="${tr`Rapportera bäringen`}">${tr`Brg`}</button>
-    <button type="button" data-v="plan" title="${tr`Snittet från sidan eller ovanifrån (Z)`}" aria-label="${tr`Snittet från sidan eller ovanifrån`}">${tr`Ovan`}</button>
+    <button type="button" data-v="plan" title="${tr`Snittet från sidan, ovanifrån eller ubåten i glas (Z)`}" aria-label="${tr`Snittet från sidan, ovanifrån eller ubåten i glas`}">${tr`Ovan`}</button>
     <button type="button" data-v="whole" title="${tr`Hela ubåten`}" aria-label="${tr`Visa hela ubåten`}">${tr`Hela`}</button>
     <button type="button" data-v="station" title="${tr`Nästa plats i manöverrummet (←/→)`}" aria-label="${tr`Nästa plats i manöverrummet`}">${tr`Plats`}</button>
     <button type="button" data-v="chart" class="icon" title="${tr`Sjökortet (K)`}" aria-label="${tr`Sjökortet`}">${icon('chart')}</button>
@@ -614,7 +621,8 @@ export function bindViewButtons(
     plan.hidden = !inCut;
     whole.hidden = !inCut;
     station.hidden = views.mode !== 'control';
-    plan.textContent = views.cutPlan === 'side' ? tr`Ovan` : tr`Sida`;
+    // The button names what it changes to.
+    plan.textContent = { side: tr`Sida`, top: tr`Ovan`, clear: tr`Glas` }[nextPlan(views.cutPlan)];
     per.hidden = deep;
     snork.hidden = deep;
     radarBtn.hidden = deep;

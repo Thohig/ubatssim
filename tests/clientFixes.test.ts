@@ -27,7 +27,7 @@ vi.mock('../src/render/scene', () => {
       const canvas = document.createElement('canvas');
       fake.scene.canvas = canvas;
       return new Proxy(
-        { renderer: { domElement: canvas, info: { memory: {}, programs: [] } }, cameraDepth: () => 1, pickControl: () => null, pickCut: () => null },
+        { renderer: { domElement: canvas, info: { memory: {}, programs: [] } }, cameraDepth: () => 1, pickControl: () => null, pickSpace: () => null },
         { get: (t, p) => (p in t ? t[p as keyof typeof t] : noop) },
       );
     },

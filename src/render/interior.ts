@@ -107,6 +107,26 @@ export function spaceAt(cfg: SubmarineConfig, p: Vec3): string | null {
 }
 
 /**
+ * The space a line of sight (from `eye` along `dir`, body frame) means when nothing is cut away (the clear boat):
+ * the one where the line passes nearest the boat's centre line, which is where a cut from that side would be, or
+ * else the first one it goes through (the sail, or a ballast tank's side). Null when it misses the boat.
+ */
+export function spaceAlong(cfg: SubmarineConfig, eye: Vec3, dir: Vec3): string | null {
+  const at = (s: number): Vec3 => [eye[0] + dir[0] * s, eye[1] + dir[1] * s, eye[2] + dir[2] * s];
+  const across = dir[1] * dir[1] + dir[2] * dir[2];
+  const nearest = across > 1e-9 ? -(eye[1] * dir[1] + eye[2] * dir[2]) / across : -1;
+  const id = nearest > 0 ? spaceAt(cfg, at(nearest)) : null;
+  if (id !== null) return id;
+  const length = Math.hypot(...dir);
+  const reach = Math.hypot(...eye) + cfg.hull.length;
+  for (let d = 0; d < reach; d += 0.1) {
+    const hit = spaceAt(cfg, at(d / length));
+    if (hit !== null) return hit;
+  }
+  return null;
+}
+
+/**
  * The equipment, by space. Shapes are boxes and cylinders; repeated things
  * (bunks, battery cells, cabinets) are generated.
  */

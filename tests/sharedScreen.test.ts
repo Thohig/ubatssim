@@ -21,7 +21,7 @@ const VIEW: ViewInfo = {
   controlX: 0,
   controlY: 0,
   controlZ: 0,
-  cutPlan: 'side',
+  cutPlan: 'clear',
   cutYaw: 0,
   cutPitch: 0,
   cutZoom: 1,
