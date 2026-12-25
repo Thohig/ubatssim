@@ -5,7 +5,7 @@ import { ControlRoomFeed } from '../src/game/controlRoomFeed';
 import { freePlaySpec, GameSession } from '../src/game/session';
 import { bodyToLocal } from '../src/render/coords';
 import { createControlRoom } from '../src/render/controlRoom';
-import { ALARM_TIME, LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, alarmFor, canStand, controlStations, screenFaces, shakeFor, walkPath, walkSpace, walkStep } from '../src/render/controlRoom.data';
+import { ALARM_TIME, LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, alarmFor, boatWalk, canStand, controlStations, screenFaces, shakeFor, walkPath, walkSpace, walkStep } from '../src/render/controlRoom.data';
 import { shortName } from '../src/render/controlScreens';
 import { interiorItems } from '../src/render/interior';
 import { SUBMARINE } from '../src/sim/config/submarine';
@@ -27,10 +27,11 @@ describe('control room stations', () => {
   });
 
   it('every eye stands in the room, at eye height over the upper deck, clear of the hull and of the equipment', () => {
-    const floor = room.decks[0]!.floor;
     const R = cfg.hull.pressureHullRadius;
-    const items = interiorItems(cfg).filter((i) => i.space === 'control');
     for (const s of stations) {
+      const room = cfg.compartments.find((c) => c.id === s.space)!;
+      const floor = room.decks[0]!.floor;
+      const items = interiorItems(cfg).filter((i) => i.space === s.space && !i.climb);
       const [x, y, z] = s.eye;
       expect(x, s.id).toBeGreaterThan(room.xRange[0] + 0.3);
       expect(x, s.id).toBeLessThan(room.xRange[1] - 0.3);
@@ -111,7 +112,7 @@ describe('the view', () => {
     v.set('control');
     expect(v.stationName()).toBe('Periskopet');
     v.nextStation(-1);
-    expect(v.stationName()).toBe('Sonarhytten');
+    expect(v.stationName()).toBe('Förrådet');
     v.nextStation(1);
     v.nextStation(1);
     expect(v.stationName()).toBe('Pulpeten');
@@ -221,6 +222,7 @@ describe('the deck to walk on', () => {
   const walk = walkSpace(cfg);
 
   it('every station stands on it, and each can be walked to from every other', () => {
+    const walk = boatWalk(cfg);
     for (const s of stations) expect(canStand(walk, s.eye[0], s.eye[1]), s.id).toBe(true);
     for (const a of stations) {
       for (const b of stations) {
@@ -312,8 +314,9 @@ describe('what the room shows of a game', () => {
     const f = new ControlRoomFeed();
     f.sample(s, false);
     const fr = f.frame(s.sim.t);
-    expect(fr.water).toBeGreaterThan(0);
-    expect(fr.water).toBeLessThan(0.5);
+    const i = cfg.compartments.indexOf(room);
+    expect(fr.water[i]).toBeGreaterThan(0);
+    expect(fr.water[i]).toBeLessThan(0.5);
     expect(fr.alarm).toBe(true);
   });
 });
@@ -321,7 +324,7 @@ describe('what the room shows of a game', () => {
 describe('the room in 3D', () => {
   it('builds, takes a frame with water and an alarm, and a ray from a station hits its screen', () => {
     const r = createControlRoom(cfg);
-    r.update({ lighting: 'red', alarm: true, shake: 0.5, water: 0.2, doors: [1, 0], screens: null }, [0, 0, -1], 3);
+    r.update({ lighting: 'red', alarm: true, shake: 0.5, water: [0, 0.2], diesels: true, doors: [1, 0], screens: null }, [0, 0, -1], 3);
     expect(r.scene.children.length).toBeGreaterThan(10);
     const water = r.scene.children.find((o) => o instanceof THREE.Mesh && (o.material as THREE.MeshBasicMaterial).opacity === 0.6 && o.visible);
     expect(water).toBeDefined();

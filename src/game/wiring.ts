@@ -132,7 +132,8 @@ export function viewInfo(v: ViewState): ViewInfo {
     controlX: eye[0],
     controlY: eye[1],
     controlZ: eye[2],
-    cutPlan: v.cutPlan,
+    // Inside the boat there is no cut: the same field says whether the hull is in glass.
+    cutPlan: v.mode === 'control' ? (v.glassHull ? 'clear' : 'side') : v.cutPlan,
     cutYaw: v.cutYaw,
     cutPitch: v.cutPitch,
     cutZoom: v.cutZoom,
@@ -160,7 +161,8 @@ export function followView(v: ViewState, to: ViewInfo, dt: number): void {
     v.controlPitch = to.controlPitch;
   }
   v.station = to.station;
-  v.cutPlan = to.cutPlan;
+  if (to.mode === 'control') v.glassHull = to.cutPlan === 'clear';
+  else v.cutPlan = to.cutPlan;
   for (const a of ANGLES) {
     const d = Math.atan2(Math.sin(to[a] - v[a]), Math.cos(to[a] - v[a]));
     v[a] = Math.abs(d) < 1e-4 ? to[a] : v[a] + d * k;

@@ -66,9 +66,10 @@ export type CameraView =
   | { mode: 'cutaway'; plan: CutPlan; yaw: number; pitch: number; zoom: number; pan: number }
   /**
    * Inside the control room (controlRoom.data.ts), the look turned by yaw and pitch from the station's own. The
-   * eye is at the station, or at `eye` (body frame [m]) while the player walks.
+   * eye is at the station, or at `eye` (body frame [m]) while the player walks. With `glass` the sea is seen
+   * through the pressure hull.
    */
-  | { mode: 'control'; station: number; yaw: number; pitch: number; eye?: Vec3 }
+  | { mode: 'control'; station: number; yaw: number; pitch: number; eye?: Vec3; glass?: boolean }
   /** Behind the start page: a camera standing still in the water while the boat glides past. */
   | { mode: 'flyby' }
   /**
@@ -329,9 +330,14 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
 
   const effects = createEffects(scene);
   let lastEffectsT: number | null = null;
-  /** Inside the control room: the camera at the station's eye, shaken by a grounding; the room instead of the world. */
+  /**
+   * Inside the boat: the camera at the eye, shaken by a grounding, and the rooms instead of the world. With the
+   * hull in glass the world is drawn first, from the same eye and without the boat, and the rooms over it.
+   */
   const R0 = new THREE.Quaternion();
-  const controlFrame: ControlRoomFrame = { lighting: 'white', alarm: false, shake: 0, water: 0, doors: [], screens: null };
+  const controlFrame: ControlRoomFrame = { lighting: 'white', alarm: false, shake: 0, water: [], diesels: false, doors: [], screens: null };
+  const roomEye = new THREE.Vector3();
+  const roomLook = new THREE.Quaternion();
   const renderControlRoom = (v: Extract<CameraView, { mode: 'control' }>, state: RenderState) => {
     const f = state.control ?? controlFrame;
     const st = controlRoom.stations[v.station] ?? controlRoom.stations[0]!;
@@ -344,8 +350,45 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
     qPitch.setFromAxisAngle(AX_X, st.pitch + v.pitch + 0.015 * k * Math.sin(state.t * 43 + 1));
     camera.quaternion.copy(R0).multiply(qYaw).multiply(qPitch);
     const Rm = state.rotation;
-    controlRoom.update(f, [-Rm[6]!, -Rm[7]!, -Rm[8]!], state.t);
+    controlRoom.update(f, [-Rm[6]!, -Rm[7]!, -Rm[8]!], state.t, state.propellerAngle);
+    controlRoom.setGlass(!!v.glass);
+    if (!v.glass) {
+      renderer.render(controlRoom.scene, camera);
+      // Effects run on simulation time: none pile up while only the rooms are shown.
+      lastEffectsT = state.t;
+      return;
+    }
+    // The rooms are in the boat's own frame, the world in its own: the camera goes from the one to the other and back.
+    roomEye.copy(camera.position);
+    roomLook.copy(camera.quaternion);
+    model.root.updateMatrixWorld();
+    model.root.localToWorld(camera.position);
+    camera.quaternion.premultiply(model.root.quaternion);
+    model.root.visible = false;
+    renderWorld(state);
+    model.root.visible = true;
+    camera.position.copy(roomEye);
+    camera.quaternion.copy(roomLook);
+    renderer.autoClear = false;
+    renderer.clearDepth();
     renderer.render(controlRoom.scene, camera);
+    renderer.autoClear = true;
+  };
+
+  /** The world from where the camera is: the sea, the effects, the ships and the life, and the picture. */
+  const renderWorld = (state: RenderState) => {
+    env.update(state.focus ?? state.position, camera, state.t);
+    // Effects run on simulation time: they stand still while the game is paused.
+    effects.update(state.effects ?? null, lastEffectsT === null ? 0 : state.t - lastEffectsT, (x, z) => env.surfaceAt(x, z));
+    lastEffectsT = state.t;
+    vesselView.update(state.vessels, (x, z) => env.surfaceAt(x, z), camera.position.y < env.surfaceAt(camera.position.x, camera.position.z));
+    // The periscope head or the bridge above the water startles the gulls.
+    const showing = state.periscope > 0.9 && state.position[2] < 20 ? ([state.position[0], state.position[1]] as [number, number]) : null;
+    lifeView.update(
+      { t: state.t, creatures: state.creatures ?? [], vessels: state.vessels, showing, lamps: lampsLit, night: darkness, camera: camera.position },
+      (x, z) => env.surfaceAt(x, z),
+    );
+    renderer.render(scene, camera);
   };
 
   return {
@@ -462,8 +505,6 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
         flybyPlaced = false;
         endFree();
         renderControlRoom(view, state);
-        // Effects run on simulation time: none pile up while the room is shown.
-        lastEffectsT = state.t;
         return;
       }
       if (view.mode !== 'free') endFree();
@@ -546,18 +587,7 @@ export function createScene(container: HTMLElement, cfg: SubmarineConfig): Scene
           model.periscopeHead.visible = false;
         }
       }
-      env.update(state.focus ?? state.position, camera, state.t);
-      // Effects run on simulation time: they stand still while the game is paused.
-      effects.update(state.effects ?? null, lastEffectsT === null ? 0 : state.t - lastEffectsT, (x, z) => env.surfaceAt(x, z));
-      lastEffectsT = state.t;
-      vesselView.update(state.vessels, (x, z) => env.surfaceAt(x, z), camera.position.y < env.surfaceAt(camera.position.x, camera.position.z));
-      // The periscope head or the bridge above the water startles the gulls.
-      const showing = state.periscope > 0.9 && state.position[2] < 20 ? ([state.position[0], state.position[1]] as [number, number]) : null;
-      lifeView.update(
-        { t: state.t, creatures: state.creatures ?? [], vessels: state.vessels, showing, lamps: lampsLit, night: darkness, camera: camera.position },
-        (x, z) => env.surfaceAt(x, z),
-      );
-      renderer.render(scene, camera);
+      renderWorld(state);
     },
   };
 }

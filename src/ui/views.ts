@@ -17,8 +17,9 @@
 import type { BoatView } from '../control/boatView';
 import type { OrderSource } from '../control/orders';
 import type { CameraView } from '../render/scene';
+import { AT_BULKHEAD, doorways } from '../render/boatPlan';
 import type { CutPlan } from '../render/cutaway';
-import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, controlStations, walkPath, walkSpace, walkStep, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
+import { LOOK_PITCH, STATION_NAME, STATION_ORDER, WALK, boatWalk, canStand, controlStations, eyeHeight, walkPath, walkStep, type Station, type StationId, type WalkSpace } from '../render/controlRoom.data';
 import { SUBMARINE } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { tr, shown } from '../i18n/lang';
@@ -93,6 +94,8 @@ export class ViewState {
   private trainHeld = 0;
   /** Cutaway: side, top or the clear boat, turned by yaw/pitch, zoomed, centred on `cutPan` [m] along the boat. */
   cutPlan: CutPlan = 'side';
+  /** Inside the boat: the pressure hull in glass, with the sea outside. */
+  glassHull = false;
   cutYaw = 0;
   cutPitch = 0;
   cutZoom = 1;
@@ -117,6 +120,10 @@ export class ViewState {
   private walked = 0;
   private bob = 0;
   private room: { stations: Station[]; walk: WalkSpace } | null = null;
+  /** Which watertight doors are shut, from forward (`setDoors`). */
+  private shut: readonly boolean[] = [];
+  /** The pace of the way under foot [m/s]. */
+  private pace: number = WALK.glide;
   /**
    * The external view's camera, steered from the shared screen's control desk (`orbitShared`): its direction from
    * the boat and its distance (`ORBIT`). Otherwise the orbit controls on the 3D view steer it, and these are unused.
@@ -144,10 +151,43 @@ export class ViewState {
     for (const fn of this.listeners) fn(mode);
   }
 
-  /** The control room's stations and deck (built on first use). */
+  /** The stations and the decks of the whole boat (built on first use). */
   private get layout(): { stations: Station[]; walk: WalkSpace } {
-    this.room ??= { stations: controlStations(SUBMARINE), walk: walkSpace(SUBMARINE) };
+    this.room ??= { stations: controlStations(SUBMARINE), walk: boatWalk(SUBMARINE, this.shut) };
     return this.room;
+  }
+
+  /** The watertight doors, 0 open … 1 shut, from forward: a shut one is in the way, and a way through it ends. */
+  setDoors(doors: readonly number[]): void {
+    const shut = doors.map((d) => d > 0.5);
+    if (shut.every((d, i) => d === !!this.shut[i]) && shut.length >= this.shut.length) return;
+    this.shut = shut;
+    if (!this.room) return;
+    this.room.walk = boatWalk(SUBMARINE, shut);
+    const eye = this.eyeNow();
+    const at: [number, number] = [eye[0], eye[1]];
+    const goal = this.path[this.path.length - 1];
+    if (goal) {
+      const path = walkPath(this.room.walk, at, goal);
+      if (path) this.path = path;
+      else {
+        this.path = [];
+        this.toStation = false;
+        this.notify();
+      }
+    }
+    // Shut on someone in the doorway: out of it, to the nearer side.
+    if (this.path.length === 0 && this.controlEye && !canStand(this.room.walk, ...at)) {
+      const d = doorways(SUBMARINE).reduce((a, b) => (Math.abs(b.x - at[0]) < Math.abs(a.x - at[0]) ? b : a));
+      const side = d.x + (at[0] < d.x ? -1 : 1) * (AT_BULKHEAD + 0.02);
+      this.path = [[side, d.y]];
+    }
+  }
+
+  /** The compartment the eye is in. */
+  space(): string {
+    const x = this.eyeNow()[0];
+    return (SUBMARINE.compartments.find((c) => x >= c.xRange[0]) ?? SUBMARINE.compartments[0]!).id;
   }
 
   /** Control room: at the station's own place, looking its own way. */
@@ -184,32 +224,39 @@ export class ViewState {
   /** Control room: the next (or previous) station, looking its own way. */
   nextStation(dir: 1 | -1 = 1): void {
     const n = STATION_ORDER.length;
-    this.goToStation(STATION_ORDER[(((this.station + dir) % n) + n) % n]!);
+    // Past those behind a shut door.
+    for (let k = 1; k <= n; k++) if (this.goToStation(STATION_ORDER[(((this.station + k * dir) % n) + n) % n]!)) return;
   }
 
   /**
    * Control room: a station by its id, looking its own way. In the room the eye goes there round the furniture and
-   * the look turns on the way (`update`); from another view it is there at once.
+   * the look turns on the way (`update`); from another view it is there at once. False, and nothing done, when a
+   * shut door is in the way.
    */
-  goToStation(id: StationId): void {
+  goToStation(id: StationId): boolean {
     const { stations, walk } = this.layout;
     const from = stations[this.station]!;
     const eye = this.eyeNow();
-    this.station = Math.max(0, STATION_ORDER.indexOf(id));
-    const to = stations[this.station]!;
+    const next = Math.max(0, STATION_ORDER.indexOf(id));
+    const to = stations[next]!;
     const there = this.controlEye === null && to === from && this.controlYaw === 0 && this.controlPitch === 0;
     if (this.mode !== 'control' || there) {
+      this.station = next;
       this.atStation();
       this.notify();
-      return;
+      return true;
     }
+    const path = walkPath(walk, [eye[0], eye[1]], [to.eye[0], to.eye[1]]);
+    if (!path) return false;
+    this.station = next;
     // The look as it is, now counted from the new station's direction.
     this.controlYaw = wrap(from.yaw + this.controlYaw - to.yaw);
     this.controlPitch = from.pitch + this.controlPitch - to.pitch;
     this.controlEye = [eye[0], eye[1], eye[2]];
-    this.path = walkPath(walk, [eye[0], eye[1]], [to.eye[0], to.eye[1]]) ?? [[to.eye[0], to.eye[1]]];
+    this.setPath(path);
     this.toStation = true;
     this.notify();
+    return true;
   }
 
   /** Control room: walk to a place on the deck (a tap there), round the furniture; nothing if there is no way. */
@@ -219,15 +266,30 @@ export class ViewState {
     const path = walkPath(this.layout.walk, [eye[0], eye[1]], [x, y]);
     if (!path || path.length === 0) return;
     this.controlEye = [eye[0], eye[1], eye[2]];
-    this.path = path;
+    this.setPath(path);
     this.toStation = false;
     this.notify();
+  }
+
+  /** The way to go, at the usual pace, or faster when it leads far through the boat. */
+  private setPath(path: [number, number][]): void {
+    let length = 0;
+    let p: readonly [number, number] = [this.eyeNow()[0], this.eyeNow()[1]];
+    for (const c of path) {
+      length += Math.hypot(c[0] - p[0], c[1] - p[1]);
+      p = c;
+    }
+    this.path = path;
+    this.pace = Math.max(WALK.glide, length / WALK.longest);
   }
 
   /** Control room: `dt` s of walking with the keys, or on along the way to a station or a tapped place. */
   private walk(dt: number): void {
     const { stations, walk } = this.layout;
     const st = stations[this.station]!;
+    const before = this.space();
+    /** How far the eye is from the walker's height there (a station may have its own). */
+    const off = (e: Vec3) => e[2] - eyeHeight(SUBMARINE, e[0], e[1]);
     let moved = 0;
     if (this.walkDir !== 0) {
       // The keys take over from a way under foot.
@@ -238,8 +300,7 @@ export class ViewState {
       const d = this.walkDir * WALK.speed * dt;
       const [x, y] = walkStep(walk, [eye[0], eye[1]], Math.cos(yaw) * d, Math.sin(yaw) * d);
       moved = Math.hypot(x - eye[0], y - eye[1]);
-      const k = 1 - Math.exp(-dt / 0.2);
-      this.controlEye = [x, y, eye[2] + (walk.z - eye[2]) * k];
+      this.controlEye = [x, y, eyeHeight(SUBMARINE, x, y) + off(eye) * Math.exp(-dt / 0.2)];
     } else if (this.moving && this.controlEye) {
       const eye = this.controlEye;
       let left = 0;
@@ -249,9 +310,9 @@ export class ViewState {
         p = c;
       }
       // To a station the look turns and the eye's height changes on the way: all three arrive together.
-      const goalZ = this.toStation ? st.eye[2] : walk.z;
+      const goal = this.toStation ? off(st.eye) : 0;
       const turn = this.toStation ? WALK.turn * (Math.abs(this.controlYaw) + Math.abs(this.controlPitch)) : 0;
-      const f = Math.min(1, (WALK.glide * dt) / Math.max(1e-6, left + turn));
+      const f = Math.min(1, (this.pace * dt) / Math.max(1e-6, left + turn));
       let go = left * f;
       moved = go;
       let x = eye[0];
@@ -268,7 +329,7 @@ export class ViewState {
         [x, y] = c;
         this.path.shift();
       }
-      this.controlEye = [x, y, eye[2] + (goalZ - eye[2]) * f];
+      this.controlEye = [x, y, eyeHeight(SUBMARINE, x, y) + off(eye) + (goal - off(eye)) * f];
       if (this.toStation) {
         this.controlYaw *= 1 - f;
         this.controlPitch *= 1 - f;
@@ -279,6 +340,8 @@ export class ViewState {
         this.notify();
       }
     }
+    // Into another room: its name is shown.
+    if (this.space() !== before) this.notify();
     // The eye bobs with the steps and settles when it stands.
     this.walked += moved;
     this.bob = moved > 0 ? WALK.bob * Math.sin((this.walked / WALK.stride) * 2 * Math.PI) : this.bob * Math.exp(-dt / 0.12);
@@ -300,6 +363,11 @@ export class ViewState {
   }
 
   /** Cutaway: side → top → the clear boat → side. */
+  toggleGlassHull(): void {
+    this.glassHull = !this.glassHull;
+    this.notify();
+  }
+
   toggleCutPlan(): void {
     this.cutPlan = nextPlan(this.cutPlan);
     this.cutYaw = 0;
@@ -395,7 +463,7 @@ export class ViewState {
     }
     if (this.mode === 'control') {
       const at = this.controlEye;
-      const view = { mode: 'control' as const, station: this.station, yaw: this.controlYaw, pitch: this.controlPitch };
+      const view = { mode: 'control' as const, station: this.station, yaw: this.controlYaw, pitch: this.controlPitch, ...(this.glassHull ? { glass: true } : {}) };
       // Body z is down: the bob lifts the eye.
       return at ? { ...view, eye: [at[0], at[1], at[2] - this.bob] } : view;
     }
@@ -592,7 +660,8 @@ export function bindViewButtons(
     <button type="button" data-v="bearing" title="${tr`Rapportera bäringen (B)`}" aria-label="${tr`Rapportera bäringen`}">${tr`Brg`}</button>
     <button type="button" data-v="plan" title="${tr`Snittet från sidan, ovanifrån eller ubåten i glas (Z)`}" aria-label="${tr`Snittet från sidan, ovanifrån eller ubåten i glas`}">${tr`Ovan`}</button>
     <button type="button" data-v="whole" title="${tr`Hela ubåten`}" aria-label="${tr`Visa hela ubåten`}">${tr`Hela`}</button>
-    <button type="button" data-v="station" title="${tr`Nästa plats i manöverrummet (←/→)`}" aria-label="${tr`Nästa plats i manöverrummet`}">${tr`Plats`}</button>
+    <button type="button" data-v="station" title="${tr`Nästa plats i ubåten (←/→)`}" aria-label="${tr`Nästa plats i ubåten`}">${tr`Plats`}</button>
+    <button type="button" data-v="glass" title="${tr`Skrovet i glas eller som vanligt (Z)`}" aria-label="${tr`Skrovet i glas eller som vanligt`}">${tr`Glas`}</button>
     <button type="button" data-v="chart" class="icon" title="${tr`Sjökortet (K)`}" aria-label="${tr`Sjökortet`}">${icon('chart')}</button>
     <button type="button" data-v="sonar" class="icon" title="${tr`Sonaren (H)`}" aria-label="${tr`Sonaren`}">${icon('sonar')}</button>`;
   // The names under the icons, shown in the sheet under the Vyer tab on an upright phone (style.css).
@@ -608,6 +677,7 @@ export function bindViewButtons(
   const plan = root.querySelector<HTMLButtonElement>('[data-v="plan"]')!;
   const whole = root.querySelector<HTMLButtonElement>('[data-v="whole"]')!;
   const station = root.querySelector<HTMLButtonElement>('[data-v="station"]')!;
+  const glass = root.querySelector<HTMLButtonElement>('[data-v="glass"]')!;
   const chartBtn = root.querySelector<HTMLButtonElement>('[data-v="chart"]')!;
   const sonarBtn = root.querySelector<HTMLButtonElement>('[data-v="sonar"]')!;
   chartBtn.hidden = sonarBtn.hidden = !nav;
@@ -620,7 +690,8 @@ export function bindViewButtons(
     view.classList.toggle('on', views.mode !== 'external');
     plan.hidden = !inCut;
     whole.hidden = !inCut;
-    station.hidden = views.mode !== 'control';
+    station.hidden = glass.hidden = views.mode !== 'control';
+    glass.textContent = views.glassHull ? tr`Skrov` : tr`Glas`;
     // The button names what it changes to.
     plan.textContent = { side: tr`Sida`, top: tr`Ovan`, clear: tr`Glas` }[nextPlan(views.cutPlan)];
     per.hidden = deep;
@@ -666,6 +737,7 @@ export function bindViewButtons(
     const ctrl = getCtrl();
     if (!b || !ctrl) return;
     if (b.dataset.v === 'plan') views.toggleCutPlan();
+    else if (b.dataset.v === 'glass') views.toggleGlassHull();
     else if (b.dataset.v === 'whole') views.resetCut();
     else if (b.dataset.v === 'view') cycleView(ctrl, views, 'touch');
     else if (b.dataset.v === 'periscope') togglePeriscope(ctrl, 'touch');

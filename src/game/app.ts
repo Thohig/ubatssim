@@ -750,7 +750,7 @@ export function startApp(): void {
       periscope: sim.actuators.periscope,
       snorkel: sim.actuators.snorkel,
       radar: sim.actuators.radar,
-      effects: views.mode === 'cutaway' || views.mode === 'control' ? null : effectsInput(s),
+      effects: views.mode === 'cutaway' || (views.mode === 'control' && !views.glassHull) ? null : effectsInput(s),
       vessels: s.ctrl.world.vessels.map((v) => v.state),
       creatures: s.ctrl.world.creatures.map((c) => c.state),
       others: s.others,
@@ -821,6 +821,7 @@ export function startApp(): void {
       }
       if (views.mode === 'cutaway') sampleCutaway(s);
       // The control room ten times a second, its screens five.
+      views.setDoors(s.sim.telemetry().doors);
       if (views.mode === 'control') controlFeed.sample(s, controlTick++ % 2 === 0);
       audio.update(audioInput(s, views.mode, view.cameraDepth() > 0));
       lastUi = now;

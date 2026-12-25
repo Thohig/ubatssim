@@ -7,7 +7,8 @@
  * their doors (open or shut after the simulation), pipes and lamps under
  * the deckhead, the screens (controlScreens.ts) as textures, a lamp hanging
  * on its cord (it shows which way is down when the boat pitches and rolls),
- * an alarm lamp, and water on the deck when the room floods.
+ * an alarm lamp, and water on the deck when the room floods. The boat's
+ * other rooms (boatRooms.ts) are in the same scene, behind the doors.
  *
  * No lights: the materials are unlit with the shading baked into vertex
  * colours from a lamp in the deckhead, and the light's colour (white, or
@@ -26,9 +27,11 @@ import type { Vec3 } from '../sim/math/vec3';
 import { DOOR, doorways } from './boatPlan';
 import { bodyToLocal } from './coords';
 import { loadModel } from './hullParts';
-import { controlStations, screenFaces, type Station, type StationPanel } from './controlRoom.data';
+import { controlStations, floorAt, screenFaces, type Station, type StationPanel } from './controlRoom.data';
 import { ControlScreens, type ControlScreensState } from './controlScreens';
-import { interiorItems, type Item, type Material } from './interior';
+import { interiorItems, type Material } from './interior';
+import { createBoatRooms, type BoatRooms } from './boatRooms';
+import { bakeShade, itemGeometry } from './roomShade';
 import { tankSamples, waterLevel } from './tankLevel';
 
 export type ControlLighting = 'white' | 'red';
@@ -40,8 +43,10 @@ export interface ControlRoomFrame {
   alarm: boolean;
   /** How hard the room shakes now (grounding, collision), 0…1. */
   shake: number;
-  /** Water in the control room, fraction of its whole volume (0…1). */
-  water: number;
+  /** Water in the compartments from forward, fraction of each one's whole volume (0…1). */
+  water: readonly number[];
+  /** The diesels are running. */
+  diesels: boolean;
   /** The watertight doors from forward, 0 open … 1 shut. */
   doors: readonly number[];
   /** New screen contents (a new object when they should be drawn again), or null to keep them. */
@@ -66,26 +71,36 @@ export const ROOM_PARTS = ['room', 'doorFwd', 'doorAft'] as const;
 
 const TINT: Record<ControlLighting, THREE.Color> = { white: new THREE.Color(1, 0.96, 0.9), red: new THREE.Color(0.95, 0.24, 0.17) };
 
+/** In glass, what lies within this of the pressure hull's skin and of its two ends is left out [m]; the frames reach further in and stay. */
+const GLASS_SKIN = 0.065;
+const BACKGROUND = new THREE.Color(0x05090c);
+
+/** How near a room's floor a tap counts as on it [m]: the steps' treads lie a little off the slope one walks. */
+const DECK_REACH = 0.2;
+
 export interface ControlRoom {
   scene: THREE.Scene;
   stations: readonly Station[];
   /** Updates the room for a frame: `up` is true up in the body frame, `t` the time [s]. */
-  update(frame: ControlRoomFrame, up: Vec3, t: number): void;
+  update(frame: ControlRoomFrame, up: Vec3, t: number, shaftAngle?: number): void;
+  /** The pressure hull in glass: nothing is drawn where its skin is, so what was drawn before the rooms shows through. */
+  setGlass(on: boolean): void;
   /** The screen under a ray (from the camera through a tapped point), or null. */
   pick(ray: THREE.Raycaster): StationPanel | null;
-  /** Where a ray meets the upper deck (body x and y [m]), or null: looking up, or something stands in the way. */
+  /** Where a ray meets a room's deck or the steps (body x and y [m]), or null: something else is there. */
   deckAt(ray: THREE.Raycaster): [number, number] | null;
 }
 
 export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05090c);
+  scene.background = BACKGROUND;
   const stations = controlStations(cfg);
   const room = cfg.compartments.find((c) => c.id === 'control')!;
   const [x0, x1] = room.xRange;
   const up = room.decks[0]!.floor;
   const R = cfg.hull.pressureHullRadius;
   let built = false;
+  const bake = (g: THREE.BufferGeometry, color: number, inside: boolean) => bakeShade(g, color, inside, up, R);
   const tinted: THREE.MeshBasicMaterial[] = [];
   const screenMats: THREE.MeshBasicMaterial[] = [];
   const screenMeshes = new Map<THREE.Object3D, StationPanel>();
@@ -97,19 +112,32 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
   let hanging: THREE.Group | null = null;
   let beacon: THREE.Mesh | null = null;
   let beaconMat: THREE.MeshBasicMaterial | null = null;
-  let water: THREE.Mesh | null = null;
-  const waterSamples = tankSamples(roomShell(), 10);
-  let waterKey = '';
-  let level = 0;
+  let rooms: BoatRooms | null = null;
+  /** The glass hull: on or off for every surface, and the faint sheen where the skin was. */
+  const glassOn = { value: 0 };
+  let sheen: THREE.Mesh | null = null;
+  const bow = cfg.compartments[0]!.xRange[1];
+  const stern = cfg.compartments[cfg.compartments.length - 1]!.xRange[0];
+  /** The water in each compartment from forward. */
+  let water: { mesh: THREE.Mesh; samples: Vec3[]; middle: number; key: string; level: number }[] = [];
 
-  function roomShell(): TankDef {
-    const len = x1 - x0;
-    return { id: 'control', name: room.name, kind: 'trim', position: [(x0 + x1) / 2, 0, 0], shape: { type: 'cylinder', length: len, radius: R * 0.98 }, volume: Math.PI * R * R * len, initialFill: 0 };
+  function roomShell(c: SubmarineConfig['compartments'][number]): TankDef {
+    const len = c.xRange[1] - c.xRange[0];
+    return { id: c.id, name: c.name, kind: 'trim', position: [(c.xRange[0] + c.xRange[1]) / 2, 0, 0], shape: { type: 'cylinder', length: len, radius: R * 0.98 }, volume: Math.PI * R * R * len, initialFill: 0 };
   }
 
   const material = (color: number, extra: THREE.MeshBasicMaterialParameters = {}) => {
     const m = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true, side: THREE.DoubleSide, ...extra });
     m.userData.base = color;
+    // Local x and y are across the boat, z aft (coords.ts).
+    m.onBeforeCompile = (s) => {
+      s.uniforms.glassOn = glassOn;
+      s.uniforms.glassSkin = { value: new THREE.Vector3(R - GLASS_SKIN, GLASS_SKIN - bow, -stern - GLASS_SKIN) };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vRoom;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvRoom = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRoom;\nuniform float glassOn;\nuniform vec3 glassSkin;')
+        .replace('void main() {', 'void main() {\nif (glassOn > 0.5 && (length(vRoom.xy) > glassSkin.x || vRoom.z < glassSkin.y || vRoom.z > glassSkin.z)) discard;');
+    };
     tinted.push(m);
     return m;
   };
@@ -151,11 +179,11 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     const add = (m: Material, g: THREE.BufferGeometry) => (byMat.get(m) ?? byMat.set(m, []).get(m)!).push(g);
     for (const item of interiorItems(cfg)) {
       if (item.space !== 'control' || item.at[2] > up + 0.2) continue;
-      add(item.material, geometry(item));
+      add(item.material, itemGeometry(item));
     }
     // Under the deckhead: pipes and cable trays along the room, and lamps.
-    for (const y of [-0.45, 0.45]) add('pipe', geometry({ space: 'control', at: [(x0 + x1) / 2, y, -2.72], shape: { type: 'cylinder', radius: 0.05, length: x1 - x0 - 0.1, axis: 'x' }, material: 'pipe' }));
-    for (const y of [-0.95, 0.95]) add('electric', geometry({ space: 'control', at: [(x0 + x1) / 2, y, -2.6], shape: { type: 'box', size: [x1 - x0 - 0.1, 0.3, 0.04] }, material: 'electric' }));
+    for (const y of [-0.45, 0.45]) add('pipe', itemGeometry({ at: [(x0 + x1) / 2, y, -2.72], shape: { type: 'cylinder', radius: 0.05, length: x1 - x0 - 0.1, axis: 'x' } }));
+    for (const y of [-0.95, 0.95]) add('electric', itemGeometry({ at: [(x0 + x1) / 2, y, -2.6], shape: { type: 'box', size: [x1 - x0 - 0.1, 0.3, 0.04] } }));
     for (const m of [...byMat.keys()]) {
       const merged = mergeGeometries(byMat.get(m)!.map((g) => g.toNonIndexed()));
       bake(merged, BASE[m], false);
@@ -168,7 +196,7 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     const hullG = hull.toNonIndexed();
     bake(hullG, 0xc3ccd2, true);
     still(hullG, material(0xc3ccd2, { side: THREE.BackSide }));
-    // The bulkheads with their doors (boatPlan.ts); behind an open door the next room is dark.
+    // The bulkheads with their doors (boatPlan.ts); the next rooms are seen through the open ones (boatRooms.ts).
     doorMeshes = [];
     for (const { x, y, sill } of doorways(cfg).filter((d) => d.fore === 'control' || d.aft === 'control')) {
       const shape = new THREE.Shape().absarc(0, 0, R - 0.03, 0, Math.PI * 2, false);
@@ -181,10 +209,6 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       g.translate(0, 0, -x);
       bake(g, 0x8c979e, false);
       still(g, material(0x8c979e));
-      const beyond = x === x1 ? x + 0.4 : x - 0.4;
-      const dark = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.2), new THREE.MeshBasicMaterial({ color: 0x020405, side: THREE.DoubleSide }));
-      dark.position.set(y, -sill + 1.0, -beyond);
-      scene.add(dark);
       const doorG = new THREE.BoxGeometry(w - 0.02, h - 0.02, 0.06).toNonIndexed();
       doorG.translate(y, -sill + h / 2, -x);
       bake(doorG, 0x7d8a92, false);
@@ -216,10 +240,26 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.09, 0.12, 14), beaconMat);
     beacon.position.copy(bodyToLocal([x1 - 0.5, 0.6, -2.68]));
     scene.add(beacon);
-    // Water on the deck: a level surface, hidden by the deck and the walls where it should not show.
-    water = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x2f78b7, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
-    water.visible = false;
-    scene.add(water);
+    // The other rooms.
+    rooms = createBoatRooms(cfg, material(0xffffff), lampMat);
+    for (const m of rooms.meshes) scene.add(m);
+    // Water on the decks: a level surface in each compartment, hidden by the decks and the hull where it should not show.
+    water = cfg.compartments.map((c) => {
+      const [a, b] = c.xRange;
+      // Between its bulkheads only (local z = −x).
+      const clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 0, -1), -a), new THREE.Plane(new THREE.Vector3(0, 0, 1), b)];
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(30, 30), new THREE.MeshBasicMaterial({ color: 0x2f78b7, transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false, clippingPlanes }));
+      mesh.visible = false;
+      scene.add(mesh);
+      return { mesh, samples: tankSamples(roomShell(c), 10), middle: (a + b) / 2, key: '', level: 0 };
+    });
+    // The sheen of the glass hull.
+    const skin = new THREE.CylinderGeometry(R - 0.03, R - 0.03, bow - stern, 48, 1, true);
+    skin.rotateX(-Math.PI / 2);
+    skin.translate(0, 0, -(bow + stern) / 2);
+    sheen = new THREE.Mesh(skin, new THREE.MeshBasicMaterial({ color: 0xbfe4f2, transparent: true, opacity: 0.07, side: THREE.BackSide, depthWrite: false }));
+    sheen.visible = glassOn.value > 0.5;
+    scene.add(sheen);
     // The screens.
     for (const { panel, center: c, right, up: upv, width: w, height: h } of screenFaces(cfg)) {
       const tex = new THREE.CanvasTexture(screens.canvases[panel]);
@@ -240,33 +280,12 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
     void loadModel('manoverrum').then((m) => m && applyModel(m));
   }
 
-  /** Bakes a lamp in the deckhead into vertex colours: tops lit, sides less, undersides dark. */
-  function bake(g: THREE.BufferGeometry, color: number, inside: boolean): void {
-    if (!g.getAttribute('normal')) g.computeVertexNormals();
-    const nrm = g.getAttribute('normal');
-    const pos = g.getAttribute('position');
-    const base = new THREE.Color(color);
-    const out = new Float32Array(pos.count * 3);
-    for (let i = 0; i < pos.count; i++) {
-      const s = inside ? -1 : 1;
-      const ny = nrm.getY(i) * s;
-      const nx = nrm.getX(i) * s;
-      // Brighter near the deckhead lamps (local y up), darker low down.
-      const height = Math.max(0, Math.min(1, (pos.getY(i) + up) / 2.55)); // local y = −z: 0 at the deck, 1 at the deckhead
-      const k = 0.42 + 0.38 * Math.max(0, ny) + 0.12 * Math.abs(nx) - 0.12 * Math.max(0, -ny) + 0.18 * height;
-      out[i * 3] = base.r * k;
-      out[i * 3 + 1] = base.g * k;
-      out[i * 3 + 2] = base.b * k;
-    }
-    g.setAttribute('color', new THREE.BufferAttribute(out, 3));
-  }
-
   const tint = new THREE.Color();
   const v = new THREE.Vector3();
   const q = new THREE.Quaternion();
   const Y = new THREE.Vector3(0, 1, 0);
 
-  function update(f: ControlRoomFrame, upBody: Vec3, t: number): void {
+  function update(f: ControlRoomFrame, upBody: Vec3, t: number, shaftAngle = 0): void {
     if (!built) build();
     if (f.screens) {
       screens.draw(f.screens);
@@ -293,67 +312,48 @@ export function createControlRoom(cfg: SubmarineConfig): ControlRoom {
       q.setFromUnitVectors(Y.clone().negate(), v);
       hanging.quaternion.copy(q);
     }
-    // Water: the level surface, perpendicular to true up.
-    if (water) {
-      water.visible = f.water > 0.0005;
-      if (water.visible) {
-        const key = `${f.water.toFixed(4)} ${upBody.map((x) => x.toFixed(2)).join(',')}`;
-        if (key !== waterKey) {
-          waterKey = key;
-          level = waterLevel(waterSamples, upBody, f.water);
-        }
-        const xc = (x0 + x1) / 2;
-        const d = level - upBody[0] * xc;
-        water.position.copy(bodyToLocal([xc + upBody[0] * d, upBody[1] * d, upBody[2] * d]));
-        bodyToLocal(upBody, v).normalize();
-        water.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v);
-      }
-    }
+    rooms?.update(f.doors, f.diesels, shaftAngle, t);
+    // Water: the level surfaces, perpendicular to true up.
+    water.forEach((w, i) => {
+      const fill = f.water[i] ?? 0;
+      w.mesh.visible = fill > 0.0005;
+      if (!w.mesh.visible) return;
+      const key = `${fill.toFixed(4)} ${upBody.map((x) => x.toFixed(2)).join(',')}`;
+      if (key === w.key) return;
+      w.key = key;
+      w.level = waterLevel(w.samples, upBody, fill);
+      const d = w.level - upBody[0] * w.middle;
+      w.mesh.position.copy(bodyToLocal([w.middle + upBody[0] * d, upBody[1] * d, upBody[2] * d]));
+      bodyToLocal(upBody, v).normalize();
+      w.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), v);
+    });
+  }
+
+  /** The first thing a ray meets that is shown, but for the water. */
+  function firstHit(ray: THREE.Raycaster): THREE.Intersection | null {
+    if (!built) return null;
+    return ray.intersectObjects(scene.children, false).find((h) => h.object.visible && h.object !== sheen && !water.some((w) => w.mesh === h.object)) ?? null;
   }
 
   function pick(ray: THREE.Raycaster): StationPanel | null {
-    if (!built) return null;
-    const hits = ray.intersectObjects(scene.children, false);
-    for (const h of hits) {
-      if (h.object === water) continue;
-      return screenMeshes.get(h.object) ?? null;
-    }
-    return null;
+    const hit = firstHit(ray);
+    return hit ? (screenMeshes.get(hit.object) ?? null) : null;
   }
-
-  /** The upper deck in the local frame (y up = −z). */
-  const deckPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), up);
-  const deckHit = new THREE.Vector3();
 
   function deckAt(ray: THREE.Raycaster): [number, number] | null {
-    if (!built || !ray.ray.intersectPlane(deckPlane, deckHit)) return null;
-    const reach = ray.ray.origin.distanceTo(deckHit);
-    // Furniture nearer than the deck hides it (the water on the deck does not).
-    for (const h of ray.intersectObjects(scene.children, false)) {
-      if (h.object === water) continue;
-      if (h.distance < reach - 0.05) return null;
-      break;
-    }
+    const hit = firstHit(ray);
+    if (!hit) return null;
     // Local (x, y, z) = body (y, −z, −x).
-    return [-deckHit.z, deckHit.x];
+    const [x, y, z] = [-hit.point.z, hit.point.x, -hit.point.y];
+    return Math.abs(z - floorAt(cfg, x, y)) < DECK_REACH ? [x, y] : null;
   }
 
-  return { scene, stations, update, pick, deckAt };
-}
-
-/** The geometry of an item in the model's local frame (as in cutaway.ts). */
-function geometry(item: Item): THREE.BufferGeometry {
-  let g: THREE.BufferGeometry;
-  if (item.shape.type === 'box') {
-    const [sx, sy, sz] = item.shape.size;
-    g = new THREE.BoxGeometry(sy, sz, sx);
-  } else {
-    const { radius, length, axis } = item.shape;
-    g = new THREE.CylinderGeometry(radius, radius, length, 20);
-    if (axis === 'x') g.rotateX(Math.PI / 2);
-    else if (axis === 'y') g.rotateZ(Math.PI / 2);
+  function setGlass(on: boolean): void {
+    glassOn.value = on ? 1 : 0;
+    // Drawn over the world: no background of its own.
+    scene.background = on ? null : BACKGROUND;
+    if (sheen) sheen.visible = on;
   }
-  const at = bodyToLocal(item.at);
-  g.translate(at.x, at.y, at.z);
-  return g;
+
+  return { scene, stations, update, setGlass, pick, deckAt };
 }

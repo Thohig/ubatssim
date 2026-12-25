@@ -135,6 +135,7 @@ export function bindKeyboard(getCtrl: () => BoatView | null, views: ViewState): 
         break;
       case 'z':
         if (views.mode === 'cutaway') views.toggleCutPlan();
+        else if (views.mode === 'control') views.toggleGlassHull();
         else if (views.mode === 'periscope') views.toggleZoom();
         else return;
         break;

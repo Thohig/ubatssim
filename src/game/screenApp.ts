@@ -399,7 +399,7 @@ export function startScreen(): void {
         periscope: sim.actuators.periscope,
         snorkel: sim.actuators.snorkel,
         radar: sim.actuators.radar,
-        effects: mode === 'cutaway' || mode === 'control' ? null : effectsInput(s),
+        effects: mode === 'cutaway' || (mode === 'control' && !half.views.glassHull) ? null : effectsInput(s),
         vessels: s.ctrl.world.vessels.map((v) => v.state),
         creatures: s.ctrl.world.creatures.map((c) => c.state),
         others,

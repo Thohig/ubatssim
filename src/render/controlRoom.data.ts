@@ -12,18 +12,21 @@
 import type { SubmarineConfig } from '../sim/config/submarine';
 import type { Vec3 } from '../sim/math/vec3';
 import { T } from '../i18n/mark';
+import { AT_BULKHEAD, DOOR, STEPS, doorways, ladders } from './boatPlan';
 import { interiorItems } from './interior';
 
-export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar';
+export type StationId = 'periscope' | 'helm' | 'ballast' | 'plot' | 'sonar' | 'living' | 'engine' | 'motor' | 'fore';
 /** The stations in the order ←/→ and the Plats button go through them, with their names. */
-export const STATION_ORDER: readonly StationId[] = ['periscope', 'helm', 'ballast', 'plot', 'sonar'];
-export const STATION_NAME: Record<StationId, string> = { periscope: T`Periskopet`, helm: T`Pulpeten`, ballast: T`Ballastpanelen`, plot: T`Plottbordet`, sonar: T`Sonarhytten` };
+export const STATION_ORDER: readonly StationId[] = ['periscope', 'helm', 'ballast', 'plot', 'sonar', 'living', 'engine', 'motor', 'fore'];
+export const STATION_NAME: Record<StationId, string> = { periscope: T`Periskopet`, helm: T`Pulpeten`, ballast: T`Ballastpanelen`, plot: T`Plottbordet`, sonar: T`Sonarhytten`, living: T`Mässen`, engine: T`Dieslarna`, motor: T`Huvudmotorn`, fore: T`Förrådet` };
 /** What a tap on a station's screen opens: a helm panel, or the chart or the sonar. */
 export type StationPanel = 'manoeuvre' | 'ballast' | 'chart' | 'sonar';
 
 export interface Station {
   id: StationId;
   name: string;
+  /** The compartment it is in. */
+  space: string;
   eye: Vec3;
   yaw: number;
   pitch: number;
@@ -34,24 +37,37 @@ export interface Station {
 /** Eye height above the deck [m]. */
 const EYE = 1.62;
 
-/** The stations, in `STATION_ORDER`. */
+/** The stations, in `STATION_ORDER`: the control room's, then one in each of the other rooms. */
 export function controlStations(cfg: SubmarineConfig): Station[] {
   const c = cfg.compartments.find((x) => x.id === 'control')!;
   const [x0, x1] = c.xRange;
   const up = c.decks[0]!.floor;
   const z = up - EYE;
   const per = cfg.periscope.base[0];
+  /** A station in another room, `from` its after or forward bulkhead. */
+  const inRoom = (id: StationId, from: 'aft' | 'fwd', dx: number, y: number, yaw: number, pitch: number): Station => {
+    const q = cfg.compartments.find((x) => x.id === id)!;
+    return { id, name: STATION_NAME[id], space: id, eye: [from === 'aft' ? q.xRange[0] + dx : q.xRange[1] - dx, y, q.decks[0]!.floor - EYE], yaw, pitch, panel: null };
+  };
   return [
     // At the periscope well, on its port side, looking forward along the room to the helm.
-    { id: 'periscope', name: STATION_NAME.periscope, eye: [per + 0.5, -0.6, z], yaw: -0.25, pitch: -0.1, panel: null },
+    { id: 'periscope', name: STATION_NAME.periscope, space: 'control', eye: [per + 0.5, -0.6, z], yaw: -0.25, pitch: -0.1, panel: null },
     // Between the two seats at the helm and planes console, its screens ahead.
-    { id: 'helm', name: STATION_NAME.helm, eye: [x1 - 2.65, -1.4, z + 0.05], yaw: 0, pitch: -0.15, panel: 'manoeuvre' },
+    { id: 'helm', name: STATION_NAME.helm, space: 'control', eye: [x1 - 2.65, -1.4, z + 0.05], yaw: 0, pitch: -0.15, panel: 'manoeuvre' },
     // The ballast panel on the port side.
-    { id: 'ballast', name: STATION_NAME.ballast, eye: [x0 + 3.0, 0.35, z], yaw: -Math.PI / 2, pitch: -0.24, panel: 'ballast' },
+    { id: 'ballast', name: STATION_NAME.ballast, space: 'control', eye: [x0 + 3.0, 0.35, z], yaw: -Math.PI / 2, pitch: -0.24, panel: 'ballast' },
     // Standing at the plot table, looking down on it.
-    { id: 'plot', name: STATION_NAME.plot, eye: [x0 + 4.8, 0.75, z - 0.08], yaw: -Math.PI / 2, pitch: -0.5, panel: 'chart' },
+    { id: 'plot', name: STATION_NAME.plot, space: 'control', eye: [x0 + 4.8, 0.75, z - 0.08], yaw: -Math.PI / 2, pitch: -0.5, panel: 'chart' },
     // In the door of the sonar cabin.
-    { id: 'sonar', name: STATION_NAME.sonar, eye: [x0 + 0.9, 0.25, z + 0.07], yaw: -Math.PI / 2, pitch: -0.08, panel: 'sonar' },
+    { id: 'sonar', name: STATION_NAME.sonar, space: 'control', eye: [x0 + 0.9, 0.25, z + 0.07], yaw: -Math.PI / 2, pitch: -0.08, panel: 'sonar' },
+    // Just inside the door from the control room, looking aft through the living spaces.
+    inRoom('living', 'fwd', 0.6, 0.5, Math.PI, -0.12),
+    // At the after end of the engine room, looking forward between the diesels.
+    inRoom('engine', 'aft', 1.0, 0, 0, -0.15),
+    // Right aft beside the shaft, looking forward along the main motor.
+    inRoom('motor', 'aft', 0.75, 1.3, -0.3, -0.25),
+    // Aft in the fore room, looking forward between the cabinets.
+    inRoom('fore', 'aft', 1.6, 0.2, 0, -0.08),
   ];
 }
 
@@ -92,8 +108,9 @@ export const LOOK_PITCH = 1.0;
 export const WALK = {
   /** Walking pace with the keys [m/s]. */
   speed: 1.4,
-  /** The pace to a station or to a tapped place on the deck [m/s]. */
+  /** The pace to a station or to a tapped place on the deck [m/s], and the longest a way through the boat takes [s]. */
   glide: 2.2,
+  longest: 7,
   /** How near the body comes to the furniture [m]. */
   margin: 0.2,
   /** The grid the way round the furniture is found on [m]. */
@@ -146,6 +163,54 @@ export function walkSpace(cfg: SubmarineConfig, space = 'control', deck = 0): Wa
   return { x0: c.xRange[0] + 0.35, x1: c.xRange[1] - 0.35, yMax: Math.sqrt(reach * reach - z * z), z, boxes, circles };
 }
 
+/**
+ * The deck under a place (body z [m]): each room's upper floor, the sill in a door, and down the steps from it.
+ */
+export function floorAt(cfg: SubmarineConfig, x: number, y: number): number {
+  for (const l of ladders(cfg)) {
+    if (l.kind !== 'steps') continue;
+    const along = (x - l.top[0]) * Math.sign(l.foot[0] - l.top[0]);
+    if (along >= 0 && along < STEPS.length && Math.abs(y - l.top[1]) < STEPS.width / 2 + 0.1) return l.top[2] + ((l.foot[2] - l.top[2]) * along) / STEPS.length;
+  }
+  const c = cfg.compartments.find((q) => x >= q.xRange[0]) ?? cfg.compartments[cfg.compartments.length - 1]!;
+  return c.decks[0]!.floor;
+}
+
+/** An eye's height (body z [m]) while walking at a place. */
+export const eyeHeight = (cfg: SubmarineConfig, x: number, y: number): number => floorAt(cfg, x, y) - EYE;
+
+/**
+ * Where an eye may stand in the whole boat, from the fore room to the motor room: every compartment's upper deck,
+ * with the bulkheads in the way but for the doors that are not `shut` (from forward). The steps are walked along,
+ * not on to from the side.
+ */
+export function boatWalk(cfg: SubmarineConfig, shut: readonly boolean[] = []): WalkSpace {
+  const decks = cfg.compartments.map((c) => ({ c, walk: walkSpace(cfg, c.id) }));
+  const yMax = Math.max(...decks.map((d) => d.walk.yMax));
+  const far = yMax + 1;
+  const boxes: (readonly [number, number, number, number])[] = [];
+  const circles: (readonly [number, number, number])[] = [];
+  for (const { c, walk } of decks) {
+    boxes.push(...walk.boxes);
+    circles.push(...walk.circles);
+    // The hull's sides where the deck lies high.
+    if (walk.yMax < yMax) boxes.push([c.xRange[0], c.xRange[1], walk.yMax, far], [c.xRange[0], c.xRange[1], -far, -walk.yMax]);
+  }
+  doorways(cfg).forEach((d, i) => {
+    const [a, b] = [d.x - AT_BULKHEAD, d.x + AT_BULKHEAD];
+    if (shut[i]) boxes.push([a, b, -far, far]);
+    else boxes.push([a, b, -far, d.y - DOOR.width / 2 + WALK.margin], [a, b, d.y + DOOR.width / 2 - WALK.margin, far]);
+  });
+  for (const l of ladders(cfg)) {
+    if (l.kind !== 'steps') continue;
+    const end = l.top[0] + Math.sign(l.foot[0] - l.top[0]) * (STEPS.length + 0.1);
+    const [a, b] = [Math.min(l.top[0], end), Math.max(l.top[0], end)];
+    const [y, side, out] = [l.top[1], 0.2, STEPS.width / 2 + WALK.margin];
+    boxes.push([a, b, y - out, y - side], [a, b, y + side, y + out]);
+  }
+  return { x0: decks[decks.length - 1]!.walk.x0, x1: decks[0]!.walk.x1, yMax, z: walkSpace(cfg).z, boxes, circles };
+}
+
 /** Whether an eye may stand at (x, y); `pad` [m] keeps it that much further from the furniture (the sides aside). */
 export function canStand(w: WalkSpace, x: number, y: number, pad = 0): boolean {
   if (x < w.x0 || x > w.x1 || Math.abs(y) > w.yMax) return false;
@@ -181,7 +246,13 @@ export function walkPath(w: WalkSpace, from: readonly [number, number], to: read
   const ny = Math.floor((2 * w.yMax) / h) + 1;
   const px = (i: number) => w.x0 + i * h;
   const py = (j: number) => -w.yMax + j * h;
-  const free = (i: number, j: number) => i >= 0 && j >= 0 && i < nx && j < ny && canStand(w, px(i), py(j));
+  const known = new Int8Array(nx * ny);
+  const free = (i: number, j: number) => {
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
+    const k = i * ny + j;
+    if (known[k] === 0) known[k] = canStand(w, px(i), py(j)) ? 1 : -1;
+    return known[k] === 1;
+  };
   /** The free cell nearest to a place, within half a metre. */
   const cell = (p: readonly [number, number]): [number, number] | null => {
     const i0 = Math.round((p[0] - w.x0) / h);

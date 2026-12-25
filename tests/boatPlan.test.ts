@@ -1,9 +1,16 @@
+// @vitest-environment happy-dom
 /** The way through the boat: every door and ladder can be reached, from the fore room to the motor room. */
 import { describe, expect, it } from 'vitest';
 import { SUBMARINE } from '../src/sim/config/submarine';
 import { AT_BULKHEAD, DOOR, PUMP_HATCH, doorways, ladders } from '../src/render/boatPlan';
-import { canStand, walkPath, walkSpace } from '../src/render/controlRoom.data';
+import { boatWalk, canStand, controlStations, eyeHeight, floorAt, walkPath, walkSpace } from '../src/render/controlRoom.data';
+import * as THREE from 'three';
+import { createControlRoom } from '../src/render/controlRoom';
+import { bodyToLocal } from '../src/render/coords';
 import { interiorItems, itemExtremes } from '../src/render/interior';
+import { followView, viewInfo } from '../src/game/wiring';
+import { parseView } from '../src/net/protocol';
+import { ViewState } from '../src/ui/views';
 
 const cfg = SUBMARINE;
 const R = cfg.hull.pressureHullRadius;
@@ -78,5 +85,152 @@ describe('the way through the boat', () => {
         expect(n, `${c.id} ${side < 0 ? 'port' : 'starboard'}`).toBeGreaterThanOrEqual(3);
       }
     }
+  });
+});
+
+describe('walking through the whole boat', () => {
+  const stations = controlStations(cfg);
+  const run = (v: ViewState, seconds: number, each?: () => void) => {
+    for (let t = 0; t < seconds && (v.moving || v.walkDir !== 0); t += 1 / 60) {
+      v.update(1 / 60);
+      each?.();
+    }
+  };
+
+  it('goes from the fore room to the motor room with the eye at its height over the floor, down and up the steps, without a jump', () => {
+    const v = new ViewState();
+    v.goToStation('fore');
+    v.set('control');
+    expect(v.space()).toBe('fore');
+    v.goToStation('motor');
+    const seen = new Set<string>();
+    let last = v.eyeNow();
+    run(v, 30, () => {
+      const e = v.eyeNow();
+      seen.add(v.space());
+      expect(Math.abs(e[2] - eyeHeight(cfg, e[0], e[1]))).toBeLessThan(0.15);
+      // 1.5 m down over the steps' length, no faster than that slope allows at the pace through the boat.
+      expect(Math.abs(e[2] - last[2])).toBeLessThan(0.25);
+      last = e;
+    });
+    expect(v.moving).toBe(false);
+    expect([...seen]).toEqual(cfg.compartments.map((c) => c.id));
+  });
+
+  it('on the keys the steps are walked: aft out of the fore room the eye rises to the control room’s', () => {
+    const v = new ViewState();
+    v.goToStation('fore');
+    v.set('control');
+    const d = doors[0]!;
+    v.walkTo(d.x + 1.8, d.y);
+    run(v, 10);
+    const low = v.eyeNow()[2];
+    // Looking aft, along the steps.
+    v.controlYaw = Math.PI;
+    v.walkDir = 1;
+    for (let i = 0; i < 90; i++) v.update(1 / 60);
+    expect(v.space()).toBe('control');
+    expect(low - v.eyeNow()[2]).toBeGreaterThan(1.2);
+  });
+
+  it('a shut door is in the way, for the keys, the taps and the stations; one that shuts on the way stops the walk', () => {
+    const shut = boatWalk(cfg, [false, true, false, false]);
+    const eye = (id: string): [number, number] => {
+      const s = stations.find((q) => q.id === id)!;
+      return [s.eye[0], s.eye[1]];
+    };
+    expect(walkPath(shut, eye('periscope'), eye('living'))).toBeNull();
+    expect(walkPath(shut, eye('periscope'), eye('fore'))).not.toBeNull();
+    const v = new ViewState();
+    v.set('control');
+    v.setDoors([1, 1, 1, 1]);
+    expect(v.goToStation('engine')).toBe(false);
+    expect(v.stationName()).toBe('Periskopet');
+    // Plats goes past the rooms that cannot be reached.
+    v.nextStation(-1);
+    expect(v.stationName()).toBe('Sonarhytten');
+    run(v, 20);
+    v.setDoors([0, 0, 0, 0]);
+    expect(v.goToStation('motor')).toBe(true);
+    for (let i = 0; i < 10; i++) v.update(1 / 60);
+    v.setDoors([1, 1, 1, 1]);
+    run(v, 10);
+    expect(v.moving).toBe(false);
+    expect(v.space()).toBe('control');
+    const e = v.eyeNow();
+    expect(canStand(boatWalk(cfg, [true, true, true, true]), e[0], e[1])).toBe(true);
+  });
+
+  it('a door shut on someone in it lets them out to the nearer side', () => {
+    const v = new ViewState();
+    v.set('control');
+    const d = doors[1]!;
+    v.walkTo(d.x + 0.1, d.y);
+    run(v, 10);
+    expect(v.eyeNow()[0]).toBeCloseTo(d.x + 0.1, 6);
+    v.setDoors([1, 1, 1, 1]);
+    run(v, 5);
+    expect(v.space()).toBe('control');
+    const e = v.eyeNow();
+    expect(canStand(boatWalk(cfg, [true, true, true, true]), e[0], e[1])).toBe(true);
+  });
+
+  it('is drawn: a tap on each room’s floor and on the steps is a place to walk to, and a shut door hides the next room', () => {
+    const r = createControlRoom(cfg);
+    const frame = (door: number) => r.update({ lighting: 'white', alarm: false, shake: 0, water: [], diesels: true, doors: [door, door, door, door], screens: null }, [0, 0, -1], 1, 0.5);
+    frame(0);
+    r.scene.updateMatrixWorld(true);
+    const down = new THREE.Vector3(0, -1, 0);
+    const places: [number, number][] = [...stations.map((s): [number, number] => [s.eye[0], s.eye[1]]), ...stairs.filter((l) => l.kind === 'steps').map((l): [number, number] => [(l.top[0] + l.foot[0]) / 2, l.top[1]])];
+    for (const [x, y] of places) {
+      const at = r.deckAt(new THREE.Raycaster(bodyToLocal([x, y, eyeHeight(cfg, x, y)]), down));
+      expect(at, `${x}, ${y} (floor ${floorAt(cfg, x, y)})`).not.toBeNull();
+      expect(at![0]).toBeCloseTo(x, 3);
+    }
+    // Aft through each door, at the height of its middle.
+    for (const d of doors) {
+      const ray = () => new THREE.Raycaster(bodyToLocal([d.x + 0.3, d.y, d.sill - 1]), new THREE.Vector3(0, 0, 1));
+      const reach = () => ray().intersectObjects(r.scene.children, false).find((h) => h.object.visible)?.distance ?? Infinity;
+      frame(0);
+      expect(reach(), `${d.fore}/${d.aft} open`).toBeGreaterThan(0.6);
+      frame(1);
+      expect(reach(), `${d.fore}/${d.aft} shut`).toBeLessThan(0.6);
+    }
+  });
+});
+
+describe('the hull in glass', () => {
+  it('is the player’s choice inside the boat, apart from the cutaway’s, and follows to the shared screen', () => {
+    const v = new ViewState();
+    v.set('control');
+    expect(v.camera(0, 1)).not.toHaveProperty('glass');
+    v.toggleGlassHull();
+    expect(v.camera(0, 1)).toMatchObject({ mode: 'control', glass: true });
+    expect(v.cutPlan).toBe('side');
+    const screen = new ViewState();
+    const said = parseView(JSON.parse(JSON.stringify(viewInfo(v))));
+    expect(said).not.toBeNull();
+    followView(screen, said!, 0.1);
+    expect(screen.glassHull).toBe(true);
+    expect(screen.cutPlan).toBe('side');
+    // Out in the cutaway its own cut is told, and the hull's glass is kept.
+    v.set('cutaway');
+    v.toggleCutPlan();
+    followView(screen, viewInfo(v), 0.1);
+    expect(screen.cutPlan).toBe('top');
+    expect(screen.glassHull).toBe(true);
+  });
+
+  it('leaves the room’s own background out, and the screens and the deck can still be tapped', () => {
+    const r = createControlRoom(cfg);
+    r.update({ lighting: 'white', alarm: false, shake: 0, water: [], diesels: false, doors: [0, 0, 0, 0], screens: null }, [0, 0, -1], 1);
+    r.scene.updateMatrixWorld(true);
+    expect(r.scene.background).not.toBeNull();
+    r.setGlass(true);
+    expect(r.scene.background).toBeNull();
+    const eye = controlStations(cfg)[0]!.eye;
+    expect(r.deckAt(new THREE.Raycaster(bodyToLocal(eye), new THREE.Vector3(0, -1, 0)))).not.toBeNull();
+    r.setGlass(false);
+    expect(r.scene.background).not.toBeNull();
   });
 });

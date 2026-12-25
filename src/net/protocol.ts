@@ -67,6 +67,7 @@ export interface ViewInfo {
   controlX: number;
   controlY: number;
   controlZ: number;
+  /** The cutaway's cut; inside the boat (`control`) 'clear' is the hull in glass. */
   cutPlan: 'side' | 'top' | 'clear';
   cutYaw: number;
   cutPitch: number;

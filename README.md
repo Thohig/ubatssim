@@ -19,7 +19,7 @@ A realistic submarine simulator in 3D that runs in the browser, on desktop and m
 - **Five sea areas** with their own terrain, water and current: the Swedish west coast, the Baltic, a fjord, the deep Atlantic and the Norwegian shelf edge with a canyon, seamounts and wrecks. What you see is what you can run aground on.
 - **Manoeuvring courses** in every area, there for everyone: through the sound, over the fjord's sill, up the canyon, astern through four gates, hovering below the layer, lying still over a wreck, passing under the depot ship's keel, a slalom between buoys and a rendezvous for two boats. Enter the first gate and the clock starts; the others at sea are told when you finish.
 - **Shared screen.** Two players at one big screen, each steering with a phone as the control desk.
-- **Inside the boat.** Walk round the control room with its live screens, or open the boat in a cutaway, or turn it all to glass, and watch the water move in the tanks.
+- **Inside the boat.** Walk through the whole boat, from the fore room to the motor room, past the control room's live screens, with the hull as it is or in glass with the sea outside, or open the boat in a cutaway, or turn it all to glass, and watch the water move in the tanks.
 - **No assets to speak of.** The sound and the music are synthesised, the terrain is generated, and the three models (the boat, the ships and the control room) are 220 kB together.
 
 | | |
@@ -46,7 +46,8 @@ Press **Till sjöss**. Your boat starts on the surface with the crew in charge.
 | G | Diesels on or off (they need air: on the surface or with the snorkel up) |
 | Space | Hold this course and depth |
 | Shift + S | Emergency blow |
-| ↑ / ↓ in the control room | Walk where you look; ← / → go to the next station |
+| Z in the control room | The hull in glass, or as usual |
+| ↑ / ↓ in the control room | Walk where you look; ← / → go to the next station, through every room |
 | M | Sound on or off |
 | Esc | Close what is open, then the menu |
 

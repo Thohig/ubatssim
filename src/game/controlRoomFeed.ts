@@ -3,7 +3,7 @@
  * light (red at night and dusk and with the periscope up),
  * the alarm lamp (after the log lines that sound the alarm, and while the
  * hull leaks or the boat is near crush depth), the shaking after
- * groundings and collisions, the water in the room, the doors, and the
+ * groundings and collisions, the water in the rooms, the doors, the diesels, and the
  * screens' contents. Reads the session; no DOM, no Three.js.
  */
 import { CRUSH_WARNING_DEPTH } from '../audio/levels';
@@ -21,7 +21,7 @@ export class ControlRoomFeed {
   private shake = 0;
   private shakeAt = 0;
   private alarmUntil = -Infinity;
-  private base: Omit<ControlRoomFrame, 'shake' | 'screens'> = { lighting: 'white', alarm: false, water: 0, doors: [] };
+  private base: Omit<ControlRoomFrame, 'shake' | 'screens'> = { lighting: 'white', alarm: false, water: [], diesels: false, doors: [] };
   private screens: ControlScreensState | null = null;
 
   /** A new game: no shaking or alarm left from the last one. */
@@ -49,13 +49,13 @@ export class ControlRoomFeed {
   sample(s: SessionView, screens: boolean): void {
     const { sim, ctrl } = s;
     const t = sim.telemetry();
-    const room = t.compartments.find((c) => c.id === 'control');
     const lighting: ControlLighting = s.conditions === 'night' || s.conditions === 'dusk' || t.periscope > 0.05 ? 'red' : 'white';
     const leaking = t.compartments.some((c) => c.holeArea > 0);
     this.base = {
       lighting,
       alarm: leaking || t.depth > CRUSH_WARNING_DEPTH || t.hullCollapsed,
-      water: room ? (room.water / room.volume) * sim.cfg.damage.floodableFraction : 0,
+      water: t.compartments.map((c) => (c.water / c.volume) * sim.cfg.damage.floodableFraction),
+      diesels: t.dieselRunning,
       doors: t.doors,
     };
     if (!screens) return;

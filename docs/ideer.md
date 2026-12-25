@@ -47,7 +47,8 @@ Därutöver:
 | **Skärmkontrollerna** | Klar | Yta / Periskop / Djup, planraden med detaljerna och expertläget. Vyknapparna med ikoner står i en kolumn mitt i högerkanten på dator. |
 | **Manöverrummet** | Klar | Vyn inifrån med fem platser, skärmar som visar simuleringen, rött ljus, larmlampa, skakningar och vatten. Se README (Vyer) och `docs/grafik.md`. |
 | **Manöverrummet: ljud och fler skärmar** | Förslag | Ljuden inne i rummet (fläktar, reläer, rodermaskinen när rodren slår, klickande ekolod) styrda av samma telemetri. Navigationspulpeten på styrbordssidan får en egen skärm, till exempel radarn eller ekolodet. Kortare övergång (en snabb tonad växling) mellan platserna. |
-| **Fler rum inifrån** | Förslag | Förrummet (bogsonarens elektronik, förråden, lastluckan) och maskinrummet (dieslarna som skakar vid snorkling) som egna vyer, byggda på samma sätt som manöverrummet ur `interior.ts`. Dörrarna i skotten blir vägen mellan dem. |
+| **Fler rum inifrån** | Klar | Spelaren går genom hela ubåten på huvuddäcken, från förrummet till elmotorrummet, och kan göra skrovet till glas (Z). Se `docs/grafik.md`. |
+| **Rummen: pumprummet, ljud och modeller** | Förslag | Gå ned genom luckan till pumprummet, ljud per rum (dieslarna, huvudmotorn, fläktarna) och detaljerade Blender-modeller av de fyra rummen som ännu är enkla former. |
 | **Scenariolistan** | Borttagen | Med scenarierna. |
 | **Ytan underifrån** | Klar | Snells fönster i havsytans shader. Se `docs/grafik.md`. |
 

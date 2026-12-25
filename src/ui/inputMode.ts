@@ -1,4 +1,5 @@
 import { shown, tr } from '../i18n/lang';
+import { SUBMARINE } from '../sim/config/submarine';
 import { html, mount } from './dom';
 import type { ViewState } from './views';
 
@@ -17,12 +18,15 @@ export function bindModeIndicator(el: HTMLElement, touch = false, views?: ViewSt
       return;
     }
     if (view === 'control') {
-      const where = shown(views?.stationName() ?? '');
+      // The room, and in the control room the station there.
+      const space = views?.space() ?? 'control';
+      const room = shown(SUBMARINE.compartments.find((c) => c.id === space)!.name).toUpperCase();
+      const where = views && space === 'control' ? ` · ${shown(views.stationName())}` : '';
       mount(
         el,
         touch
-          ? html`${tr`MANÖVERRUM`} · ${where}<small>${tr`dra för att titta · tryck på durken för att gå dit · Plats = nästa · tryck på en skärm`}</small>`
-          : html`${tr`MANÖVERRUM`} · ${where}<small>${tr`↑/↓ går · ←/→ byter plats · dra för att titta · klicka på durken eller en skärm · Shift+←/→ styr · Esc = yttre vy`}</small>`,
+          ? html`${room}${where}<small>${tr`dra för att titta · tryck på durken för att gå dit · Plats = nästa · tryck på en skärm`}</small>`
+          : html`${room}${where}<small>${tr`↑/↓ går · ←/→ byter plats · dra för att titta · klicka på durken eller en skärm · Z glasskrov · Shift+←/→ styr · Esc = yttre vy`}</small>`,
       );
       return;
     }
