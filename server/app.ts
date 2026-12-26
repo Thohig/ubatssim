@@ -32,6 +32,8 @@ export interface Limits {
   pairsPerMin: number;
   /** Shared screens at once per IP. */
   screensPerIp: number;
+  /** New boats per IP and minute: joining and leaving in a loop fills the others' logs. */
+  joinsPerMin: number;
 }
 
 export const DEFAULT_LIMITS: Limits = {
@@ -45,6 +47,7 @@ export const DEFAULT_LIMITS: Limits = {
   handshakeMs: 10_000,
   pairsPerMin: 10,
   screensPerIp: 2,
+  joinsPerMin: 12,
 };
 
 export interface ServerConfig {
@@ -83,6 +86,7 @@ export const BOATS_PER_IP = T`Högst två ubåtar från samma adress.`;
 export const PROPOSALS_PER_IP = T`För många förslag från samma adress. Försök igen senare.`;
 export const BAD_MESSAGE = T`Meddelandet förstods inte.`;
 export const SLOW_DOWN = T`För många meddelanden.`;
+export const JOINS_PER_IP = T`För många nya ubåtar från samma adress. Vänta en minut.`;
 export const PAIRS_PER_IP = T`För många försök att koppla till en skärm. Vänta en minut.`;
 export const SCREENS_PER_IP = T`Högst två delade skärmar från samma adress.`;
 
@@ -134,6 +138,11 @@ export function ipKey(ip: string): string {
   return `${groups.slice(0, 4).map((g) => (parseInt(g, 16) || 0).toString(16)).join(':')}::/64`;
 }
 
+/** The path of a request, without the query. Not `new URL`: it throws for a target such as `//x:y/`, and that ended the process. */
+export function requestPath(url: string | undefined): string {
+  return (url ?? '/').split(/[?#]/)[0]!;
+}
+
 export function startServer(config: ServerConfig): Promise<RunningServer> {
   const now = config.now ?? Date.now;
   const log = config.log ?? (() => {});
@@ -143,6 +152,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
   const connects = limiter(60_000, now);
   const proposals = limiter(3_600_000, now);
   const pairs = limiter(60_000, now);
+  const joins = limiter(60_000, now);
   /** Shared screens per IP. */
   const screens = new Map<string, number>();
   /** Connections per IP, and which IP each visitor came from (only in memory). */
@@ -152,8 +162,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
 
   const health = () => JSON.stringify({ ok: true, rum: host.boats, anslutningar: host.connections });
   const server = http.createServer((req, res) => {
-    const url = new URL(req.url ?? '/', 'http://x');
-    if (req.method === 'GET' && url.pathname === `${config.path}/halsa`) {
+    if (req.method === 'GET' && requestPath(req.url) === `${config.path}/halsa`) {
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       res.end(health());
       return;
@@ -170,13 +179,12 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
   });
 
   server.on('upgrade', (req, socket, head) => {
-    const url = new URL(req.url ?? '/', 'http://x');
     const ip = clientIp(req);
     const refuse = (code: number, text: string) => {
       socket.write(`HTTP/1.1 ${code} ${text}\r\nConnection: close\r\n\r\n`);
       socket.destroy();
     };
-    if (url.pathname !== config.path) return refuse(404, 'Not Found');
+    if (requestPath(req.url) !== config.path) return refuse(404, 'Not Found');
     if (!allowed(req.headers.origin)) return refuse(403, 'Forbidden');
     if (sockets.size >= limits.maxConnections) return refuse(503, 'Service Unavailable');
     if ((conns.get(ip) ?? 0) >= limits.perIp || !connects.hit(ip, limits.connectsPerMin)) return refuse(429, 'Too Many Requests');
@@ -245,6 +253,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
       if (msg.type === 'join' && !host.hasBoat(visitor)) {
         const boats = [...visitorIp].filter(([v, i]) => i === ip && host.hasBoat(v)).length;
         if (boats >= limits.boatsPerIp) return send({ type: 'error', text: BOATS_PER_IP });
+        if (!joins.hit(ip, limits.joinsPerMin)) return send({ type: 'error', text: JOINS_PER_IP });
       }
       if (msg.type === 'propose' && !proposals.hit(ip, limits.proposalsPerHour)) return send({ type: 'error', text: PROPOSALS_PER_IP });
       if (msg.type === 'pair') {
@@ -292,6 +301,7 @@ export function startServer(config: ServerConfig): Promise<RunningServer> {
     connects.prune();
     proposals.prune();
     pairs.prune();
+    joins.prune();
   }, config.pingMs ?? 10_000);
 
   return new Promise((resolve) => {

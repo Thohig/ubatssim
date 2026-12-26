@@ -260,7 +260,11 @@ export class Flooding implements Subsystem {
     for (let k = 0; k < this.doors.length; k++) this.doors[k]! += Math.max(-doorStep, Math.min(doorStep, shut - this.doors[k]!));
     // Water runs through the open doors.
     for (let k = 0; k < this.doorFlow.length; k++) this.doorFlow[k] = 0;
-    if (this.compartments.some((c) => c.water > 0)) this.runThroughDoors(dt);
+    if (this.compartments.some((c) => c.water > 0)) {
+      this.runThroughDoors(dt);
+      // Emptied through a door, not by the pump: no longer wet, or the next trickle the pump took was reported as pumped out.
+      for (let k = 0; k < this.compartments.length; k++) if (this.compartments[k]!.water === 0 && this.compartments[k]!.holeArea === 0) this.wet[k] = false;
+    }
 
     // The drain pump: the compartment it is told to take, else the wettest, first.
     const capacity = dmg.drainRate * Math.max(0, 1 - Math.max(0, depth) / dmg.drainMaxDepth) * dt;

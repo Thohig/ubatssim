@@ -21,7 +21,7 @@ import { ENVIRONMENT } from '../sim/config/environment';
 import { DT } from '../sim/simulation';
 import type { Controller } from './controller';
 import { T } from '../i18n/mark';
-import { MAX_DIVE_DEPTH } from './crew';
+import { MAX_DIVE_DEPTH, MAX_DIVE_TEXT } from './crew';
 import { HOVER, Hover } from './hover';
 
 const DEG = Math.PI / 180;
@@ -466,6 +466,8 @@ export class TrimAssist {
     this.fineHeave += (Math.abs(coming - this.fineComing) - this.fineHeave) * (ASSIST.interval / ASSIST.fineSmooth);
     this.fineSpeed = this.fineSpeed === null ? k.u : this.fineSpeed + (k.u - this.fineSpeed) * (ASSIST.interval / ASSIST.fineSmooth);
     if (ctrl.options.crew.safetyNet) this.safetyNet(k.depth, k.depthRate);
+    // What the player pumped by hand is not in the filtered weight: it starts afresh when the crew has the trim again.
+    if (!ctrl.options.crew.trim) this.netFiltered = null;
     if (ctrl.options.crew.trim) {
       this.watchDive(k.depth);
       if (this.hover.update(ASSIST.interval)) {
@@ -637,7 +639,8 @@ export class TrimAssist {
     if (!this.wallArmed) return;
     this.wallArmed = false;
     this.shoalArmed = false;
-    const crew = ctrl.ap.speed && ctrl.setpoints.speed !== 0;
+    // An ascent runs at its own speed over an ordered Stopp: it is stopped too (it ran aground at 4 knots).
+    const crew = ctrl.ap.speed && (ctrl.setpoints.speed !== 0 || ctrl.ascent.active);
     const turn = ctrl.ap.heading ? this.turnAway(reach) : null;
     const turned = turn !== null ? T`Gir ${turn.side} mot djupare vatten, kurs ${String(turn.heading).padStart(3, '0')}°.` : ctrl.ap.heading ? T`Ingen plats att gira: ubåten stannar.` : T`Gir undan.`;
     // Already stopped for the same land at a lower speed (`watchLandClose`), and nowhere to turn: nothing new to say.
@@ -1063,6 +1066,15 @@ export class TrimAssist {
   }
 
   /**
+   * A depth order (also "Håll kurs och djup"): the target the safety net limited is forgotten. Seen only on the
+   * target differing from the limit, an order for the limited depth itself left it, and the boat went back down
+   * to the old target when the water deepened.
+   */
+  onDepthOrder(): void {
+    this.limitedFrom = null;
+  }
+
+  /**
    * The player gave a course, a speed or a depth, or took the shaft (`Conn.onPlayerOrder`). After the crew has said
    * that it cannot get the boat clear of the ground it drifts onto, that is the answer it asked for: the drift
    * watch starts afresh. Left spent, it said nothing more however the order turned out: with the engine that held
@@ -1281,6 +1293,12 @@ export class TrimAssist {
       const land = this.wallAhead || this.landClose.ahead || this.landClose.aheadFar || this.landAheadAt(ASSIST.shoalSpeed);
       this.seawayShoal = !land && this.tooShallowAhead();
       this.seawayLand = land || this.seawayShoal;
+    }
+    // A target from before the net was on, or from "Håll kurs och djup" below it: the net blows at 255 m.
+    if (ctrl.ap.depth && ctrl.setpoints.depth > MAX_DIVE_DEPTH) {
+      ctrl.setpoints.depth = MAX_DIVE_DEPTH;
+      this.limitedFrom = null;
+      ctrl.addLog(MAX_DIVE_TEXT, 'info', 'assist');
     }
     const limit = this.passable(all).reduce((m, x) => Math.min(m, x.limit), this.driftLimit());
     if (this.limitedFrom !== null && (!ctrl.ap.depth || ctrl.setpoints.depth !== this.limitedTo)) this.limitedFrom = null;

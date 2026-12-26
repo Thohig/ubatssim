@@ -30,7 +30,7 @@ const server = await startServer({
   path: env.UBATSSIM_PATH || '/ubatssim',
   origins: (env.UBATSSIM_ORIGINS || 'https://thohig.github.io').split(',').map((o) => o.trim()).filter(Boolean),
   env: { area, sea, conditions: 'day' },
-  limits: { ...DEFAULT_LIMITS, boatsPerIp: num('UBATSSIM_BOATS_PER_IP', DEFAULT_LIMITS.boatsPerIp), perIp: Math.max(DEFAULT_LIMITS.perIp, num('UBATSSIM_BOATS_PER_IP', 0) * 2) },
+  limits: { ...DEFAULT_LIMITS, boatsPerIp: num('UBATSSIM_BOATS_PER_IP', DEFAULT_LIMITS.boatsPerIp), perIp: Math.max(DEFAULT_LIMITS.perIp, num('UBATSSIM_BOATS_PER_IP', 0) * 2), joinsPerMin: Math.max(DEFAULT_LIMITS.joinsPerMin, num('UBATSSIM_BOATS_PER_IP', 0) * 6) },
   maxPlayers: num('UBATSSIM_MAX_PLAYERS', SHARED.maxPlayers),
   bots: num('UBATSSIM_BOTS', 0),
   reconnectMs: num('UBATSSIM_RECONNECT_S', 60) * 1000,

@@ -562,6 +562,7 @@ export class Conn {
     const c = this.ctrl;
     const target = c.setpoints.depth;
     const depth = c.sim.y[2]!;
+    c.assist.onDepthOrder();
     if (target >= CONN.diveTargetDepth && depth > 8) c.assist.anticipate(depth, target);
     this.boostForChange(depth, target);
   }
@@ -960,7 +961,9 @@ export class Conn {
     // In a seaway the waves move the boat past `near` all the time: what counts is the depth on average.
     // Floating on the surface (target 0 m, the boat lies at ~1.8 m) the target is reached: the boost for the
     // planes on the way up from 15–40 m without way never ended, and the boat went on at 4 knots on Stopp.
-    const close = this.surfaceHold || (c.assist.seaActive ? Math.abs(c.assist.seaError) < CONN.seaBack : !this.seaBoost && Math.abs(err) < near);
+    // With the sea compensation off (a new target below the suction, say) the depth itself counts, also for the
+    // boost against the sea's lift: after a depth order to 100 m it never ended, and the boat went on at 8 knots.
+    const close = this.surfaceHold || (c.assist.seaActive ? Math.abs(c.assist.seaError) < CONN.seaBack : Math.abs(err) < near);
     this.boostSettled = this.depthBoost && close ? this.boostSettled + DT : 0;
     if (this.depthBoost) {
       const changed = this.boostHeld && (sp.depth !== this.boostEndedAt?.depth || sp.speed !== this.boostEndedAt?.speed);

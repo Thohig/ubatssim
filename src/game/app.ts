@@ -125,6 +125,7 @@ export function startApp(): void {
   let shownWaypoint = '';
   /** The crew's tips (none behind the start page). */
   let tips = new Tips([], false);
+  let tipsDemo = true;
   /** The instrument layout follows who handles what: rebuilt when that changes. */
   let instrumentsKey = '';
 
@@ -151,6 +152,7 @@ export function startApp(): void {
     view.setVessels(ctrl.world.vessels.map((v) => v.def));
     shownVessels = ctrl.world.vessels.length;
     shownConditions = s.conditions;
+    tipsDemo = s.demo;
     tips = new Tips(settings.tipsSeen, settings.tips && !s.demo);
     view.setLife(
       ctrl.world.creatures.map((c) => c.def),
@@ -191,6 +193,8 @@ export function startApp(): void {
       toMainMenu,
       settingsChanged(s) {
         const language = s.language !== settings.language;
+        // Tips off, on or shown again count for the boat one has, not first for the next.
+        if (s.tips !== settings.tips || s.tipsSeen.length < settings.tipsSeen.length) tips = new Tips(s.tipsSeen, s.tips && !tipsDemo);
         settings = s;
         saveSettings(s);
         // Every text is written when it is drawn: a new language starts the page again (leaving the world).
@@ -604,7 +608,7 @@ export function startApp(): void {
     // Lost graphics: wait for them (or reload); Esc does nothing.
     if (menu.visible && menu.current === 'graphics') return;
     // Esc folds the log's history first.
-    if (logEl.classList.contains('expanded')) {
+    if (logEl.classList.contains('expanded') && !menu.visible) {
       e.preventDefault();
       logEl.classList.remove('expanded');
       return;
@@ -635,7 +639,7 @@ export function startApp(): void {
       // As "Avbryt": the connection goes too, or the game would start on its own when the boat is ready.
       e.preventDefault();
       toMainMenu();
-    } else if (menu.visible && menu.current !== 'main' && menu.current !== 'pause' && menu.current !== 'lost') {
+    } else if (menu.visible && menu.current !== 'main' && menu.current !== 'pause' && menu.current !== 'lost' && menu.current !== 'error') {
       e.preventDefault();
       menu.back();
     }

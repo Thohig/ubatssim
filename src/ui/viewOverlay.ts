@@ -87,15 +87,22 @@ export function createViewOverlay(
   const ctx = canvas.getContext('2d')!;
   let w = 0;
   let h = 0;
+  let dprNow = 0;
   const resize = () => {
     const dpr = Math.min(window.devicePixelRatio, 2);
-    ({ w, h } = measure());
+    const m = measure();
+    if (m.w === w && m.h === h && dpr === dprNow) return;
+    ({ w, h } = m);
+    dprNow = dpr;
     canvas.width = Math.round(w * dpr);
     canvas.height = Math.round(h * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
   resize();
   window.addEventListener('resize', resize);
+  // A half of the shared screen changes width without the window doing so (one boat fills the screen): the
+  // bitmap kept its old size and was stretched.
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(resize).observe(canvas);
 
   /** Horizontal compass band centred at (cx, y), `span` degrees across `width` px. */
   const band = (cx: number, y: number, width: number, span: number, bearing: number, wp: number | null, inside = false) => {

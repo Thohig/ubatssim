@@ -346,7 +346,9 @@ export class ViewState {
     let moved = 0;
     // On the ladder one goes on to its end.
     const onLadder = this.path.length > 0 && (this.path[0]!.deck !== this.deck || this.toFoothold().length > 0);
-    if (this.walkDir !== 0 && !onLadder) {
+    // …and out of a doorway whose door shut (`setDoors`): the keys cannot move an eye standing in the bulkhead.
+    const inDoor = this.path.length > 0 && this.deck === 0 && !canStand(walk, this.eyeNow()[0], this.eyeNow()[1]);
+    if (this.walkDir !== 0 && !onLadder && !inDoor) {
       // The keys take over from a way under foot.
       this.path = [];
       this.toStation = false;
@@ -493,8 +495,9 @@ export class ViewState {
     } else if (this.mode === 'control') {
       // A look taken in hand on the way to a station stays where the hand leaves it.
       if (this.toStation) {
+        // On the ladder the way goes on to its end: stopped there, the eye kept the rung's height in every room.
+        this.path = this.toFoothold();
         this.toStation = false;
-        this.path = [];
         this.notify();
       }
       this.controlYaw = wrap(this.controlYaw - dx * 0.005);

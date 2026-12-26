@@ -93,6 +93,8 @@ export function makeButton(b: ScreenButton, fire: (b: ScreenButton) => void): HT
     haptic();
     fire(b);
     if (b.repeat) {
+      // A second finger on the button: its repeat replaces the first, or that one went on for ever (one timer id).
+      window.clearTimeout(timer);
       let n = 0;
       const again = () => {
         fire(b);

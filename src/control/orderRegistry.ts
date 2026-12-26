@@ -6,7 +6,7 @@
 import type { Simulation } from '../sim/simulation';
 import { CONN } from './conn';
 import { STAGED_BLOW_DEPTH, type Controller } from './controller';
-import { AXES, CREW_NOUN, CREW_SYSTEMS, MAX_DIVE_DEPTH, swedishList, type CrewDuties } from './crew';
+import { AXES, CREW_NOUN, CREW_SYSTEMS, MAX_DIVE_DEPTH, MAX_DIVE_TEXT, swedishList, type CrewDuties } from './crew';
 import type { Order, OrderKind, OrderOf, TankGroup } from './orders';
 import { LIMITS } from './parser';
 import { T } from '../i18n/mark';
@@ -41,8 +41,7 @@ export interface OrderRule<O extends Order> {
  */
 /** Any depth under water, for refusing a dive during an emergency blow. */
 const DIVE_REFUSE_DEPTH = 30;
-/** Said when the safety net holds a depth target to `MAX_DIVE_DEPTH`. */
-export const MAX_DIVE_TEXT = T`Största dykdjup är ${MAX_DIVE_DEPTH} m med skyddsnätet på: besättningen går dit.`;
+export { MAX_DIVE_TEXT };
 
 /** The depth target an `adjustDepth` order gives [m]: from the present target (or depth), within the limits. */
 function adjustedDepth(c: Controller, delta: number, k: Kinematics): number {
@@ -236,6 +235,7 @@ export const ORDERS: { [K in OrderKind]: OrderRule<OrderOf<K>> } = {
       // As a depth order: the crew's blow for the surface is stopped and vented for a depth under water (the
       // blow went on, and the boat lay surfaced with the planes hard over to dive), or the ballast follows it.
       if (!c.blowCommitted) c.checkBallastForDepth();
+      c.assist.onDepthOrder();
       c.ascent.onDepthOrder();
       c.ascent.onHeadingOrder();
     },

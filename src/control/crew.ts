@@ -107,6 +107,8 @@ export const HELM_MAX_DEPTH = 300;
  * safety net then blew to the surface, heard far off.
  */
 export const MAX_DIVE_DEPTH = 250;
+/** Said when the safety net holds a depth target to `MAX_DIVE_DEPTH`. */
+export const MAX_DIVE_TEXT = T`Största dykdjup är ${MAX_DIVE_DEPTH} m med skyddsnätet på: besättningen går dit.`;
 
 /** One position of the engine-order telegraph. */
 export interface TelegraphBell {

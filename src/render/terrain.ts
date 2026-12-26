@@ -219,6 +219,17 @@ export function createTerrain(scene: THREE.Scene): TerrainView {
     }
   });
 
+  // A worker that fails after it was made (its script did not load, or it threw) answers nothing more: the patches
+  // are built here from then on, or the near patch stayed where it was while the boat went on.
+  worker?.addEventListener('error', () => {
+    worker?.terminate();
+    worker = null;
+    jobs.clear();
+    near.pending = null;
+    far.pending = null;
+    heldNear = null;
+  });
+
   const build = (p: Patch, cn: number, ce: number, now: boolean) => {
     const req: PatchRequest = { size: p.size, segments: p.segments, holeHalf: p.holeHalf, cn, ce, kind: AREAS[area].terrain.kind, scatter: p === near };
     if (now || !worker) {

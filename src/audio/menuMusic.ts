@@ -17,6 +17,8 @@ import { ROOT, Score, note, type Levels, type MusicEvent } from './score';
 
 /** How far ahead events are scheduled [s]. */
 const LOOKAHEAD = 1.0;
+/** Events later than this are skipped [s]. */
+const LATE = 0.5;
 /** How often the scheduler runs [ms]. */
 const TICK_MS = 200;
 /** Fade in and out [s]. */
@@ -186,7 +188,9 @@ export class MenuMusic {
       const delay = Math.max(0, e.t - now);
       for (const fn of this.listeners) fn(e, delay);
       const ctx = this.ctx;
-      if (ctx && ctx.state === 'running') this.play(e, ctx.currentTime + delay);
+      // Timers that stood still while the clock ran (a frozen tab, sleep): what is long past is not played, or the
+      // whole backlog sounded at once.
+      if (ctx && ctx.state === 'running' && (e.kind === 'section' || e.t >= now - LATE)) this.play(e, ctx.currentTime + delay);
       else if (e.kind === 'section') this.levels = e.section.levels;
     }
   }

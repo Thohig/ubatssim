@@ -17,7 +17,7 @@ const KN = 3600 / 1852;
 
 /** A number with a decimal comma, or a decimal point in English. */
 const f = (v: number, d = 0) => {
-  const s = v.toFixed(d).replace('.', ',').replace('-0,0', '0,0');
+  const s = v.toFixed(d).replace('.', ',').replace(/^-(0(?:,0+)?)$/, '$1');
   return getLang() === 'sv' ? s : s.replace(',', '.');
 };
 const signed = (v: number, d = 1) => (v > 0 ? '+' : '') + f(v, d);

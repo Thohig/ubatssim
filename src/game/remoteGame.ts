@@ -62,6 +62,8 @@ export class RemoteGame {
   /** The new boat's log lines that came before its first snapshot (the start, "Ny miljö"). */
   private early: Extract<ServerMessage, { type: 'log' }>['entries'] = [];
   private joined = false;
+  /** The boat was lost and the player has not asked for a new one: a reconnect must not take one for them. */
+  private lostBoat = false;
   /** A `join` was sent and neither `joined` nor `full` has come: an error now is the server refusing the boat. */
   private joining = false;
   private closed = false;
@@ -91,6 +93,7 @@ export class RemoteGame {
 
   /** Into the world with a new boat (also after it was lost). */
   join(): void {
+    this.lostBoat = false;
     this.joining = true;
     this.send({ type: 'join' });
   }
@@ -211,8 +214,14 @@ export class RemoteGame {
         if (!back && this.joined) {
           this.joined = false;
           this.session = null;
+          // The server let go of the place on the shared screen with the old boat: no control desk for a screen that shows its code again.
+          if (this.screenSlot !== null) {
+            this.screenSlot = null;
+            this.screenCode = null;
+            this.h.paired?.(null);
+          }
           this.join();
-        } else if (!this.joined) this.join();
+        } else if (!this.joined && !this.lostBoat) this.join();
         return;
       }
       case 'world': {
@@ -262,6 +271,7 @@ export class RemoteGame {
         return;
       case 'lost':
         this.joined = false;
+        this.lostBoat = true;
         this.h.lost(m.text);
         return;
       case 'full':

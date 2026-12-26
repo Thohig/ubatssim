@@ -97,6 +97,8 @@ export type CollisionStop = { kind: 'stopping' } | { kind: 'waiting'; left: numb
 
 /** Acceleration [m/s²] when a vessel changes speed. */
 const ACCEL = 0.15;
+/** A ship at anchor after a blow: back to its place at most this fast [m/s, rad/s], easing in over `time` [s]. APPROX */
+const ANCHOR = { speed: 0.3, turnRate: 0.01, time: 30 };
 /** Time [s] for a sinking vessel to go down. */
 export const SINK_TIME = 90;
 
@@ -170,6 +172,9 @@ export class Vessel {
   /** The boat its lookout last had in the way while it waits after `giveWay`, by its id in the world; null with none. */
   inSight: string | null = null;
 
+  /** Where a ship at anchor lay before a blow moved it, until it is back there. */
+  private anchored: { north: number; east: number; heading: number } | null = null;
+
   constructor(
     readonly def: VesselDef,
     rho: number = ENVIRONMENT.rhoSurface,
@@ -197,6 +202,8 @@ export class Vessel {
    */
   push(impulse: Vec3, moment: number): void {
     const s = this.state;
+    // A ship at anchor: where it lay, for the chain to bring it back to.
+    if (this.def.route.length === 1 && this.def.speed === 0 && !this.anchored) this.anchored = { north: s.north, east: s.east, heading: s.heading };
     const ch = Math.cos(s.heading);
     const sh = Math.sin(s.heading);
     s.speed += (impulse[0] * ch + impulse[1] * sh) / this.physics.surge;
@@ -393,6 +400,35 @@ export class Vessel {
     s.north += s.speed * Math.cos(s.heading) * dt;
     s.east += s.speed * Math.sin(s.heading) * dt;
     this.drift(dt);
+    this.swingBack(dt);
+  }
+
+  /**
+   * A ship at anchor that a blow moved comes slowly back to where it lay, on its old heading: nothing held it, and
+   * the depot ship ended 70 m from the buoy and from the course that runs under it. Only after a blow (`push`).
+   */
+  private swingBack(dt: number): void {
+    const a = this.anchored;
+    if (!a) return;
+    const s = this.state;
+    const dn = a.north - s.north;
+    const de = a.east - s.east;
+    const d = Math.hypot(dn, de);
+    const turn = wrap(a.heading - s.heading);
+    if (d < 0.01 && Math.abs(turn) < 1e-4 && s.sway === 0 && s.yawRate === 0 && Math.abs(s.speed) < 0.01) {
+      s.north = a.north;
+      s.east = a.east;
+      s.heading = a.heading;
+      this.anchored = null;
+      return;
+    }
+    if (d > 0) {
+      const step = Math.min(d, Math.min(ANCHOR.speed, d / ANCHOR.time) * dt);
+      s.north += (dn / d) * step;
+      s.east += (de / d) * step;
+    }
+    const swing = Math.min(ANCHOR.turnRate, Math.abs(turn) / ANCHOR.time) * dt;
+    s.heading = (s.heading + Math.sign(turn) * Math.min(Math.abs(turn), swing) + 2 * Math.PI) % (2 * Math.PI);
   }
 
   /** Position [north, east, 0] (on the surface). */

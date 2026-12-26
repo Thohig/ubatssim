@@ -187,6 +187,7 @@ export function createHelm(
   );
   // The deepest target the player gave last: Djup goes back there.
   let lastDeep: number | null = null;
+  let deepOf: unknown = null;
   const surfaceBtn = button({ label: tr`Yta`, title: tr`Yta: besättningen går upp och blåser huvudballasten nära ytan`, className: 'helm-mode', run: (c) => submitSurface(c, 'touch') });
   const periscopeBtn = button({ label: tr`Periskop`, title: tr`Periskopdjup, ${PERISCOPE_DEPTH} m: i ytläge dyker besättningen dit`, className: 'helm-mode', run: (c) => submitPeriscopeDepth(c, 'touch') });
   const deepBtn = button({
@@ -507,6 +508,11 @@ export function createHelm(
     depthSwitch.chip.hidden = !expert;
     courseSwitch.chip.hidden = !expert;
     root.classList.toggle('expert', expert);
+    // A new boat (after a lost one, or a new environment) starts from "first 50 m" again.
+    if (c !== deepOf) {
+      deepOf = c;
+      lastDeep = null;
+    }
     if (depthAutoOn && c.setpoints.depth > PERISCOPE_BAND) lastDeep = c.setpoints.depth;
     const sp = c.setpoints.depth;
     const lit = !depthAutoOn ? -1 : sp < 5 ? 0 : sp <= PERISCOPE_BAND ? 1 : 2;

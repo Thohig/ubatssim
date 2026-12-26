@@ -855,11 +855,15 @@ export class Controller {
 }
 
 /**
- * Courses to 0–359° and depth targets to 0–400 m (the parser's limits), before the acknowledgement:
+ * Courses and bearings to 0–359°, and depth, speed and shaft speed to the parser's limits, before the acknowledgement:
  * "Kurs -10, ja", "Kurs 360, ja" and "Djup -5, ja" were taken as given.
  */
 export function normalizeOrder(o: Order): Order {
   if (o.kind === 'setHeading') return { ...o, heading: ((o.heading % 360) + 360) % 360 };
   if (o.kind === 'setDepth') return { ...o, depth: Math.max(0, Math.min(LIMITS.maxDepth, o.depth)) };
+  // The server takes any finite number: "Fart 500000 knop, ja" was acknowledged and shown.
+  if (o.kind === 'setSpeed') return { ...o, knots: Math.max(LIMITS.minSpeed, Math.min(LIMITS.maxSpeed, o.knots)) };
+  if (o.kind === 'setRpm') return { ...o, rpm: Math.max(-LIMITS.maxRpmAstern, Math.min(LIMITS.maxRpm, o.rpm)) };
+  if (o.kind === 'reportBearing') return { ...o, bearing: ((o.bearing % 360) + 360) % 360 };
   return o;
 }

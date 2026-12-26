@@ -12,10 +12,10 @@ import type { VesselDef } from './vessel';
 const KN = 1852 / 3600;
 const log10 = Math.log10;
 
-/** Radiated noise of a vessel at a speed [m/s] [dB re 1 µPa at 1 m]. */
+/** Radiated noise of a vessel at a speed [m/s, ahead or astern] [dB re 1 µPa at 1 m]. */
 export function vesselSourceLevel(def: VesselDef, speed: number): number {
   const base = A.vesselLevel[def.kind] ?? 160;
-  return base + A.vesselSpeedExponent * log10(Math.max(0.5, speed) / A.vesselReferenceSpeed);
+  return base + A.vesselSpeedExponent * log10(Math.max(0.5, Math.abs(speed)) / A.vesselReferenceSpeed);
 }
 
 export interface SubNoise {

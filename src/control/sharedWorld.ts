@@ -211,7 +211,7 @@ export class SharedWorld {
       if (bot) this.remove(bot);
     }
     const { sim, ctrl } = this.boat(name, false);
-    const p: Player = { id, name, sim, ctrl, proposedAt: -Infinity, bot: null, course: new CourseWatch(areaCourses(this.env.area)) };
+    const p: Player = { id, name, sim, ctrl, proposedAt: this.proposed.get(id) ?? -Infinity, bot: null, course: new CourseWatch(areaCourses(this.env.area)) };
     for (const other of this.players) other.ctrl.addLog(T`${name} (spelare) har kommit in i området.`, 'info');
     this.players.push(p);
     this.fillBots();
@@ -312,6 +312,9 @@ export class SharedWorld {
     if (env.area === e.area && env.sea === e.sea && env.conditions === this.conditions) return T`Det är redan så.`;
     if (this.t - p.proposedAt < VOTE.cooldown) return T`Du kan föreslå igen om ${Math.ceil((VOTE.cooldown - (this.t - p.proposedAt)) / 60)} min.`;
     p.proposedAt = this.t;
+    // Kept by id too: leaving and joining again gave a new player, and with it a new proposal at once.
+    for (const [who, at] of this.proposed) if (this.t - at >= VOTE.cooldown) this.proposed.delete(who);
+    this.proposed.set(id, this.t);
     this.vote = { by: id, env, yes: [id], no: [], endsAt: this.t + VOTE.time, changeAt: null };
     this.logAll(T`${p.name} föreslår ${environmentText(env)}. Rösta i menyn inom ${VOTE.time} s.`);
     this.count();
@@ -396,6 +399,9 @@ export class SharedWorld {
 
   /** The best time on each course since the server started, and who made it. */
   readonly best = new Map<string, { name: string; time: number }>();
+  /** When each visitor last proposed [s], while the cooldown lasts. */
+  private readonly proposed = new Map<string, number>();
+
   /** Who finished which course last, and when: two boats close in time went in column. */
   private readonly finished = new Map<string, { name: string; t: number }>();
   private courseTick = 0;

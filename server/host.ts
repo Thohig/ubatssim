@@ -107,6 +107,8 @@ interface Visitor {
   screen: { id: string; slot: Slot; code: string } | null;
   /** Log lines not yet sent to the shared screen. */
   screenLog: (LogEntry & { seq?: number })[];
+  /** The shared screen closed while the connection was gone: said when the phone comes back. */
+  unpairedAway: boolean;
 }
 
 /** What the server does with a shared screen's first message. */
@@ -195,12 +197,15 @@ export class WorldHost {
       this.sendVote(back);
       if (stale && back.lostText === null && back.lostSaid !== null && (back.lostAt !== null || !back.player)) back.lostText = back.lostSaid;
       this.tellLost(back);
+      // The screen may have closed while the phone was away: it must not stay a control desk.
       if (back.screen) send({ type: 'paired', slot: back.screen.slot });
+      else if (back.unpairedAway) send({ type: 'unpaired' });
+      back.unpairedAway = false;
       return { ok: true, visitor: back.id };
     }
     const taken = new Set([...[...this.visitors.values()].map((v) => v.name), ...this.world.players.map((p) => p.name)]);
     const name = (this.config.newName ?? randomBoatName)(taken);
-    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, crewTook: false, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '', screen: null, screenLog: [] };
+    const v: Visitor = { id: `v${this.nextId++}`, key: this.config.newKey(), name, send, close: close ?? null, droppedAt: null, crewTook: false, player: null, log: [], seqs: [], lostAt: null, lostText: null, lostSaid: null, voteSent: '', screen: null, screenLog: [], unpairedAway: false };
     this.visitors.set(v.id, v);
     send({ type: 'welcome', version: PROTOCOL_VERSION, name, key: v.key });
     send(this.worldFor(v));
@@ -226,12 +231,12 @@ export class WorldHost {
       case 'propose': {
         const refused = this.world.propose(v.id, msg.env);
         if (refused) v.send({ type: 'error', text: refused });
-        this.flush();
+        this.tellVote();
         return;
       }
       case 'answer':
         this.world.answer(v.id, msg.yes);
-        this.flush();
+        this.tellVote();
         return;
       case 'expert':
         if (v.player) setExpert(v.player.ctrl, msg.on);
@@ -306,6 +311,15 @@ export class WorldHost {
     if (this.steps % SNAP_STEPS === 0) this.flush();
   }
 
+  /** The vote and the log lines about it, at once. Not the snapshots: a visitor answering in a loop made everyone's picture stutter. */
+  private tellVote(): void {
+    for (const v of this.visitors.values()) {
+      if (!v.send) continue;
+      if (v.log.length) v.send({ type: 'log', entries: v.log.splice(0) });
+      this.sendVote(v);
+    }
+  }
+
   /** Sends what has gathered: the ships when they changed, the log lines, the vote and the snapshots. */
   flush(): void {
     const vessels = this.world.world.vessels;
@@ -354,7 +368,8 @@ export class WorldHost {
       if (!v) continue;
       v.screen = null;
       v.screenLog = [];
-      v.send?.({ type: 'unpaired' });
+      if (v.send) v.send({ type: 'unpaired' });
+      else v.unpairedAway = true;
     }
   }
 

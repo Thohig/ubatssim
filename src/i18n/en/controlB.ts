@@ -293,6 +293,7 @@ export const CONTROL_B: Readonly<Record<string, string>> = {
   'Meddelandet förstods inte.': 'The message was not understood.',
   'För många meddelanden.': 'Too many messages.',
   'För många försök att koppla till en skärm. Vänta en minut.': 'Too many attempts to pair with a screen. Wait a minute.',
+  'För många nya ubåtar från samma adress. Vänta en minut.': 'Too many new boats from the same address. Wait a minute.',
   'Högst två delade skärmar från samma adress.': 'At most two shared screens from the same address.',
   // server/host.ts
   'Besättningen tog över medan förbindelsen var bruten. Ta över igen när du vill.': 'The crew took over while the connection was down. Take over again when you like.',
