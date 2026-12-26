@@ -3,20 +3,20 @@
 ## Mätverktyg
 
 - **`npm run bench`:** fysikens tid per tidssteg (100 Hz) i typiska lägen, och tiden för en full telemetri. Körs i Node, utan grafik.
-- **`?perf` i adressen**, till exempel `http://localhost:5173/ubatssim/?perf`: en rad nederst i spelet med bilder per sekund och tiden per bild för fysik (alla tidssteg i bilden, och µs per steg), grafik (medel och längsta bild under sekunden) och gränssnitt och ljud, och vad grafikkortet håller (geometrier, texturer och shaderprogram från `renderer.info`).
+- **`?perf` i adressen**, till exempel `http://localhost:5173/ubatssim/?perf`: en rad nederst i spelet med bilder per sekund och tiden per bild för fysik (alla tidssteg i bilden, och µs per steg; i spelet, där fysiken räknas på servern, är det tiden för `remote.frame()`, interpolationen mellan ögonblicksbilderna, och µs per steg visas som –), grafik (medel och längsta bild under sekunden) och gränssnitt och ljud, och vad grafikkortet håller (geometrier, texturer och shaderprogram från `renderer.info`).
 - **Mobil:** i Chrome kan processorn strypas fyra gånger (Utvecklarverktyg → Performance → CPU: 4× slowdown), vilket ungefär motsvarar en mellanklasstelefon.
 
 ## Budget
 
-En bild får ta 16,7 ms vid 60 bilder per sekund. Fördelningen på en mellanklasstelefon, med tidskomprimering ×1:
+En bild får ta 16,7 ms vid 60 bilder per sekund. Fördelningen på en mellanklasstelefon:
 
 | Del | Budget per bild | Mätt (dator med 4× strypt processor) |
 |---|---|---|
-| Fysik | ≤ 4 ms (≈ 0,6 ms per tidssteg × 1,67 steg per bild) | 0,4–0,9 ms per tidssteg |
+| Fysik (bara demon bakom startsidan; i spelet interpolationen) | ≤ 4 ms (≈ 0,6 ms per tidssteg × 1,67 steg per bild) | 0,4–0,9 ms per tidssteg |
 | Grafik (JavaScript) | ≤ 6 ms | 3–5 ms, längsta bild ≤ 8 ms |
 | Gränssnitt och ljud | ≤ 1 ms i snitt | ~1–2 ms var 100:e ms |
 
-`npm run bench` på en vanlig dator ska ge högst ~200 µs per tidssteg i alla lägen. Med tidskomprimering ×4 körs fyra gånger fler tidssteg, med ×16 sexton gånger (~1 600 steg per sekund, ~0,1 s räknetid per sekund på en dator). Blir det för mycket, begränsar `maxStepsPerFrame` i `FixedStepLoop` (`src/game/loop.ts`) antalet steg per bild, högst 25 × min(komprimering, 4) = 100: simuleringen går då långsammare än vald komprimering i stället för att hacka. Detsamma gäller när bildtakten är lägre än ~4 bilder per sekund: ett bildavstånd räknas som högst 0,25 s (`MAX_FRAME_GAP`), så speltiden går långsammare än verklig tid. Det händer i e2e-testerna på CI, där 3D-vyn ritas i mjukvara, och deras tidsgränser har marginal för det.
+`npm run bench` på en vanlig dator ska ge högst ~200 µs per tidssteg i alla lägen. Det finns ingen tidskomprimering längre: sidan stegar bara demon bakom startsidan, högst `maxStepsPerFrame` (25) steg per bild (`FixedStepLoop`, `src/game/loop.ts`), och spelet räknas på servern (kostnaden per ubåt står i `docs/multiplayer.md`, Risker och B3). När bildtakten är lägre än ~4 bilder per sekund går demon långsammare än verklig tid: ett bildavstånd räknas som högst 0,25 s (`MAX_FRAME_GAP`). Servern tar på samma sätt högst 25 steg åt gången (`MAX_STEPS`), så en överbelastad server låter världen gå långsammare i stället för att stega ikapp. E2e-testerna på CI, där 3D-vyn ritas i mjukvara, har tidsgränser med marginal för det.
 
 ## Mätningar och åtgärder
 

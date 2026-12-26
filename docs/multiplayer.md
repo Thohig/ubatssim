@@ -12,11 +12,12 @@ Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 �
   världen, också ensam. Svarar servern inte går det inte att spela, och menyn säger det. Demon bakom startsidan och
   testerna räknar fortfarande lokalt med en egen värld.
 - **Högst fyra spelare.** Den femte får beskedet att världen är full.
-- **Startpunkten är alltid nära en annan ubåt** (förslag: 300–600 m tvärs, i ytläge, i vatten djupt nog och fritt
-  från fartyg). Är ingen annan där blir det områdets första startläge.
+- **Startpunkten är alltid nära en annan ubåt**, i ytläge på samma kurs: 400 m tvärs om den, annars 300, 500 eller
+  600 m, tvärs, akter eller för om (`SHARED.startRanges`, `SharedWorld.startPoint`), med minst 25 m vatten, 400 m till
+  närmaste fartyg och 200 m till andra ubåtar. Är ingen annan där blir det områdets första startläge.
 - **Omröstning om miljön.** En spelare föreslår ett annat område, ljus eller sjögång. Säger mer än hälften av
   spelarna ja inom 60 s byts miljön för alla: världen byggs om, och ubåtarna placeras om nära varandra i det nya
-  läget. Ensam spelare byter direkt.
+  läget. En ensam spelares förslag går igenom genast, och miljön byts 10 s senare som för alla (`VOTE.delay`).
 - **Kollision mellan ubåtar ger läckor**, som mot ett fartyg: hålet räknas ur energin (`collisionHole`), och båda
   ubåtarna får var sitt.
 - **Slumpade namn**, till exempel "U Sälen", unika i världen. Inga konton och ingen fritext mellan spelare.
@@ -35,12 +36,15 @@ Det här dokumentet var inventeringen före bygget och följer det nu. B1–B4 �
   (determinismreferensen finns per plattform), så klienter på olika processorer och i olika webbläsare skulle glida
   isär.
 - **Ingen tidskomprimering och ingen paus.** Menyn (☰) öppnas medan världen går vidare.
-- **Världen står still när ingen spelar** (förslag): den stegas inte utan spelare och ligger kvar i minnet tills
+- **Världen står still när ingen spelar:** den stegas inte utan spelare och ligger kvar i minnet tills
   servern startar om. Den första som kommer efter en omstart får en ny värld i Västerhavet.
 - **Klienten ligger kvar på GitHub Pages** och ansluter med `wss://` till den gemensamma servern hos Hetzner
   (repot `thohig-server-hetzner`, se [Servern](#servern)).
 
 ## 1. Ställen som utgår från en enda ubåt
+
+Tabellerna visar läget före B1 och vad som planerades. Hur det blev står under [Stegen efter B0](#stegen-efter-b0)
+och i avsnitten om datamodellen och protokollet.
 
 Storleken är grov: **liten** (en kväll), **mellan** (några dagar) och **stor** (en vecka eller mer, eller många
 filer).
@@ -118,7 +122,7 @@ class World {
   night: boolean;
   step(dt): void;                       // ubåtarna i indexordning, sedan fartygen och djuren
   contacts(from: Simulation): Contact[];
-  eventsFor(sub: number): WorldEvent[]; // händelserna per ubåt, och de gemensamma
+  drainEvents(sim: Simulation): WorldEvent[]; // händelserna per ubåt, och de gemensamma
 }
 
 class Controller {
@@ -130,18 +134,21 @@ class Controller {
 
 class SharedWorld {    // src/control/sharedWorld.ts, ingen DOM; servern och testerna
   readonly world: World;
-  readonly players: { id: string; name: string; ctrl: Controller }[]; // högst fyra
+  readonly players: Player[];   // id, name, sim, ctrl, bot, course; högst fyra spelare och tre botar
   readonly patrol: Patrol;      // klockan, ljuset, den nya trafiken och depåfartyget
+  generation: number;           // räknar bytena av miljö
   vote: Vote | null;            // förslaget, vem som sagt ja och nej, när det går ut
-  join(id: string): Player;     // en ny ubåt nära en annan, ett slumpat namn
+  best: Map<string, { name: string; time: number }>; // banornas bästa tider
+  join(id: string, name: string): Player | null; // en ny ubåt nära en annan; namnet drar servern
   leave(id: string): void;
-  propose(id: string, env: Environment): void;
+  propose(id: string, env: Environment): string | null; // skälet till en vägran
   answer(id: string, yes: boolean): void;
   step(): void;        // alla beforeStep, world.step, alla afterStep, klockan, omröstningen
 }
 ```
 
-- **Ägare:** händelserna (`collision`, `snagged`, `freed`) har ubåtens index. Kontakter i sonaren och ekon i pingen
+- **Ägare:** händelserna samlas per ubåt (`World.drainEvents(sim)`); `sunk` går till alla, och en stöt mellan ubåtar
+  är `subCollision` med den andras `subId`. Kontakter i sonaren och ekon i pingen
   har `vesselId`; en annan ubåt får ett eget id (`sub-1`) och klassningen `ubåt`.
 - **Ordningen är fast**, så att världen är deterministisk: spelarna i den ordning de gick med, deras order i den
   ordning servern tog emot dem, verkställda i början av nästa tidssteg som i dag.
@@ -150,10 +157,14 @@ class SharedWorld {    // src/control/sharedWorld.ts, ingen DOM; servern och tes
   Kommer spelaren tillbaka inom minuten säger loggen det (`CREW_TOOK_OVER`), och besättningen har kvar systemen tills
   spelaren tar över dem; annars tas ubåten bort och platsen blir ledig. En förbindelse som tystnar utan att stängas
   märks av serverns ping (var 10:e s), alltså först efter 10–20 s. En spelare som lämnar via menyn tas bort direkt.
-- **En förlorad ubåt** (skrovet kollapsar, för mycket vatten inne) sjunker och tas bort efter en stund. Spelaren får
+  Nyckeln tar också över från en förbindelse som servern ännu inte sett dö (sidan bytte nät): den gamla stängs. Gick
+  ubåten förlorad medan spelaren var borta kommer `lost` i stället för `joined`.
+- **En förlorad ubåt** (skrovet kollapsar, för mycket vatten inne) sjunker och tas bort efter 30 s (`LOST_STAYS`),
+  eller direkt när spelaren går med igen. Spelaren får
   skärmen `lost` och kan gå med igen med en ny ubåt nära en annan.
-- **Slumpen** (namnen, startpunkten) dras på servern utanför simuleringen och skickas in som vanliga värden, så att
-  `src/sim` och `src/control` förblir utan `Math.random()`.
+- **Slumpen** (namnen, nycklarna och den delade skärmens koder) dras på servern utanför simuleringen och skickas in
+  som vanliga värden, så att `src/sim` och `src/control` förblir utan `Math.random()`. Startpunkten räknas
+  deterministiskt (`SharedWorld.startPoint`).
 
 ## 3. Protokollet
 
@@ -168,21 +179,24 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | `order` | `seq` och `Order`, som `submit` i dag |
 | `propose` | område, ljus och sjögång |
 | `answer` | ja eller nej till förslaget |
+| `expert` | `on`: expertläget på eller av (av: besättningen tar tillbaka manövern med vanliga `crew`-order) |
 | `leave` | – |
+| `screen`, `pair`, `unpair`, `view` | den delade skärmen, se [Delad skärm](#delad-skärm-december-2026) |
 
 **Servern till klienten**
 
 | `type` | Innehåll |
 |---|---|
-| `welcome` | spelarens slumpade namn och återanslutningens nyckel |
-| `world` | spelarna (namnen), miljön och det som inte ändras (område, fyrar, fartygens och djurens definitioner); också efter ett byte av miljö |
-| `joined` | spelarens index och ubåtens startläge |
+| `welcome` | protokollversionen (`PROTOCOL_VERSION`, nu 3), spelarens slumpade namn och återanslutningens nyckel |
+| `world` | `generation` (räknar bytena av miljö), miljön (`env`), spelarna (`name`, `you`, `bot`), fartygens och djurens definitioner i ögonblicksbildens ordning och banornas bästa tider (`best`); skickas igen när någon kommer eller går, när ett fartyg kommer eller försvinner, när en bästa tid slås och efter ett byte av miljö |
+| `joined` | ubåtens namn: ubåten är i världen (läget kommer med nästa ögonblicksbild) |
 | `snap` | ögonblicksbilden, 10 gånger i sekunden (en trålares tillstånd har trålens öppning, `VesselState.mouth`, så att nätet ritas där det fångar) |
 | `log` | nya loggrader för den här spelaren, med kvittona (`seq`) |
-| `vote` | förslaget, vem som föreslog, ja och nej hittills, tiden kvar; eller att det avgjordes |
+| `vote` | förslaget (`env`), vem som föreslog (`by`), antalet ja och nej, när det går ut (`endsAt`) och när bytet sker (`changeAt`, världstid), och om spelaren har svarat (`youAnswered`); `null` när inget förslag står |
 | `lost` | ubåten gick förlorad, och varför |
 | `full` | världen har redan fyra spelare |
 | `error` | en text på svenska |
+| `screenCode`, `screenBoat`, `view`, `paired`, `unpaired` | den delade skärmen (dit går också `snap` och `log` med `slot`), se [Delad skärm](#delad-skärm-december-2026) |
 
 **Ögonblicksbilden** (uppmätt med en session på Västerhavet, Östersjön och Atlanten efter fem minuter):
 
@@ -191,9 +205,10 @@ JSON över WebSocket, med `permessage-deflate`. Varje meddelande har `type`.
 | Den egna ubåten | `Telemetry` (läge, orientering, djup, farter, tankar, avdelningar, el, luft) | ~2,7 KB |
 | | manövern: `plan()`, `crewSpeed()`, börvärden, `ap`, vem som sköter vad | ~0,3 KB |
 | | sonarens kontakter, ekon och radarekon | 0,2–0,6 KB |
+| | banan ubåten går (`course`: bana, nästa grind, starttid) | några tiotal byte |
 | Världen | fartygen (läge, kurs, fart, sjunker), ~70 byte styck | 0,2–0,7 KB |
 | | djuren, ~120 byte styck | 0,1–0,4 KB |
-| De andra ubåtarna | läge, orientering, master, propeller, ~150 byte styck, bara de spelaren kan veta om | 0–0,5 KB |
+| De andra ubåtarna | namn, bot eller spelare, läge, orientering, roder, djuproder, master, propeller, ~150 byte styck, bara de spelaren kan veta om | 0–0,5 KB |
 
 Det blir **~4–5 KB per spelare och bild**, alltså 40–50 KB/s per spelare med 10 bilder i sekunden och ungefär
 0,2 MB/s för en full värld. En full värld dygnet runt en hel månad skickar ~0,5 TB, mindre efter komprimering.
@@ -201,10 +216,11 @@ Det är långt under trafikvaktens gränser (5 TB varnar, 15 TB stoppar). Räcke
 `Telemetry` som skillnader eller binärt.
 
 **Fusk:** ögonblicksbilden har de andra ubåtarna bara när spelaren kan veta om dem: i sonaren (som kontakter,
-med bäring men utan läge), synliga från periskopet eller bryggan, eller nära nog att synas under vattnet.
+med bäring men utan läge), när något av dem är över vattnet inom siktens längd (`SIGHT`: 15 km på dagen, 8 km i
+skymning, 5 km på natten, 200 m i dimma), eller inom 300 m under vattnet (`UNDERWATER_SIGHT`).
 
-**Mellan bilderna:** klienten ritar 100–150 ms efter den senaste bilden och interpolerar läge (linjärt) och
-orientering (slerp) för den egna ubåten, de andra, fartygen och djuren mellan de två senaste bilderna. Instrumenten
+**Mellan bilderna:** klienten ritar 0,15 s efter den senaste bilden (`DELAY`) och interpolerar läge (linjärt) och
+orientering (nlerp) för den egna ubåten, de andra, fartygen och djuren mellan de två senaste bilderna. Instrumenten
 visar den senaste bilden. Propellerns vinkel och vågorna räknas i klienten (vågorna är en ren funktion av tiden).
 En order kvitteras när servern har svarat med loggraden.
 
@@ -230,15 +246,15 @@ testsituationerna och determinismtestet använder den, och den ska räkna exakt 
   `views.ts`. Görs det i ett steg innan nätverket kommer, kan gränssnittet prövas lokalt med alla befintliga tester.
 - **Processorn på servern.** Ett helt spelsteg (kontroll, värld, sonar, patrull) tog 46–134 µs per ubåt på en
   M-dator (lugnt hav till grov sjö), alltså ungefär 5 % av en kärna för fyra ubåtar. CX23 har två delade vCPU,
-  troligen 2–3 gånger långsammare per steg: 10–15 % av en kärna för en full värld. Det ryms gott i `CPUQuota` 75 %,
+  troligen 2–3 gånger långsammare per steg: 10–15 % av en kärna för en full värld. Det ryms gott i `CPUQuota` 100 % (en av två processorer),
   och mätningar med robotklienter på servern, som Ormtornet gjorde, ska visa det. De andra spelen ska inte märka det.
 - **Ett steg som tar för lång tid.** Hinner servern inte 100 steg i sekunden går världen långsammare för alla.
-  Servern loggar tiden per steg och varnar över 2 ms; den kan hellre ta färre steg och låta tiden gå långsammare
-  än stega ikapp i en klump.
+  Servern tar högst 25 steg åt gången (`MAX_STEPS`), så att världen då går långsammare i stället för att stega
+  ikapp i en klump. Tiden per steg loggas inte (inte byggt).
 - **Determinism i världen** behövs bara för testerna (servern är ensam om att räkna). Ordningen på order från olika
   spelare i samma steg är fast i den ordning servern tog emot dem.
-- **Minnet:** terrängens rutnät är högst 400 rutor à 65 × 65 flyttal (~7 MB) per område och delas av alla ubåtar; resten är några MB. Efter ett byte av miljö släpps det gamla områdets rutnät. Ett
-  `MemoryMax` på 512 MB bör räcka men mäts först.
+- **Minnet:** terrängens rutnät är högst 400 rutor à 65 × 65 flyttal (~7 MB) per område och delas av alla ubåtar; resten är några MB. Efter ett byte av miljö släpps det gamla områdets rutnät.
+  `MemoryMax` är 256 MB; uppmätt ~80 MB med fyra ubåtar.
 - **Omröstningen** kan störa den som är mitt i något: bytet sker först 10 s efter beslutet, med ett besked i allas
   logg, och en spelare kan ha högst ett förslag ute åt gången och ett nytt först efter 5 minuter.
 - **Fördröjningen:** 10 bilder i sekunden plus nätet ger ~150–250 ms innan en order syns. Ubåten svarar på
@@ -246,15 +262,14 @@ testsituationerna och determinismtestet använder den, och den ska räkna exakt 
 
 ## Servern
 
-Ubåtssim blir det fjärde spelet på den gemensamma servern i `thohig-server-hetzner` (CX23 i Helsingfors, 2 delade
-vCPU, 4 GB, Node 22 och Caddy 2.6), efter mönstret från Kille och Ormtornet. Allt i serverrepot och på servern
-görs först när du sagt ja.
+Ubåtssim är det fjärde spelet på den gemensamma servern i `thohig-server-hetzner` (CX23 i Helsingfors, 2 delade
+vCPU, 4 GB, Node 22 och Caddy 2.6), efter mönstret från Kille och Ormtornet. Driften står i
+`docs/gemensam-server.md`.
 
 - **I serverrepot:**
-  - En ledig port i portlistan, troligen 8801 (8800 är reserverad för närvaron).
+  - Port 8801 i portlistan (8800 är reserverad för närvaron).
   - Vägen `/ubatssim*` i `caddy/Caddyfile` och i kopian i `cloud-init.yaml`. Läggs ut med `caddy/installera.sh`
-    när ingen spelar, gärna långt innan spelet är klart, eftersom varje omladdning bryter alla spelares
-    förbindelser.
+    när ingen spelar, eftersom varje omladdning bryter alla spelares förbindelser.
   - `ubatssim` i `TJANSTER` i `trafik/servertrafik` och i `trafik/installera.sh`.
   - Hälsoadressen `/ubatssim/halsa` i `tyst()` i `caddy/installera.sh`.
   - Tabellerna i `docs/gemensam-server.md`.
@@ -263,14 +278,19 @@ görs först när du sagt ja.
     `127.0.0.1:8801`.
   - De gemensamma reglerna: bara `Origin: https://thohig.github.io`, gränser per IP-adress för förbindelser och
     förslag per timme (IPv6 per /64), `X-Forwarded-For` bara från 127.0.0.1, inga konton, slumpade namn, ingen fritext
-    mellan spelare, IP-adresser bara i minnet och inget på disk.
+    mellan spelare, IP-adresser bara i minnet och inget på disk. Gränserna (`DEFAULT_LIMITS` i `server/app.ts`):
+    6 förbindelser åt gången och 30 nya per minut och adress, 200 i hela tjänsten, 2 ubåtar per adress, 20 förslag
+    per timme, 40 meddelanden per sekund och förbindelse, högst 2 048 byte per meddelande, `hello` inom 10 s,
+    10 kopplingsförsök per minut och 2 delade skärmar per adress.
   - `/ubatssim/halsa` svarar utan att ändra något, med `"rum":0` när ingen spelar (nyckeln som `tyst()` i serverrepot läser).
-  - `deploy/ubatssim.service`: `DynamicUser`, `MemoryMax`, `CPUQuota` (förslag 75 %, kanske `CPUWeight`),
+  - `deploy/ubatssim.service`: `DynamicUser`, `MemoryMax=256M`, `CPUQuota=100%`,
     `IPAccounting=yes`, `Restart=always` och systemds skydd.
   - `deploy/installera.sh`, som går att köra igen och inte rör Caddy eller `ufw`.
-  - `deploy/ubatssim-deploy`, ett tvingat kommando för utläggningsnyckeln, som lägger tillbaka förra versionen om
-    den nya inte svarar inom 15 s.
-  - Ett jobb i Pages-arbetsflödet som skickar servern över SSH, före sidan när protokollet ändras. Hemligheterna
+  - `deploy/ubatssim-deploy`, ett tvingat kommando för utläggningsnyckeln, som kontrollerar filen och lägger den
+    som nästa version; `deploy/ubatssim-byt` byter när ingen spelar och lägger tillbaka den förra om den nya inte
+    svarar inom 15 s.
+  - Ett jobb i Pages-arbetsflödet som skickar servern över SSH, alltid före sidan (ett nytt protokoll behöver
+    servern först). Hemligheterna
     `UBATSSIM_SSH_HOST`, `UBATSSIM_SSH_KEY`, `UBATSSIM_SSH_KNOWN_HOSTS` och serverns adress till Vite-bygget. Inget
     av det i koden.
   - En kort `docs/gemensam-server.md` som hänvisar till serverrepot.
@@ -286,8 +306,8 @@ görs först när du sagt ja.
 - **B2 (klart). Ubåtarna med varandra:** sonaren, pingen och radarn mellan ubåtarna, kollision mellan ubåtar med läckor, de
   andra ubåtarna i grafiken, omröstningen och bytet av miljö. Tester med två och fyra ubåtar och en
   determinismkörning med fyra.
-  Kvar från B2: varningen när en annan ubåt kommer nära (`watchCollision`) och skyddsnätets blick på dem; de andra
-  ubåtarna i spelets vy kommer med anslutningen i B4.
+  Inte gjort: varningen när en annan ubåt kommer nära (`watchCollision` ser bara fartygen) och skyddsnätets blick på
+  dem.
 - **B3 (klart). Servern:** `server/`, världen, protokollet, de gemensamma reglerna, slumpade namn, återanslutning inom en
   minut, tester med fyra påhittade klienter i samma process och en femte som får `full`.
   Uppmätt: en ögonblicksbild är 4,9–5,4 KB (2,2–2,4 KB med `permessage-deflate`), alltså ~25 KB/s per spelare
@@ -302,10 +322,13 @@ görs först när du sagt ja.
   - Ritningen ligger 0,15 s efter den senaste bilden och interpolerar läget (rakt) och orienteringen (nlerp), också
     för fartygen, djuren och de andra ubåtarna. En order skickas med `seq` och syns i kön tills den kvitterats.
   - `RemoteGame` (`src/game/remoteGame.ts`): anslutningen, att gå med, återanslutning var 2:e s i upp till 55 s med
-    nyckeln i minnet, `full`, `lost`, en ny miljö (en ny `RemoteSession` från nästa bild) och expertläget.
+    nyckeln i minnet, `full`, `lost`, en ny miljö (en ny `RemoteSession` från nästa bild) och expertläget. Ett fel
+    från servern som svar på `join` (till exempel gränsen per adress) visas i menyn.
   - Menyn: Till sjöss, skärmarna `connecting`, `full`, `offline`, `change` och `change-area`, omröstningen med Ja och Nej
     och spelarna i menyn, `lost` med Gå med igen. Tidskomprimeringen är borta: världen går i en fart.
-  - e2e mot en egen server (port 18801, plats för alla sidor som körs samtidigt) och ett test med två sidor.
+  - e2e mot en egen server (port 18801, plats för alla sidor som körs samtidigt; den delade skärmen har en egen på
+    18802 med de vanliga gränserna och omröstningen en på 18803, eftersom varje ubåt i världen har en röst) och ett
+    test med två sidor.
   - Utöver planen: **botar** (`src/control/bot.ts`, `UBATSSIM_BOTS`, högst tre). De är spelare utan förbindelse i
     `SharedWorld`, med besättningen på allt och en förare som var 1,5–4:e minut (deterministiskt, den första sträckan direkt)
     ger en ny kurs mot djupt vatten, ett djup och en fart, vänder mot den närmaste spelaren när den är längre bort än
@@ -314,6 +337,14 @@ görs först när du sagt ja.
     sjökortet säger "(bot)" eller "(spelare)" om de andra ubåtarna (`OtherBoat.bot`).
     De finns bara medan någon spelar, lämnar sin plats åt en spelare som kommer in i en full värld, kommer tillbaka när
     det finns plats, röstar inte, och räknas inte i hälsans `"rum"`, så att en utläggning inte väntar på dem.
+    En förlorad bot tas bort efter 30 s och ersätts, botarnas första sträckor är förskjutna 4 s, och med en mast uppe
+    går de högst 6 knop.
+  - Utöver planen: **banorna** (`src/control/courses.ts`), som ligger i havet för alla. `SharedWorld.watchCourses`
+    följer varje spelares ubåt tio gånger per sekund med en `CourseWatch` (inte botarna): loggen säger start, grindar,
+    klar med tiden eller avbruten, de andra spelarna får en rad, och två som går samma bana inom fyra minuter gick i
+    kolonn. Den bästa tiden per bana hålls i serverns minne (`best`; den försvinner vid en omstart), och när den slås
+    skickar servern `world` igen (`bestVersion`). Sidan får banan i `OwnBoat.course` och tiderna i `WorldInfo.best`,
+    och ☰ → Banor listar dem.
 - **B5 (klar). Utläggningen:**
   - Ubåtssim: `npm run server:build` (en fil med `ws`, provad utan `node_modules`), `deploy/` (tjänsten med tre
     botar, `installera.sh`, `ubatssim-deploy` och `ubatssim-byt` med timern) och jobbet `server` i Pages-arbetsflödet.
@@ -361,9 +392,10 @@ determinismtestet står still.
    helst (wifi eller mobilnätet). Startsidan säger att ubåten visas på den stora skärmen, och Till sjöss går med som
    vanligt och kopplar sedan ubåten till den halvan.
 3. Med en ubåt fyller den hela skärmen, och den lediga platsens kod väntar i ett hörn (`setSolo` i screenApp.ts).
-   Kommer en andra delas skärmen lodrätt i två halvor, en per ubåt, och försvinner en spelare igen (lämnar skärmen
-   eller världen, eller är borta mer än en minut) får den som är kvar hela skärmen igen. Varje halva har en rad med namn, djup, kurs och fart, planraden
-   och de två senaste loggraderna (`hudLine`, de senaste 8 s).
+   Kommer en andra delas skärmen lodrätt i två halvor, en per ubåt, och försvinner en spelare från skärmen igen (kopplar
+   från, eller är borta mer än en minut) får den som är kvar hela skärmen. En spelare som bara lämnar världen
+   behåller sin halva tills ubåten är tillbaka. Varje halva har en rad med namn, djup, kurs och fart (`hudLine`),
+   planraden och de två senaste loggraderna (de senaste 8 s, `LOG_LIFE`).
 4. Telefonen är ett **kontrollbord** (`body.controller`) från det att den öppnats med koden, också på startsidan
    och innan ubåten kommit upp på skärmen: skärmkontrollerna, instrumentpanelen, loggen, sjökortet och sonaren,
    men aldrig någon 3D-bild av världen. Där bilden skulle vara står vad som händer (kopplar, vilken halva, eller
@@ -391,8 +423,9 @@ den första.
   - `{ type: 'pair', code }`: telefonen kopplar sin ubåt till platsen med den koden och får `{ type: 'paired', slot }`
     eller ett `error` som säger varför inte (ingen ubåt än, ingen ledig plats har koden). En skärm tar
     högst två ubåtar (`SCREEN_SLOTS`). `{ type: 'unpair' }` kopplar loss.
-  - `{ type: 'view', view }`: vyn (`ViewInfo`: läget, blickriktningarna, förstoringen, platsen i manöverrummet,
-    genomskärningens vinklar) skickas vidare till skärmen, högst tio gånger i sekunden och bara när den ändrats. Det
+  - `{ type: 'view', view }`: vyn (`ViewInfo`: läget, blickriktningarna, förstoringen, platsen och ögats läge i ubåten
+    (`station`, `controlX/Y/Z`), genomskärningens snitt och vinklar (`cutPlan`; `clear` är glasskrovet också inne i
+    ubåten) och yttervyns kamera (`orbit*`)) skickas vidare till skärmen, högst tio gånger i sekunden och bara när den ändrats. Det
     är ingen `Order`: vyn tillhör spelaren, inte simuleringen.
 - Till skärmen: `screenBoat` (en plats fick eller förlorade en spelare, `name`, eller en ubåt, `boat`), `snap` och
   `log` märkta med platsen (`slot`), och `view`. Till telefonen `unpaired` när skärmen försvinner.
@@ -408,7 +441,7 @@ den första.
   minut) blir det meningslöst att gissa. Högst två skärmar per adress (`screensPerIp`).
 - Skärmen är ingen spelare: den räknas inte i hälsans `"rum"` eller `anslutningar`, i `maxPlayers` eller av botarna.
 - Laddas skärmsidan om (eller bryts förbindelsen) glömmer servern skärmen: telefonerna får `unpaired` och visar
-  bilden själva igen, och skärmen får nya koder.
+  bilden själva igen, och skärmen får nya koder. Skärmen försöker själv ansluta igen var 2:e s i upp till 55 s.
 
 ### Sidan
 

@@ -31,12 +31,15 @@ trafikvakten för hela servern. Ubåtssim äger bara sin tjänst, sina skript oc
   i, för Node 22 utan `node_modules`.
 - **Utläggningen:** jobbet `server` i `.github/workflows/deploy.yml` skickar filen över SSH till
   användaren `ubatssim-deploy`, vars nyckel bara får köra `ubatssim-deploy`. Den kontrollerar filen
-  och lägger den som nästa version. **Servern byts bara när ingen spelar** (hälsan visar `"rum":0`;
+  och lägger den som nästa version. **Servern byts bara när ingen spelar** (hälsan visar `"rum":0`, eller tjänsten svarar inte alls;
   botarna räknas inte, en tappad spelares ubåt som väntar gör det): `ubatssim-byt` försöker direkt
   och sedan varje minut (`ubatssim-byt.timer`). Svarar den nya versionen inte inom 15 s läggs den
   förra tillbaka. Läget står i `/opt/ubatssim/lage`. Ändras protokollet säger en sida med en annan
   version det när den ansluter, tills servern har bytts.
-- **Botar:** `Environment=UBATSSIM_BOTS=` i `deploy/ubatssim.service` (0–3).
+- **Botar:** `Environment=UBATSSIM_BOTS=` i `deploy/ubatssim.service` (0–3; tjänsten har 3).
+- **Inställningar** ur miljön (`server/main.ts`): `UBATSSIM_PORT`, `UBATSSIM_HOST`, `UBATSSIM_PATH`,
+  `UBATSSIM_ORIGINS`, `UBATSSIM_AREA` (`westCoast`), `UBATSSIM_SEA` (`moderate`) och `UBATSSIM_BOTS`; bara för
+  e2e-testerna `UBATSSIM_MAX_PLAYERS`, `UBATSSIM_BOATS_PER_IP` och `UBATSSIM_RECONNECT_S`.
 - **Installeras** när grunden från serverrepot finns, med
   `sh deploy/installera.sh "<publik nyckel>"` som root. Skriptet rör inte Caddy, `ufw` eller de
   andra spelen.

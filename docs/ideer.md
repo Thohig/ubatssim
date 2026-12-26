@@ -15,8 +15,8 @@ Scenarierna är borttagna ur spelet (de lever kvar som testsituationer i `tests/
 
 Därutöver:
 
-1. **Manöverrummet: ljud och fler skärmar** (se Grafik): rummets egna ljud och navigationspulpetens skärm. Litet, och vyn känns mer levande.
-2. **Fler rum inifrån** (se Grafik): förrummet och maskinrummet, där dieslarna redan finns i simuleringen.
+1. **Manöverrummet: ljud och fler skärmar** (se Grafik): reläer och ekolod inne i rummet och navigationspulpetens skärm. Litet, och vyn känns mer levande.
+2. **Rummen på en telefon** (se Grafik): alla rum, pumprummet och glasskrovet är byggda men inte provade på en telefon, och bildtiden med glasskrovet är inte mätt (`docs/prestanda.md`).
 
 ## System
 

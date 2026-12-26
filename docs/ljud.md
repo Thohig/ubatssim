@@ -8,7 +8,7 @@ Allt ljud syntetiseras i webbläsaren med Web Audio API: oscillatorer, brus och 
 |---|---|
 | `levels.ts` | En ren funktion från telemetrin till ljudnivåer: volym, tonhöjd, filter och hur ofta återkommande ljud spelas. Testas utan ljudkort (`tests/audio.test.ts`). |
 | `engine.ts` | Ljudgrafen i Web Audio: en kanal per ljudkälla och engångsljud för larm och signaler. |
-| `voice.ts` | Uppläsning av kvitton med webbläsarens talsyntes på svenska. |
+| `voice.ts` | Uppläsning av kvitton med webbläsarens talsyntes, på sidans språk (svenska eller engelska). |
 | `director.ts` | Kopplar ihop spelet och ljudet: nivåer tio gånger i sekunden, engångsljud från loggen och händelser, och rösten. |
 | `score.ts` | Startsidans musik som partitur: en ren, generativ tidslinje med delar och händelser, utan ljud. Testas med ett fast frö (`tests/score.test.ts`). |
 | `menuMusic.ts` | Spelar partituret med Web Audio. |
@@ -87,14 +87,14 @@ Ljud från omgivningen hörs bara när kameran är ovanför vattnet.
 
 ## Rösten
 
-Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden (första meningen). Radiomeddelanden och besättningens tips visas men läses inte upp. Assistentens kompenseringar, felskrivna kommandon och hjälptexter läses inte upp. En ny uppläsning avbryter den förra, så den senaste ordern hörs alltid. Saknar enheten en svensk röst är rösten tyst.
+Rösten läser upp spelarens egna order ("Djup 32, ja"), larm och misslyckanden (första meningen). Information och besättningens tips visas men läses inte upp. Assistentens kompenseringar, vägrade order och hjälptexter läses inte upp. En ny uppläsning avbryter den förra, så den senaste ordern hörs alltid. Saknar enheten en röst för sidans språk är rösten tyst.
 
 ## Inställningar och regler
 
 - **Inställningar:** volym, maskiner och larm, hav, vind och måsar, och uppläsning av order. Ljudet är på från början med volymen 60 %, och rösten är avstängd. M stänger av och sätter på ljudet under spelet.
 - **Start:** webbläsare startar ljud först efter ett tryck eller en tangent. Ljudkontexten skapas därför vid första tryck.
 - **Paus:** ljudet går bara när spelet pågår. I menyer, paus och dold flik är det tyst, och demon bakom menyn är tyst.
-- **Delad skärm:** skärmen har en `AudioDirector` per ubåt med omgivningen (ingen röst), panorerad åt sitt håll (`AudioEngine.setPan`, en `StereoPannerNode` efter huvudvolymen), i den gemensamma bilden efter var ubåten står. Telefonen som är kontrollbord spelar rösten och larmen men inte havet.
+- **Delad skärm:** skärmen har en `AudioDirector` per ubåt med omgivningen (ingen röst), panorerad åt sitt håll (`AudioEngine.setPan`, en `StereoPannerNode` efter huvudvolymen), i den gemensamma bilden efter var ubåten står, och i mitten när en ubåt har hela skärmen. Telefonen som är kontrollbord spelar rösten och larmen men inte havet.
 - **Determinism:** ljudet får använda slump, till exempel för knakningar och måsar, eftersom det inte påverkar simuleringen.
 
 ## Musiken på startsidan
